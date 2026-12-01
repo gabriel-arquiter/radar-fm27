@@ -276,7 +276,7 @@ function pageMatches() {
   const mine = m.mine || "home", opp = otherSide(mine), side = st.side === "opp" ? opp : mine;
   const date = m.day ? fmtD(m.day) : "";
   const res = m.mine ? (m[mine + "Score"] > m[opp + "Score"] ? "Vitória" : m[mine + "Score"] < m[opp + "Score"] ? "Derrota" : "Empate") : "";
-  const pick = ms.length > 1 ? `<div class="mt-pick">${ms.slice(0, 12).map((x, i) => `<button data-mt-i="${i}" class="chip${i === st.i ? " dark" : ""}">${esc(x.day ? fmtD(x.day).slice(0, 5) : "")} · ${esc(x.mine === "home" ? x.away : x.home)} <b>${x[x.mine + "Score"] ?? ""}×${x[otherSide(x.mine) + "Score"] ?? ""}</b></button>`).join("")}</div>` : "";
+  const pick = ms.length > 1 ? matchPicker(ms, st.i) : "";
   const header = `<div class="card-plain mh">
     <div class="mh-t"><span class="mh-team">${crest(m.homeUid, "lg")}<b>${esc(nm(m, "home"))}</b></span>
       <span class="mh-score">${m.homeScore ?? "–"}<i>×</i>${m.awayScore ?? "–"}</span>
@@ -315,4 +315,21 @@ function pageMatches() {
     <div class="fin-grid"><div class="stack">${stats}${insCard}</div>${ratingsCard(m, mine)}</div>
     <div class="fin-grid b">${net}${posCard}</div>
     <div style="margin-top:16px">${shots}</div>`;
+}
+
+// Seletor de partidas: setas, lista agrupada por competição e a forma recente. Mesmo tamanho com 2 ou 200 jogos.
+function matchPicker(ms, cur) {
+  const res = x => { const a = x[x.mine + "Score"], b = x[otherSide(x.mine) + "Score"]; return a == null || b == null ? "" : a > b ? "V" : a < b ? "D" : "E"; };
+  const label = x => `${x.day ? fmtD(x.day) : ""} · ${x.mine === "away" ? "fora, " : ""}${x.mine === "home" ? x.away : x.home} ${x[x.mine + "Score"] ?? ""}×${x[otherSide(x.mine) + "Score"] ?? ""}`;
+  const groups = [];
+  ms.forEach((x, i) => { const c = x.comp || "Outras"; let g = groups.find(g => g[0] === c); if (!g) groups.push(g = [c, []]); g[1].push([x, i]); });
+  const older = Math.min(cur + 1, ms.length - 1), newer = Math.max(cur - 1, 0);
+  const form = ms.slice(0, 10).map((x, i) => [x, i]).reverse();
+  return `<div class="mt-nav">
+    <button class="round sm" data-mt-i="${older}" ${cur >= ms.length - 1 ? "disabled" : ""} aria-label="Partida anterior"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <label class="pill sel mt-sel"><select data-mt-sel aria-label="Escolher partida">${groups.map(([c, xs]) => `<optgroup label="${esc(c)}">${xs.map(([x, i]) => `<option value="${i}"${i === cur ? " selected" : ""}>${esc(label(x))}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    <button class="round sm" data-mt-i="${newer}" ${cur <= 0 ? "disabled" : ""} aria-label="Próxima partida"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <i class="mt-br"></i>
+    <span class="mt-form" aria-label="Últimos resultados, do mais antigo ao mais recente">${form.map(([x, i]) => `<button data-mt-i="${i}" class="fr ${res(x)}${i === cur ? " on" : ""}" title="${esc(label(x))}">${res(x) || "–"}</button>`).join("")}</span>
+    <span class="muted mt-n">${ms.length} partidas lidas</span></div>`;
 }

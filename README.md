@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.1.1** 🗂️ **Seletor de partidas** que aguenta a temporada inteira: setas, lista por competição e a forma dos últimos 10 jogos. 🎯 Logo novo no app. 📱 Ajustes de layout no celular.
 - **01/12/2026** · **v1.1.0** ⚽ **Pós-jogo × plano:** o Radar guarda a escalação e o plano sugeridos antes de cada partida e, no fim, mostra o que funcionou. 📲 **Imagem para o WhatsApp** com escudos, placar, números e destaques. 🔁 **Minutagem e rodízio:** quem poupar, quem precisa de minutos e quem está sem espaço. 📅 **Calendário** com a dificuldade de cada jogo. 🧩 **Funções do FM27** com e sem a bola para cada titular. 🏟️ **Escalação do jogo em campo** ou em lista. 🔄 **Atualização automática** pelo GitHub.
 - **01/12/2026** · **v1.0.0** 🚀 Primeira versão: Moneyball, Data Hub, elenco, adversário, partidas, treino e finanças.
 

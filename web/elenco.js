@@ -269,7 +269,7 @@ function trainingDiff(plan) {
   return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
       <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
-      <div class="td-s">${r.ch.length ? r.ch.map(c => `<span class="td-c"><small>Sessão ${c.j + 1}</small><s>${esc(c.from)}</s><i>→</i><b>${esc(c.to)}</b></span>`).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
+      <div class="td-s">${r.ch.length ? r.ch.map(c => `<span class="td-c"><small>Sessão ${c.j + 1}</small><s>${esc(c.from)}</s><i>→</i><b>${abbrLong(esc(c.to))}</b></span>`).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
     <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Clique na sessão no Calendário do FM e escolha o nome em negrito. Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
 }
 
@@ -344,10 +344,11 @@ function weekPlan(mode, tat, prep, cup, days) {
   }
   return out;
 }
+// palavra longa demais para a coluna do celular: abreviada lá ("Desenvolvimento" → "Desenv.")
+const abbrLong = t => t.replace(/\S{14,}/g, w => `<span class="lw">${w}</span><span class="sw">${w.slice(0, 6)}.</span>`);
 function sessionPill(s) {
   const [pt, cat] = SESSION[s] || [s, "dev"];
-  // palavra longa demais para a coluna do celular: abreviada lá ("Desenvolvimento" → "Desenv.")
-  const nm = esc(fmName(s)).replace(/\S{14,}/g, w => `<span class="lw">${w}</span><span class="sw">${w.slice(0, 6)}.</span>`);
+  const nm = abbrLong(esc(fmName(s)));
   return `<div class="sess ${cat}"><b title="${esc(fmName(s))}">${nm}</b>${cat === "match" || normS(pt) === normS(fmName(s)) ? "" : `<small>${esc(pt)}</small>`}</div>`;
 }
 

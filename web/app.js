@@ -815,6 +815,7 @@ function init() {
   const view = $("view");
   let typing;
   view.addEventListener("change", e => {
+    const ms = e.target.closest("[data-mt-sel]"); if (ms) { mtState().i = +ms.value; render(); return; }
     const el = e.target.closest("[data-hub]"); if (!el) return;
     const h = hubState(); h[el.dataset.hub] = el.value;
     if (el.dataset.hub === "group" && el.value === "GOL") Object.assign(h, { preset: "gk", kx: "", ky: "" });
