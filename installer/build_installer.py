@@ -19,7 +19,8 @@ BUILD = os.path.join(HERE, "build")
 DIST = os.path.join(ROOT, "dist")
 VERSION = open(os.path.join(APP, "VERSION"), encoding="utf-8").read().strip()
 REPO = os.environ.get("RADAR_REPO", "gabriel-arquiter/radar-fm27")
-KEY_DIR = os.environ.get("RADAR_KEY_DIR", os.path.join(os.environ.get("APPDATA", HERE), "Radar FM27 (publicacao)"))
+# fora do repositório (que é a pasta app\) e fora do AppData: apps empacotados do Windows redirecionam o AppData
+KEY_DIR = os.environ.get("RADAR_KEY_DIR", os.path.join(ROOT, "chave-publicacao"))
 KEY_PRIV = os.path.join(KEY_DIR, "chave-atualizacao-PRIVADA.xml")
 KEY_PUB = os.path.join(KEY_DIR, "chave-atualizacao-publica.xml")
 
