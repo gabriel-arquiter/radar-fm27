@@ -12,8 +12,13 @@ namespace RadarFM;
 public class Engine
 {
     public double BudgetMs = 4.0;          // tempo máximo por quadro
-    const int LightBatch = 1500;           // pessoas por lote na fase 1
-    const int FullBatch = 400;             // jogadores por lote na fase 2
+    // Ajustáveis em teste (/api/_tune/nome=valor): tamanho dos lotes e espera mínima/estabilidade (em passos de ~15 ms).
+    // Medido em 2026-12-01 (40 mil índices): lotes 5000/1000 e espera 10/4 leem 3x mais rápido que 1500/400 e 30/12,
+    // com os mesmos campos completos.
+    public int LightBatch = 5000;          // pessoas por lote na fase 1
+    public int FullBatch = 1000;           // jogadores por lote na fase 2
+    public int MinWait = 10, StableNeed = 4;
+    public int Reused, FullTotal;          // releitura incremental: linhas reaproveitadas e quantas foram relidas
     const int WaitFrames = 8;              // espera mínima para o motor responder
     const int MaxWaitFrames = 240;         // limite de segurança (~4 s)
     const int EndGap = 4000;               // índices vazios seguidos = fim da base
@@ -73,6 +78,7 @@ public class Engine
         public Dictionary<int, Dictionary<string, object>> Out = new();
         public int Stage; // 0 criar nós, 1 bind, 2 esperar, 3 ler, 4 desfazer, 5 pronto
         public Dictionary<int, int> SlotOf;
+        public Stopwatch Sw = Stopwatch.StartNew();
         public string N(int i) => Prefix + (SlotOf != null && SlotOf.TryGetValue(i, out var j) ? j : i);
     }
     Batch current;
@@ -191,7 +197,7 @@ public class Engine
                 probing.RemoveAt(k);
             }
         // Dia novo no jogo: relê o elenco (condição, ritmo e lesões mudam a cada dia).
-        if (current == null && HumanClub != "" && ++dateCheck % 240 == 0)
+        if (current == null && HumanClub != "" && ++dateCheck % 60 == 0)
         {
             var d = fm.Text("game.CurrentGameDate");   // "GameDate { Data1 = ... }": muda todo dia
             if (d != "") { if (dayKey != "" && d != dayKey) SquadRequested = true; dayKey = d; SetDay(d); }
@@ -250,6 +256,7 @@ public class Engine
             if (SquadRequested) { StartSquad(); }
             else if (OppRequested) StartOpponent();
             else if (ScanRequested && !scanSw.IsRunning) StartScan();
+            else if (BenchRequested > 0 && !scanSw.IsRunning) { benchLimit = BenchRequested; BenchRequested = 0; ResetPerf(); Diff.Clear(); StartScan(); }
             else if (EnrichRequested && !scanSw.IsRunning && !Rows.IsEmpty) StartEnrich();
             if (scanSw.IsRunning && current == null) NextScanBatch();
             else if (current == null && enrichQueue.Count > 0) NextEnrichBatch();
@@ -333,7 +340,7 @@ public class Engine
         scanRows = new ConcurrentDictionary<int, Dictionary<string, object>>();
         nextIndex = 0; lastValid = 0; lightDone = false;
         fullQueue.Clear();
-        Scanned = Players = WithMinutes = 0;
+        Scanned = Players = WithMinutes = Reused = FullTotal = 0;
         scanSw.Restart();
         Phase = "lendo a base";
     }
@@ -342,7 +349,7 @@ public class Engine
     {
         if (!lightDone)
         {
-            if (nextIndex > lastValid + EndGap) { lightDone = true; }
+            if (nextIndex > lastValid + EndGap || benchLimit > 0 && nextIndex >= benchLimit) { lightDone = true; FullTotal = fullQueue.Count; }
             else
             {
                 var idx = Enumerable.Range(nextIndex, LightBatch).ToList();
@@ -356,10 +363,20 @@ public class Engine
             var idx = new List<int>();
             while (idx.Count < FullBatch && fullQueue.Count > 0) idx.Add(fullQueue.Dequeue());
             current = new Batch { Indexes = idx, Cols = Columns.Full, Prefix = "radar.f" };
-            Phase = $"lendo estatísticas ({WithMinutes - fullQueue.Count}/{WithMinutes})";
+            Phase = $"lendo estatísticas ({FullTotal - fullQueue.Count}/{FullTotal})";
             return;
         }
         scanSw.Stop();
+        if (benchLimit > 0)
+        {
+            var fresh0 = scanRows;
+            // qualidade: quantos jogadores vieram com pelo menos os mesmos campos que a base salva tem
+            int cmp = 0, same = 0; double fNew = 0, fOld = 0;
+            foreach (var kv in fresh0)
+                if (Rows.TryGetValue(kv.Key, out var old)) { cmp++; fNew += kv.Value.Count; fOld += old.Count; if (kv.Value.Count >= old.Count - 2) same++; }
+            BenchResult = string.Join("; ", Diff) + " || " + $"{benchLimit} índices, {Players} jogadores, {WithMinutes} com minutos ({Reused} reaproveitados): {scanSw.Elapsed.TotalSeconds:0.0} s; campos completos em {same}/{cmp} (média {(cmp > 0 ? fNew / cmp : 0):0.0} contra {(cmp > 0 ? fOld / cmp : 0):0.0} na base) · {Perf()}";
+            benchLimit = 0; scanRows = null; Phase = "pronto"; return;
+        }
         // Leitura que veio com bem menos jogadores que a anterior (jogo ocupado ou minimizado):
         // não grava por cima; volta para a base salva.
         var fresh = scanRows; scanRows = null;
@@ -427,7 +444,37 @@ public class Engine
         }
     }
 
+    // Medição: tempo de relógio e de processamento por etapa de cada tipo de lote (para otimizar a leitura).
+    public readonly Dictionary<string, double> WallMs = new(), CpuMs = new();
+    public readonly Dictionary<string, int> BatchCount = new();
+    static string KindOf(Batch c) => c.Cols == Columns.Light ? "leve" : c.Cols == Columns.Full ? "completa" : c.Cols == Columns.Enrich ? "complemento" : c.Prefix == "radar.sq" ? "elenco" : "adversario";
     void Work()
+    {
+        var c = current; int s0 = c.Stage; var k = KindOf(c);
+        var cpu = Stopwatch.StartNew();
+        WorkStep();
+        cpu.Stop();
+        lock (WallMs)
+        {
+            CpuMs[k + s0] = CpuMs.GetValueOrDefault(k + s0) + cpu.Elapsed.TotalMilliseconds;
+            if (c.Stage != s0 || current != c)
+            {
+                WallMs[k + s0] = WallMs.GetValueOrDefault(k + s0) + c.Sw.Elapsed.TotalMilliseconds; c.Sw.Restart();
+                if (current != c) BatchCount[k] = BatchCount.GetValueOrDefault(k) + 1;
+            }
+        }
+    }
+    public string Perf()
+    {
+        lock (WallMs)
+            return string.Join(" | ", BatchCount.Select(b => $"{b.Key}: {b.Value} lotes; " + string.Join(", ",
+                Enumerable.Range(0, 5).Where(st => WallMs.ContainsKey(b.Key + st)).Select(st => $"e{st} {WallMs[b.Key + st] / 1000:0.0}s (cpu {CpuMs.GetValueOrDefault(b.Key + st) / 1000:0.0}s)"))));
+    }
+    public void ResetPerf() { lock (WallMs) { WallMs.Clear(); CpuMs.Clear(); BatchCount.Clear(); } }
+
+    // Teste de velocidade: lê só os primeiros N índices da base, sem gravar nada, e guarda o tempo total.
+    public volatile int BenchRequested; int benchLimit; public volatile string BenchResult = "";
+    void WorkStep()
     {
         var c = current;
         // Etapa especial do elenco: espera a lista e monta os índices
@@ -505,7 +552,7 @@ public class Engine
             // Elencos: só aceita "estável" quando a maior parte dos campos já chegou (jogo ocupado responde devagar).
             bool team = c.Cols == Columns.Team;
             if (team && filled < c.Cols.Length * 0.7 && c.Waited < MaxWaitFrames * 4) return;
-            if ((c.Stable < 12 || c.Waited < 30) && c.Waited < MaxWaitFrames * (team ? 4 : 1)) return;
+            if ((c.Stable < StableNeed || c.Waited < MinWait) && c.Waited < MaxWaitFrames * (team ? 4 : 1)) return;
             // Checagem final: o fim de contrato (campo em dois níveis) chega por último.
             // Quem não tem contrato vem como "N/D"; vazio = ainda não chegou.
             if (c.Retries < 3 && c.Cols != Columns.Light)
@@ -606,7 +653,23 @@ public class Engine
                 Scanned++;
                 if ((string)ip != "True") continue;
                 Players++;
-                if (row.TryGetValue("minutes", out var m) && (double)m > 0) { fullQueue.Enqueue(i); WithMinutes++; }
+                if (row.TryGetValue("minutes", out var m) && (double)m > 0)
+                {
+                    WithMinutes++;
+                    // não jogou desde a última leitura, mesmo clube e mesmo salário: as estatísticas são as mesmas
+                    if (Rows.TryGetValue(i, out var old) && Same(old, row, "minutes") && Same(old, row, "clubUid") && Same(old, row, "wage") && scanRows != null)
+                    { scanRows[i] = old; Reused++; }
+                    else
+                    {
+                        fullQueue.Enqueue(i);
+                        if (benchLimit > 0)
+                        {
+                            var why = old == null ? "novo" : !Same(old, row, "minutes") ? "minutos" : !Same(old, row, "clubUid") ? "clube" : "salário";
+                            lock (WallMs) BatchCount["motivo " + why] = BatchCount.GetValueOrDefault("motivo " + why) + 1;
+                            if (why != "novo" && Diff.Count < 6) Diff.Add($"{why}: {(old.TryGetValue(why == "minutos" ? "minutes" : why == "clube" ? "clubUid" : "wage", out var ov) ? ov : "-")} → {(row.TryGetValue(why == "minutos" ? "minutes" : why == "clube" ? "clubUid" : "wage", out var nv) ? nv : "-")}");
+                        }
+                    }
+                }
             }
             LastIndex = lastValid;
             Phase = $"procurando jogadores (índice {nextIndex}, {Players} jogadores, {WithMinutes} com minutos)";
@@ -620,6 +683,10 @@ public class Engine
             (scanRows ?? Rows)[i] = row;
         }
     }
+
+    public readonly List<string> Diff = new();
+    static bool Same(Dictionary<string, object> a, Dictionary<string, object> b, string k) =>
+        a.TryGetValue(k, out var x) && b.TryGetValue(k, out var y) && x is double dx && y is double dy && Math.Abs(dx - dy) < 0.01;
 
     public void Cleanup()
     {

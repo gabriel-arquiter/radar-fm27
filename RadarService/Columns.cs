@@ -71,6 +71,9 @@ public static class Columns
     {
         T("isPlayer", "IsPlayer"),
         N("minutes", "Minutes.PropertyValue"),
+        // releitura incremental: quem não jogou, não trocou de clube e tem o mesmo salário reaproveita a linha salva
+        N("clubUid", "Club.UniqueId"),
+        N("wage", "ContextContractWeeklyWage.PropertyValue"),
     };
 
     // Fase 2 (jogadores com minutos na temporada).

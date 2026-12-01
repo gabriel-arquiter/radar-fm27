@@ -91,9 +91,10 @@ function fm(key, v) {
 // Dinheiro: o FM guarda salário em libras por semana; a tela do jogo mostra na moeda e no período do usuário
 // (ex.: "8,5m R$ p/m" = R$ 8,5 mil por mês). A conversão sai do próprio elenco (texto do jogo ÷ valor interno).
 function moneyCfg() {
+  if (S._mc && S._mc.sqRef === S.squad) return S._mc;   // só recalcula quando o elenco é relido
   const sq = (S.squad || []).filter(p => p.wage > 0 && p.wageText).sort((a, b) => b.wage - a.wage)[0];
   const key = sq ? sq.wage + "|" + sq.wageText : "";
-  if (S._mc && S._mc.key === key) return S._mc;
+  if (S._mc && S._mc.key === key) { S._mc.sqRef = S.squad; return S._mc; }
   let c = { rate: 1, sym: "£", per: "sem.", weeks: 1, key };
   if (sq) {
     const t = sq.wageText.replace(/[\u00a0\u202f\u2009\ufffd]/g, " ");
@@ -104,6 +105,7 @@ function moneyCfg() {
       c = { rate: n / (sq.wage * weeks), sym: (m[3] || "").trim() || "£", per: { m: "mês", s: "sem.", a: "ano" }[m[4]] || "sem.", weeks, key };
     }
   }
+  c.sqRef = S.squad;
   S._mc = c;
   return c;
 }
@@ -227,14 +229,24 @@ async function loadData() {
     // 2) a base inteira (~30 MB)
     const data = await getJson("/api/players");
     S.loadedAt = S.status.loaded ?? data.rows.length;
-    S.players = data.rows.map(row => {
-      const p = Object.fromEntries(data.cols.map((c, i) => [c, row[i]]));
-      p.group = groupOf(p.pos); p.full = hasFull(p); p.end = parseDate(p.contractEnd); p.val = valueMid(p.valueText);
-      return p;
-    });
+    // Um "molde" com os campos fixos (o motor do navegador cria objetos do mesmo formato muito mais rápido):
+    // 110 mil jogadores em ~60 ms, contra ~400 ms atribuindo campo a campo.
+    const cols = data.cols, rows = data.rows, out = new Array(rows.length), posG = new Map(), endC = new Map(), valC = new Map();
+    const Row = new Function("r", cols.map((c, i) => `this[${JSON.stringify(c)}] = r[${i}];`).join(" ") + " this.group = undefined; this.full = false; this.end = null; this.val = null;");
+    for (let r = 0; r < rows.length; r++) {
+      const p = new Row(rows[r]);
+      let g = posG.get(p.pos); if (g === undefined) posG.set(p.pos, g = groupOf(p.pos));
+      // datas e faixas de valor se repetem muito: cada texto é interpretado uma vez só
+      let e = endC.get(p.contractEnd); if (e === undefined) endC.set(p.contractEnd, e = parseDate(p.contractEnd));
+      let v = valC.get(p.valueText); if (v === undefined) valC.set(p.valueText, v = valueMid(p.valueText));
+      p.group = g; p.full = hasFull(p); p.end = e; p.val = v;
+      out[r] = p;
+    }
+    S.players = out;
     S.byIdx = new Map(S.players.map(p => [p.idx, p]));
     scoreCache.clear(); teamCache.clear(); S._divs = null;   // a base mudou (releitura ou complemento)
     render();
+    warmAll();
     // ?abrir=1 abre o primeiro jogador da lista atual (link direto e capturas de revisão)
     if (new URLSearchParams(location.search).get("abrir") === "1" && S.sel == null && S.list.length) { S.sel = S.list[0].idx; render(); }
   } finally { S.loading = false; }
@@ -273,26 +285,40 @@ function percentileFn(values) {
     if (!n) return 0;
     let lo = 0, hi = n;
     while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] < x) lo = m + 1; else hi = m; }
-    let eq = lo; while (eq < n && s[eq] === x) eq++;
+    // fim dos empates por busca binária também (muitos jogadores com 0 numa métrica)
+    let a = lo, b = n; while (a < b) { const m = (a + b) >> 1; if (s[m] <= x) a = m + 1; else b = m; }
+    const eq = a;
     return ((lo + (eq - lo) / 2) / n) * 100;
   };
 }
 
 // Pontua todos do perfil contra a mesma posição. Custo-benefício vira percentil (0–100) no mesmo grupo.
 const scoreCache = new Map();
+// Índices da base (refeitos quando ela muda): jogadores por posição e por divisão.
+function baseIndex() {
+  if (S._idx && S._idx.at === S.loadedAt && S._idx.n === S.players.length) return S._idx;
+  const byGroup = new Map(), byDiv = new Map();
+  for (const p of S.players) {
+    if (p.group) { let a = byGroup.get(p.group); if (!a) byGroup.set(p.group, a = []); a.push(p); }
+    if (p.minutes > 0 && p.club && p.full) { const k = divKey(p); let a = byDiv.get(k); if (!a) byDiv.set(k, a = []); a.push(p); }
+  }
+  return S._idx = { at: S.loadedAt, n: S.players.length, byGroup, byDiv };
+}
+const playersOfGroup = g => baseIndex().byGroup.get(g) || [];
 function scoreGroup(group, min, full) {
   const ck = `${group}|${min}|${full}|${S.loadedAt}`;
   if (scoreCache.has(ck)) return scoreCache.get(ck);
   const prof = PROFILES[group];
   // Cada cálculo trabalha em cópias leves (herdam os campos do jogador): uma régua não sobrescreve a outra.
-  const base = S.players.filter(p => p.group === group && (p.minutes || 0) >= min && (!full || p.full)).map(p => Object.create(p));
+  const base = playersOfGroup(group).filter(p => (p.minutes || 0) >= min && (!full || p.full)).map(p => Object.create(p));
+  const rate = moneyCfg().rate;
   const fns = prof.metrics.map(([m]) => percentileFn(base.map(p => p[m] ?? 0)));
   for (const p of base) {
     let sum = 0, wsum = 0;
     p.pcts = prof.metrics.map(([m, , w, inv], i) => { let v = fns[i](p[m] ?? 0); if (inv) v = 100 - v; sum += v * w; wsum += w; return v; });
     p.score = sum / wsum; p.poolSize = base.length; p.scoredAs = group;
     // custo = salário do ano + um quarto do valor de mercado (convertido para a unidade interna)
-    p.cost = Math.log10((p.wage || 0) * 52 + (p.val > 0 ? p.val / moneyCfg().rate * 0.25 : 0) + 1000);
+    p.cost = Math.log10((p.wage || 0) * 52 + (p.val > 0 ? p.val / rate * 0.25 : 0) + 1000);
   }
   // Custo-benefício = quanto o jogador rende acima da média da sua faixa de custo
   // (10 faixas de salário na mesma posição), em percentil 0–100.
@@ -308,6 +334,28 @@ function scoreGroup(group, min, full) {
   return base;
 }
 
+// Depois que a base chega, adianta em segundo plano (um pedaço por vez, entre os quadros) as contas
+// das outras telas: rankings do Moneyball e do Mercado, divisões e times do Data Hub.
+function warmAll() {
+  const at = S.loadedAt, jobs = [];
+  for (const g of GROUP_ORDER) jobs.push(() => scoreGroup(g, +S.f.min || 0, S.f.full), () => scoreGroup(g, 900, true), () => scoreGroup(g, 450, false));
+  jobs.push(() => divisionsList());
+  jobs.push(() => { const me = S.players.find(p => p.mine); if (me) teamsOf(divKey(me)); });
+  const step = () => { if (S.loadedAt !== at) return; const j = jobs.shift(); if (!j) return; try { j(); } catch { } setTimeout(step, 0); };
+  setTimeout(step, 50);
+}
+// Calcula as posições que faltam, uma por vez entre os quadros, e redesenha no fim (a tela não trava).
+function warmGroups() {
+  if (S._warming) return; S._warming = true;
+  const todo = GROUP_ORDER.filter(g => !scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`));
+  const step = () => {
+    const g = todo.shift();
+    if (g) { scoreGroup(g, +S.f.min || 0, S.f.full); setTimeout(step, 0); return; }
+    S._warming = false;
+    if (S.page === "inicio" && !document.querySelector(".sc-tip:not(.hidden)")) render();
+  };
+  setTimeout(step, 0);
+}
 function listFor(page, f = S.f, sort = S.sort) {
   const base = scoreGroup(f.profile, +f.min || 0, f.full);
   const q = (f.q || "").trim().toLowerCase(), div = f.div.trim().toLowerCase(), nat = f.nation.trim().toLowerCase();
@@ -454,11 +502,15 @@ function render() {
 function pageHome() {
   const prof = PROFILES[S.f.profile], st = S.status, nx = st.next || {};
   // números do Início valem para todas as posições (não dependem do filtro do Moneyball)
-  const allScored = S.players.length ? GROUP_ORDER.flatMap(g => scoreGroup(g, +S.f.min || 0, S.f.full)) : [];
+  // as 8 posições prontas? senão a contagem sai direto da base e as notas chegam logo depois (warmGroups)
+  const ready = S.players.length && GROUP_ORDER.every(g => scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`));
+  if (S.players.length && !ready) warmGroups();
+  const allScored = ready ? GROUP_ORDER.flatMap(g => scoreGroup(g, +S.f.min || 0, S.f.full)) : [];
+  const nEval = ready ? allScored.length : GROUP_ORDER.reduce((n, g) => n + playersOfGroup(g).filter(p => (p.minutes || 0) >= (+S.f.min || 0) && (!S.f.full || p.full)).length, 0);
   const kp = S.players.length ? `<div class="kpis">
       ${kpi("Jogadores lidos do jogo", nint(S.players.length), st.lastScanEnd ? `atualizado ${esc(st.lastScanEnd)}` : "", null)}
-      ${kpi("Avaliados no Moneyball", nint(allScored.length), `todas as posições, ${nint(S.f.min)}+ min`, "#moneyball", `Jogadores de todas as posições com ${nint(S.f.min)} minutos ou mais e estatística completa. Cada um é comparado com quem joga na mesma posição.`)}
-      ${kpi("Notas 85 ou mais", nint(allScored.filter(p => p.score >= 85).length), "melhores que 85% da posição", "#moneyball")}
+      ${kpi("Avaliados no Moneyball", nint(nEval), `todas as posições, ${nint(S.f.min)}+ min`, "#moneyball", `Jogadores de todas as posições com ${nint(S.f.min)} minutos ou mais e estatística completa. Cada um é comparado com quem joga na mesma posição.`)}
+      ${kpi("Notas 85 ou mais", ready ? nint(allScored.filter(p => p.score >= 85).length) : "…", "melhores que 85% da posição", "#moneyball")}
     </div>` : "";
   let body = "";
   if (!S.players.length) body = noDataState() + homeTeam();
@@ -481,6 +533,8 @@ function pageHome() {
       ${homeTeam()}
       <h2 class="section-title">Melhor de cada posição</h2>
       <div class="profile-tiles">${GROUP_ORDER.map(g => {
+        // posição ainda não calculada nesta base: aparece depois, sem segurar a tela (warmGroups)
+        if (!scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`)) { warmGroups(); return `<div class="tile skel" aria-hidden="true"><span class="t-row"><span class="badge-pos sm">${PROFILES[g].short}</span><span class="t-n">calculando…</span></span><span class="t-s"></span></div>`; }
         const best = listFor("moneyball", { ...S.f, profile: g }, "score").list[0];
         return `<button class="tile" data-profile="${g}" aria-label="${PROFILES[g].name}"><span class="t-row">${best ? `<span class="face-wrap">${face(best, "sm")}<span class="badge-pos xs">${PROFILES[g].short}</span></span>` : `<span class="badge-pos sm">${PROFILES[g].short}</span>`}
           <span class="t-n">${best ? esc(best.name) : "–"}</span></span>

@@ -113,13 +113,32 @@ public class Server
         return ms.ToArray();
     }
 
-    // A lista de jogadores só muda quando a base é relida: guarda a versão comprimida.
-    string playersKey; byte[] playersGz;
-    byte[] PlayersGz(byte[] raw)
+    // A lista de jogadores (~38 MB) só muda quando a base é relida: o JSON e a versão comprimida ficam prontos
+    // e são refeitos uma vez por versão da base, em segundo plano, assim que ela muda (a página não espera).
+    readonly object playersLock = new();
+    string playersKey; byte[] playersRaw, playersGz;
+    string PlayersKey() => $"{engine.Rows.Count}|{engine.LastScanEnd}|{engine.Rev}";
+    void BuildPlayers()
     {
-        var key = $"{engine.Rows.Count}|{engine.LastScanEnd}|{engine.Rev}";
-        if (key != playersKey || playersGz == null) { playersGz = Gzip(raw); playersKey = key; }
-        return playersGz;
+        lock (playersLock)
+        {
+            var key = PlayersKey();
+            if (key == playersKey && playersRaw != null) return;
+            var rows = engine.Rows.Values.ToList();
+            var cols = Columns.Full.Select(c => c.Key).Concat(new[] { "idx", "mine" }).Distinct().ToArray();
+            var raw = JsonSerializer.SerializeToUtf8Bytes(new { cols, rows = rows.Select(r => cols.Select(k => r.TryGetValue(k, out var v) ? v : null).ToArray()) });
+            var gz = Gzip(raw);
+            playersRaw = raw; playersGz = gz; playersKey = key;
+        }
+    }
+    byte[] PlayersRaw() { BuildPlayers(); return playersRaw; }
+    byte[] PlayersGz(byte[] raw) { BuildPlayers(); return playersGz; }
+    volatile bool warming;
+    void WarmPlayers()
+    {
+        if (warming || engine.Rows.Count == 0 || PlayersKey() == playersKey) return;
+        warming = true;
+        ThreadPool.QueueUserWorkItem(_ => { try { BuildPlayers(); } catch { } finally { warming = false; } });
     }
 
     // Versão da página = arquivo mais recente da pasta web (a página recarrega sozinha quando muda).
@@ -140,6 +159,7 @@ public class Server
         switch (url)
         {
             case "/api/status":
+                WarmPlayers();
                 return Json(new
                 {
                     phase = engine.Phase,
@@ -166,10 +186,7 @@ public class Server
                     note = engine.Note,
                 });
             case "/api/players":
-                // Formato compacto: lista de colunas + linhas (menor que um objeto por jogador).
-                var rows = engine.Rows.Values.ToList();
-                var cols = Columns.Full.Select(c => c.Key).Concat(new[] { "idx", "mine" }).Distinct().ToArray();
-                return Json(new { cols, rows = rows.Select(r => cols.Select(k => r.TryGetValue(k, out var v) ? v : null).ToArray()) });
+                return ("200 OK", "application/json; charset=utf-8", PlayersRaw());
             case "/api/matches":
                 return ("200 OK", "application/json; charset=utf-8", Matches.Json(engine.HumanClub, engine.HumanName));
             case "/api/league":
@@ -194,6 +211,14 @@ public class Server
                 return Json(new { ok = true });
         }
         if (url == "/api/_probe") return Json(engine.ProbeResults);
+        if (url == "/api/_perf") return Json(new { perf = engine.Perf(), bench = engine.BenchResult, engine.LightBatch, engine.FullBatch, engine.MinWait, engine.StableNeed, engine.ScanBudgetMs });
+        if (url.StartsWith("/api/_bench/") && int.TryParse(url.Substring(12), out var bn)) { engine.BenchResult = ""; engine.BenchRequested = bn; return Json(new { ok = true }); }
+        if (url.StartsWith("/api/_tune/"))
+        {
+            var kv = url.Substring(11).Split('='); if (kv.Length != 2 || !double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tv)) return Json(new { ok = false });
+            switch (kv[0]) { case "light": engine.LightBatch = (int)tv; break; case "full": engine.FullBatch = (int)tv; break; case "minwait": engine.MinWait = (int)tv; break; case "stable": engine.StableNeed = (int)tv; break; case "budget": engine.ScanBudgetMs = tv; break; default: return Json(new { ok = false }); }
+            return Json(new { ok = true });
+        }
         if (url == "/api/_spylog") return ("200 OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(string.Join('\n', Spy.Log)));
         if (url.StartsWith("/api/_spy/"))
         {

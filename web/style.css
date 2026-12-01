@@ -979,6 +979,8 @@ div.pitch-v, span.pitch-v { display: none; }
   .rl-c small { display: inline; }
 }
 
+.tile.skel { opacity: .55; cursor: default; }
+.tile.skel .t-n { color: var(--ink-3); font-weight: 500; }
 /* Responsivo */
 @media (max-width: 1360px) {
   .depths { grid-template-columns: repeat(2, minmax(0, 1fr)); }

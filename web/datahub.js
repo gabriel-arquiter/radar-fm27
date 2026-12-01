@@ -142,8 +142,7 @@ function teamsOf(key) {
   const ck = key + "|" + S.loadedAt;
   if (teamCache.has(ck)) return teamCache.get(ck);
   const by = new Map();
-  for (const p of S.players) {
-    if (divKey(p) !== key || !(p.minutes > 0) || !p.club || !p.full) continue;
+  for (const p of baseIndex().byDiv.get(key) || []) {
     if (!by.has(p.club)) by.set(p.club, { name: p.club, clubUid: p.clubUid, mins: 0, n: 0, s: {}, mine: false });
     const t = by.get(p.club); t.mins += p.minutes; t.n++; if (p.mine) t.mine = true; if (!t.clubUid && p.clubUid) t.clubUid = p.clubUid;
     for (const k of TEAM_METRICS) t.s[k] = (t.s[k] || 0) + (p[k] || 0) * p.minutes;
