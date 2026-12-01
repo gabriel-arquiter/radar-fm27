@@ -1,0 +1,631 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+
+namespace RadarFM;
+
+// Roda um pouco a cada quadro do jogo (thread principal), dentro de um orçamento de tempo,
+// para nunca travar o FM. Faz a varredura da base em lotes e a leitura do elenco.
+public class Engine
+{
+    public double BudgetMs = 4.0;          // tempo máximo por quadro
+    const int LightBatch = 1500;           // pessoas por lote na fase 1
+    const int FullBatch = 400;             // jogadores por lote na fase 2
+    const int WaitFrames = 8;              // espera mínima para o motor responder
+    const int MaxWaitFrames = 240;         // limite de segurança (~4 s)
+    const int EndGap = 4000;               // índices vazios seguidos = fim da base
+
+    Fm fm;
+    readonly Stopwatch frameSw = new();
+    readonly Stopwatch scanSw = new();
+    readonly Stopwatch stepSw = new();
+
+    // Estado público (lido pela thread do servidor)
+    public volatile string Phase = "aguardando";
+    public volatile int Scanned, Players, WithMinutes, LastIndex;
+    public volatile string HumanClub = "", HumanName = "", GameDate = "";
+    public double ScanSeconds => scanSw.Elapsed.TotalSeconds;
+    public volatile bool ScanRequested, SquadRequested = true;
+    public volatile ConcurrentDictionary<int, Dictionary<string, object>> Rows = new();
+    ConcurrentDictionary<int, Dictionary<string, object>> scanRows;   // releitura em andamento
+    public volatile List<Dictionary<string, object>> Squad = new();
+    public volatile List<Dictionary<string, object>> Opponent = new();
+    public volatile bool OppRequested, EnrichRequested;
+    public volatile int Rev;
+    public volatile int SquadRev;          // muda quando o elenco é relido (condição muda todo dia)
+    int dateCheck, frame, squadRetryAt, squadTries;
+    bool staticBound;
+    // Última partida: lida uma vez por jogo novo
+    IEnumerator<int> matchIt; MatchReader matchJob; string lastFixtureKey = "", matchKeyPending;
+    // calendário e tabela: relidos depois de cada leitura do elenco (uma vez por dia de jogo)
+    IEnumerator<int> leagueIt; LeagueReader leagueJob;
+    public volatile bool LeagueRequested;
+    public volatile Dictionary<string, object> League = new();
+    public volatile int LeagueRev;
+    public volatile int MatchRev;
+    string dayKey = "";
+    // Sondagem de caminhos (diagnóstico): /api/_probe/<caminho> pede, /api/_probe devolve.
+    public readonly ConcurrentQueue<string> ProbeQueue = new();
+    public readonly ConcurrentQueue<(string path, int val)> SetQueue = new();
+    public (int secs, string filter) SpyRequest;
+    public readonly ConcurrentDictionary<string, string> ProbeResults = new();
+    readonly List<(string path, int at)> probing = new();               // muda sempre que as linhas mudam (a página recarrega)
+    public volatile string Note = "";      // aviso para a página (ex.: leitura incompleta descartada)
+    readonly Queue<int> enrichQueue = new();
+    readonly Dictionary<int, int> enrichTries = new();
+    int enrichTotal, enrichDone, prevCount;
+    public DateTime? LastScanEnd;
+    public volatile string Source = "";    // "ao vivo" ou "do disco"
+    bool triedLoad;
+
+    // Lote em andamento
+    class Batch
+    {
+        public List<int> Indexes;
+        public Columns.Col[] Cols;
+        public string Prefix;
+        public string Base;   // caminho do time (elenco próprio ou adversário)
+        public int BindCursor, ReadCursor, UnbindCursor, Wait, Waited, LastFilled = -1, Stable, Retries;
+        public List<string> Paths = new();
+        public Dictionary<int, Dictionary<string, object>> Out = new();
+        public int Stage; // 0 criar nós, 1 bind, 2 esperar, 3 ler, 4 desfazer, 5 pronto
+        public Dictionary<int, int> SlotOf;
+        public string N(int i) => Prefix + (SlotOf != null && SlotOf.TryGetValue(i, out var j) ? j : i);
+    }
+    Batch current;
+    int nextIndex, lastValid;
+    readonly Queue<int> fullQueue = new();
+    bool lightDone;
+
+    public void Tick(SI.Bindable.Bindings b)
+    {
+        // O jogo chama Update várias vezes por quadro (às vezes milhares por segundo, conforme a tela).
+        // As esperas são contadas em passos: limita a ~60 passos por segundo para valerem como quadros.
+        if (stepSw.IsRunning && stepSw.Elapsed.TotalMilliseconds < 15) return;
+        stepSw.Restart();
+        frameSw.Restart();
+        if (fm == null)
+        {
+            fm = new Fm(b);
+        }
+        if (fm.GameGuid == 0 && !fm.DetectGuid()) { Phase = "aguardando um save carregado"; return; }
+
+        // Depois de saber o clube, tenta abrir a última leitura salva em disco.
+        if (!triedLoad && HumanClub != "" && Rows.IsEmpty && !scanSw.IsRunning)
+        {
+            triedLoad = true;
+            var club = HumanClub; var mgr = HumanName;
+            Store.LoadAsync(club, mgr).ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully && t.Result != null && Rows.IsEmpty && !scanSw.IsRunning)
+                {
+                    foreach (var row in t.Result.Rows)
+                        if (row.TryGetValue("idx", out var i)) { row["idx"] = (int)(double)i; Rows[(int)(double)i] = row; }
+                    LastScanEnd = t.Result.SavedAt;
+                    Source = "do disco";
+                    Rev++;
+                    if (Phase == "elenco lido" || Phase.StartsWith("leitura incompleta")) Phase = "pronto";
+                    // base de uma versão anterior do Radar: completa clube e liga atuais
+                    if (Rows.Values.Any(NeedsEnrich)) EnrichRequested = true;
+                }
+                // primeira vez neste save (nada salvo): começa a ler a base sozinho
+                else if (t.IsCompletedSuccessfully && t.Result == null && Rows.IsEmpty) ScanRequested = true;
+            });
+        }
+
+        frame++;
+        if (squadRetryAt > 0 && frame >= squadRetryAt) { squadRetryAt = 0; SquadRequested = true; }
+        // gravador de caminhos da interface (diagnóstico); o patch é aplicado na thread do jogo
+        if (SpyRequest.secs > 0) { var r = SpyRequest; SpyRequest = (0, ""); Spy.Start(r.secs, r.filter); }
+        // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
+        while (SetQueue.TryDequeue(out var sv))
+        {
+            try { fm.Set(sv.path, fm.Make(sv.val)); ProbeResults["set:" + sv.path] = "ok " + sv.val; }
+            catch (Exception e) { ProbeResults["set:" + sv.path] = "erro: " + (e.InnerException ?? e).Message; }
+        }
+        while (ProbeQueue.TryDequeue(out var pp))
+        {
+            // "#3.Campo" = jogador 3 do elenco
+            var real = pp;
+            if (pp.StartsWith("#"))
+            {
+                var dot = pp.IndexOf('.'); int n = int.Parse(pp.Substring(1, dot - 1));
+                var lst = fm.List(TeamPath + ".Players");
+                if (lst != null && n < lst.Count) fm.Set("radar.pq" + n, lst[n]);
+                real = "radar.pq" + n + pp.Substring(dot);
+            }
+            fm.Bind(real); probing.Add((pp, frame)); ProbeResults[pp] = "(esperando)";
+        }
+        for (int k = probing.Count - 1; k >= 0; k--)
+            if (frame - probing[k].at >= 90)
+            {
+                var key = probing[k].path; var real = key;
+                if (key.StartsWith("#")) { var dot = key.IndexOf('.'); real = "radar.pq" + key.Substring(1, dot - 1) + key.Substring(dot); }
+                var v = fm.Get(real); ProbeResults[key] = v == null ? "(null)" : v.IsNull ? "(vazio)" : fm.Text(real);
+                // Referência dinâmica: lista as propriedades do objeto (diagnóstico)
+                if (v != null && !v.IsNull && ProbeResults[key].Contains("DynamicReference"))
+                {
+                    try
+                    {
+                        var o = v.Get(); var dr = o?.TryCast<SI.Bindable.DynamicReference>();
+                        var sb2 = new System.Text.StringBuilder("dyn:");
+                        if (dr != null)
+                        {
+                            var en = dr.GetEnumerator();
+                            while (en.MoveNext())
+                            {
+                                var kv = en.Current; string tv; try { tv = Fm.Clean(kv.Value?.AsString() ?? "null"); } catch { tv = "?"; }
+                                sb2.Append($" {kv.Key}={(tv.Length > 120 ? tv.Substring(0, 120) : tv)};");
+                            }
+                            ProbeResults[key] = sb2.ToString();
+                            goto dumped;
+                        }
+                        object target = (object)dr ?? o;
+                        foreach (var pr in target.GetType().GetProperties())
+                        {
+                            if (pr.GetIndexParameters().Length > 0) continue;
+                            string val; try { val = pr.GetValue(target)?.ToString() ?? "null"; } catch (Exception ex) { val = "!" + ex.GetType().Name; }
+                            sb2.Append($" {pr.Name}={(val.Length > 80 ? val.Substring(0, 80) : val)};");
+                        }
+                        ProbeResults[key] = sb2.ToString();
+                    }
+                    catch (Exception ex) { ProbeResults[key] += " (dump falhou: " + ex.Message + ")"; }
+                    dumped:;
+                }
+                var l = v == null || v.IsNull ? null : fm.List(real);
+                if (l != null)
+                {
+                    var sb = new System.Text.StringBuilder($"lista[{l.Count}]");
+                    for (int j = 0; j < Math.Min(l.Count, 60); j++)
+                    {
+                        string t; try { t = Fm.Clean(l[j].AsString() ?? ""); } catch { t = "?"; }
+                        string ty; try { ty = l[j].Get()?.GetIl2CppType()?.FullName ?? ""; } catch { ty = ""; }
+                        sb.Append($" | {t} <{ty}>");
+                        fm.Set($"radar.pl{j}", l[j]);   // itens viram nós radar.pl0.. para sondar campos
+                    }
+                    ProbeResults[key] = sb.ToString();
+                }
+                probing.RemoveAt(k);
+            }
+        // Dia novo no jogo: relê o elenco (condição, ritmo e lesões mudam a cada dia).
+        if (current == null && HumanClub != "" && ++dateCheck % 240 == 0)
+        {
+            var d = fm.Text("game.CurrentGameDate");   // "GameDate { Data1 = ... }": muda todo dia
+            if (d != "") { if (dayKey != "" && d != dayKey) SquadRequested = true; dayKey = d; SetDay(d); }
+            var fx = fm.Text(MatchReader.L + ".FixtureDate");
+            var fk = fx + "|" + fm.Text(MatchReader.L + ".Result");
+            if (fx.Contains("Data1") && fk != lastFixtureKey && matchIt == null)
+            {
+                lastFixtureKey = fk;
+                if (!Matches.Has(HumanClub, HumanName, fk)) { matchJob = new MatchReader(fm); matchIt = matchJob.Run(); matchKeyPending = fk; Phase = Phase == "pronto" ? "lendo a última partida" : Phase; }
+            }
+        }
+        if (current == null && matchIt != null)
+        {
+            bool more;
+            try { more = matchIt.MoveNext(); } catch (Exception e) { more = false; matchJob.Abort(); matchJob.Result = null; Note = "Falha ao ler a partida: " + e.Message; }
+            if (!more)
+            {
+                var res = matchJob.Result;
+                if (res != null)
+                {
+                    res["id"] = matchKeyPending;
+                    if (res.TryGetValue("date", out var dt)) { var gd = DecodeDay(dt as string); if (gd != null) res["day"] = gd.Value.ToString("yyyy-MM-dd"); }
+                    res["mine"] = (res.GetValueOrDefault("home") as string) == HumanClub ? "home" : (res.GetValueOrDefault("away") as string) == HumanClub ? "away" : null;
+                    Matches.Add(HumanClub, HumanName, res);
+                    MatchRev++;
+                }
+                matchIt = null; matchJob = null;
+                if (Phase == "lendo a última partida") Phase = "pronto";
+            }
+            return;
+        }
+        if (current == null && leagueIt != null)
+        {
+            bool more;
+            try { more = leagueIt.MoveNext(); } catch (Exception e) { more = false; leagueJob.Abort(); leagueJob.Result = null; Note = "Falha ao ler o calendário: " + e.Message; }
+            if (!more)
+            {
+                if (leagueJob.Result != null)
+                {
+                    if (leagueJob.Result.TryGetValue("fixtures", out var fl) && fl is List<object> fxs)
+                        foreach (var o in fxs) if (o is Dictionary<string, object> f && f.TryGetValue("date", out var dt)) { var gd = DecodeDay(dt as string); if (gd != null) f["day"] = gd.Value.ToString("yyyy-MM-dd"); }
+                    League = leagueJob.Result; LeagueRev++;
+                }
+                leagueIt = null; leagueJob = null;
+            }
+            return;
+        }
+        if (current == null && LeagueRequested && !SquadRequested && !OppRequested)
+        {
+            LeagueRequested = false;
+            leagueJob = new LeagueReader(fm); leagueIt = leagueJob.Run().GetEnumerator();
+            return;
+        }
+        if (current == null)
+        {
+            if (SquadRequested) { StartSquad(); }
+            else if (OppRequested) StartOpponent();
+            else if (ScanRequested && !scanSw.IsRunning) StartScan();
+            else if (EnrichRequested && !scanSw.IsRunning && !Rows.IsEmpty) StartEnrich();
+            if (scanSw.IsRunning && current == null) NextScanBatch();
+            else if (current == null && enrichQueue.Count > 0) NextEnrichBatch();
+        }
+        if (current != null) Work();
+    }
+
+    public string Debug { get { var c = current; return c == null ? $"livre f{frame}" : $"{c.Prefix} etapa {c.Stage} espera {c.Waited} tent {c.Retries} bind {c.BindCursor}/{c.Paths.Count} leu {c.ReadCursor} f{frame}"; } }
+    // "GameDate { Data1 = 265683981 }": ano nos bits 17+, dia do ano (1 = 1º de janeiro) nos bits 8–16, hora nos 8 de baixo.
+    public DateTime? GameDay;
+    void SetDay(string text)
+    {
+        var d = DecodeDay(text);
+        if (d == null) return;
+        GameDay = d;
+        GameDate = d.Value.ToString("dd/MM/yyyy");
+    }
+    public static DateTime? DecodeDay(string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"Data1 = (\d+)");
+        if (!m.Success) return null;
+        long v = long.Parse(m.Groups[1].Value);
+        int y = (int)(v >> 17), doy = (int)((v >> 8) & 0x1FF);
+        if (y < 1900 || y > 2200 || doy < 1 || doy > 366) return null;
+        return new DateTime(y, 1, 1).AddDays(doy - 1);
+    }
+    public double ScanBudgetMs = 7.0;      // durante a releitura (pedida pelo usuário)
+    bool Out() => scanSw.IsRunning ? frameSw.Elapsed.TotalMilliseconds > ScanBudgetMs : frameSw.Elapsed.TotalMilliseconds > BudgetMs;
+
+    // ---------- Elenco do técnico humano ----------
+    const string TeamPath = "game.GameCurrentManager.Team";
+    // Próximo jogo do time humano (lido junto com o elenco).
+    static readonly Dictionary<string, string> NextFields = new()
+    {
+        ["opponent"] = "NextMatchOpponent.Name",
+        ["opponentRep"] = "NextMatchOpponent.Club.Reputation",
+        ["myRep"] = "Club.Reputation",
+        ["competition"] = "NextMatchCompetition.Name",
+        ["where"] = "NextMatchLocationString",
+        ["when"] = "NextMatchDaysText",
+        ["threat"] = "NextOppositionThreatLevelAssessment",
+        ["team"] = "Name",
+    };
+    public volatile Dictionary<string, string> Next = new();
+    // Treino no FM (só leitura): semana atual (dia + 3 sessões, de segunda a domingo), nota média e avaliação do mês
+    static readonly string[] TrainFields = { "CurrentWeekTraining", "AverageTrainingRating", "TrainingPerformanceMonthlyString", "LastWeekTrainingTemplateName" };
+    public volatile Dictionary<string, object> Training = new();
+    void StartSquad()
+    {
+        SquadRequested = false;
+        fm.Bind(TeamPath + ".Players");
+        if (!staticBound)
+        {
+        staticBound = true;
+        fm.Bind("game.GameCurrentManager.Club.Name");
+        fm.Bind("game.GameCurrentManager.Name");
+        fm.Bind("game.CurrentGameDateString");
+        fm.Bind("game.CurrentGameDate");
+        fm.Bind(MatchReader.L + ".FixtureDate"); fm.Bind(MatchReader.L + ".Result");
+        foreach (var f in NextFields) fm.Bind(TeamPath + "." + f.Value);
+        foreach (var f in TrainFields) fm.Bind(TeamPath + ".TeamTraining." + f);
+        }
+        current = new Batch { Prefix = "radar.sq", Base = TeamPath, Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
+    }
+
+    // ---------- Elenco do próximo adversário ----------
+    void StartOpponent()
+    {
+        OppRequested = false;
+        var b = TeamPath + ".NextMatchOpponent";
+        fm.Bind(b + ".Players");
+        current = new Batch { Prefix = "radar.op", Base = b, Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
+    }
+
+    // ---------- Varredura da base ----------
+    void StartScan()
+    {
+        ScanRequested = false;
+        prevCount = Rows.Count;
+        Note = "";
+        scanRows = new ConcurrentDictionary<int, Dictionary<string, object>>();
+        nextIndex = 0; lastValid = 0; lightDone = false;
+        fullQueue.Clear();
+        Scanned = Players = WithMinutes = 0;
+        scanSw.Restart();
+        Phase = "lendo a base";
+    }
+
+    void NextScanBatch()
+    {
+        if (!lightDone)
+        {
+            if (nextIndex > lastValid + EndGap) { lightDone = true; }
+            else
+            {
+                var idx = Enumerable.Range(nextIndex, LightBatch).ToList();
+                nextIndex += LightBatch;
+                current = new Batch { Indexes = idx, Cols = Columns.Light, Prefix = "radar.l" };
+                return;
+            }
+        }
+        if (fullQueue.Count > 0)
+        {
+            var idx = new List<int>();
+            while (idx.Count < FullBatch && fullQueue.Count > 0) idx.Add(fullQueue.Dequeue());
+            current = new Batch { Indexes = idx, Cols = Columns.Full, Prefix = "radar.f" };
+            Phase = $"lendo estatísticas ({WithMinutes - fullQueue.Count}/{WithMinutes})";
+            return;
+        }
+        scanSw.Stop();
+        // Leitura que veio com bem menos jogadores que a anterior (jogo ocupado ou minimizado):
+        // não grava por cima; volta para a base salva.
+        var fresh = scanRows; scanRows = null;
+        if (prevCount > 0 && fresh.Count < prevCount * 0.6)
+        {
+            Note = $"A releitura trouxe só {fresh.Count} jogadores (a anterior tinha {prevCount}). Mantive a base anterior. Tente de novo com o FM aberto na tela.";
+            Phase = "leitura incompleta: mantida a base anterior";
+            return;
+        }
+        Rows = fresh;   // troca de uma vez: a página nunca fica sem base
+        LastScanEnd = DateTime.Now;
+        Source = "ao vivo";
+        Phase = "pronto";
+        Rev++;
+        Store.SaveAsync(HumanClub, HumanName, Rows.Values.ToList(), null);
+    }
+
+    // ---------- Complemento da base (clube, liga e contrato atuais) ----------
+    // falta clube/liga: base de versão antiga (sem clubUid) ou clube que não chegou na leitura
+    static bool NeedsEnrich(Dictionary<string, object> r) => !r.ContainsKey("clubUid") && (!r.ContainsKey("enr") || r.ContainsKey("divUid"));
+
+    void StartEnrich()
+    {
+        EnrichRequested = false;
+        enrichQueue.Clear(); enrichTries.Clear();
+        // quem ainda não foi completado, ou tem liga mas o clube não chegou (sem clube = livre, não insiste)
+        foreach (var kv in Rows)
+            if (NeedsEnrich(kv.Value)) enrichQueue.Enqueue(kv.Key);
+        enrichTotal = enrichQueue.Count; enrichDone = 0;
+        if (enrichTotal == 0) return;
+        Phase = $"completando clubes (0/{enrichTotal})";
+    }
+    void NextEnrichBatch()
+    {
+        var idx = new List<int>();
+        while (idx.Count < FullBatch && enrichQueue.Count > 0) idx.Add(enrichQueue.Dequeue());
+        current = new Batch { Indexes = idx, Cols = Columns.Enrich, Prefix = "radar.e" };
+    }
+    void FinishEnrich(Batch c)
+    {
+        foreach (var (i, row) in c.Out)
+        {
+            if (!row.ContainsKey("clubUid") && !row.ContainsKey("division"))
+            {
+                // não chegou: tenta de novo mais tarde (até 2 vezes)
+                enrichTries.TryGetValue(i, out var t);
+                if (t < 2) { enrichTries[i] = t + 1; enrichQueue.Enqueue(i); continue; }
+            }
+            enrichDone++;
+            if (!Rows.TryGetValue(i, out var cur)) continue;
+            // cópia nova: o servidor pode estar lendo a linha antiga em outra thread
+            var merged = new Dictionary<string, object>(cur);
+            foreach (var kv in row) merged[kv.Key] = kv.Value;
+            if (row.ContainsKey("age")) merged["enr"] = 1;
+            if (row.TryGetValue("club", out var club) && (string)club == HumanClub) merged["mine"] = true; else merged.Remove("mine");
+            Rows[i] = merged;
+        }
+        Phase = $"completando clubes ({enrichDone}/{enrichTotal})";
+        if (enrichQueue.Count == 0)
+        {
+            Phase = "pronto";
+            LastScanEnd = DateTime.Now;
+            Rev++;
+            Store.SaveAsync(HumanClub, HumanName, Rows.Values.ToList(), null);
+        }
+    }
+
+    void Work()
+    {
+        var c = current;
+        // Etapa especial do elenco: espera a lista e monta os índices
+        if (c.Stage == -1)
+        {
+            if (--c.Wait > 0) return;
+            if (c.Prefix == "radar.sq")
+            {
+                HumanClub = fm.Text("game.GameCurrentManager.Club.Name");
+                HumanName = fm.Text("game.GameCurrentManager.Name");
+                SetDay(fm.Text("game.CurrentGameDate"));
+                var next = new Dictionary<string, string>();
+                foreach (var f in NextFields) next[f.Key] = fm.Text(TeamPath + "." + f.Value);
+                Next = next;
+                try
+                {
+                    var tr = new Dictionary<string, object>();
+                    var wk = fm.List(TeamPath + ".TeamTraining.CurrentWeekTraining");
+                    if (wk != null) { var l = new List<string>(); for (int k = 0; k < wk.Count; k++) { try { l.Add(Fm.Clean(wk[k].AsString() ?? "")); } catch { l.Add(""); } } tr["week"] = l; }
+                    var avg = fm.Text(TeamPath + ".TeamTraining.AverageTrainingRating"); if (avg != "") tr["avg"] = avg;
+                    var mon = fm.Text(TeamPath + ".TeamTraining.TrainingPerformanceMonthlyString"); if (mon != "") tr["month"] = mon;
+                    var tpl = fm.Text(TeamPath + ".TeamTraining.LastWeekTrainingTemplateName"); if (tpl != "") tr["template"] = tpl;
+                    if (tr.Count > 0) Training = tr;
+                }
+                catch { }
+            }
+            var lst = fm.List(c.Base + ".Players");
+            c.Indexes = new List<int>();
+            if (lst != null)
+                for (int i = 0; i < lst.Count; i++) { fm.Set($"{c.Prefix}{i}", lst[i]); c.Indexes.Add(i); }
+            if (c.Indexes.Count == 0)
+            {
+                // lista ainda não chegou (ou não há adversário): tenta de novo mais tarde
+                if (c.Prefix == "radar.sq") squadRetryAt = frame + 600;
+                current = null; return;
+            }
+            c.Stage = 1;
+        }
+        if (c.Stage == 0 || c.Stage == 1 && c.BindCursor == 0 && c.Paths.Count == 0)
+        {
+            if (c.Base == null)
+            {
+                c.SlotOf = new Dictionary<int, int>();
+                for (int j = 0; j < c.Indexes.Count; j++) c.SlotOf[c.Indexes[j]] = j;
+                foreach (var i in c.Indexes) fm.Set(c.N(i), fm.Person(i));
+            }
+            foreach (var i in c.Indexes)
+                foreach (var col in c.Cols) c.Paths.Add($"{c.N(i)}.{col.Path}");
+            c.Stage = 1;
+        }
+        if (c.Stage == 1)
+        {
+            while (c.BindCursor < c.Paths.Count && !Out()) fm.Bind(c.Paths[c.BindCursor++]);
+            if (c.BindCursor >= c.Paths.Count) { c.Stage = 2; c.Waited = 0; }
+            return;
+        }
+        if (c.Stage == 2)
+        {
+            // Espera adaptativa: lê quando o último campo pedido já chegou (ou no limite de segurança).
+            c.Waited++;
+            if (c.Waited < WaitFrames) return;
+            // Conta quantos campos do último jogador do lote já chegaram; lê quando a contagem
+            // fica estável por 6 quadros seguidos (ou no limite de segurança).
+            int last = c.Indexes[c.Indexes.Count - 1], filled = 0;
+            if (c.Cols == Columns.Enrich)
+            {
+                // complemento: conta quantos do lote já responderam (idade chega para todo mundo)
+                foreach (var i in c.Indexes) { var v = fm.Get(c.N(i) + ".Age"); if (v != null && !v.IsNull) filled++; }
+                if (filled < c.Indexes.Count * 0.97 && c.Waited < MaxWaitFrames * 2) { c.LastFilled = filled; return; }
+            }
+            else
+            foreach (var col in c.Cols) { var v = fm.Get(c.N(last) + "." + col.Path); if (v != null && !v.IsNull) filled++; }
+            if (filled != c.LastFilled) { c.LastFilled = filled; c.Stable = 0; }
+            else c.Stable++;
+            // Elencos: só aceita "estável" quando a maior parte dos campos já chegou (jogo ocupado responde devagar).
+            bool team = c.Cols == Columns.Team;
+            if (team && filled < c.Cols.Length * 0.7 && c.Waited < MaxWaitFrames * 4) return;
+            if ((c.Stable < 12 || c.Waited < 30) && c.Waited < MaxWaitFrames * (team ? 4 : 1)) return;
+            // Checagem final: o fim de contrato (campo em dois níveis) chega por último.
+            // Quem não tem contrato vem como "N/D"; vazio = ainda não chegou.
+            if (c.Retries < 3 && c.Cols != Columns.Light)
+            {
+                bool missing = c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".FullContract.EndDateShortText"); return v == null || v.IsNull; })
+                    || c.Cols == Columns.Team && c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".Condition"); return v == null || v.IsNull; });
+                if (missing) { c.Retries++; c.Waited = 20; c.Stable = 0; return; }
+            }
+            c.Stage = 3; return;
+        }
+        if (c.Stage == 3)
+        {
+            while (c.ReadCursor < c.Indexes.Count && !Out())
+            {
+                int i = c.Indexes[c.ReadCursor++];
+                var row = new Dictionary<string, object>();
+                foreach (var col in c.Cols)
+                {
+                    if (col.Key == "wageText")
+                    {
+                        // referência dinâmica: o texto formatado ("8,5m R$ p/m") é um dos valores do dicionário
+                        try
+                        {
+                            var dr = fm.Get($"{c.N(i)}.{col.Path}")?.Get()?.TryCast<SI.Bindable.DynamicReference>();
+                            if (dr != null)
+                            {
+                                var en = dr.GetEnumerator();
+                                while (en.MoveNext())
+                                {
+                                    var t = Fm.Clean(en.Current.Value?.AsString() ?? "");
+                                    if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\d") && System.Text.RegularExpressions.Regex.IsMatch(t, @"[^\d\s.,]")) { row["wageText"] = t; break; }
+                                }
+                            }
+                        }
+                        catch { }
+                        continue;
+                    }
+                    var s = fm.Text($"{c.N(i)}.{col.Path}");
+                    if (col.Number)
+                    {
+                        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) row[col.Key] = Math.Round(d, 4);
+                    }
+                    else if (s != "") row[col.Key] = s;
+                }
+                c.Out[i] = row;
+            }
+            if (c.ReadCursor >= c.Indexes.Count) c.Stage = 4;
+            return;
+        }
+        if (c.Stage == 4)
+        {
+            while (c.UnbindCursor < c.Paths.Count && !Out()) fm.Unbind(c.Paths[c.UnbindCursor++]);
+            if (c.UnbindCursor >= c.Paths.Count)
+            {
+                foreach (var i in c.Indexes) fm.Remove(c.N(i));
+                Finish(c);
+                current = null;
+            }
+        }
+    }
+
+    void Finish(Batch c)
+    {
+        if (c.Prefix == "radar.sq")
+        {
+            var list = new List<Dictionary<string, object>>();
+            foreach (var kv in c.Out.OrderBy(k => k.Key)) { kv.Value["mine"] = true; list.Add(kv.Value); }
+            // Leitura incompleta (jogo ocupado): mantém o elenco anterior e tenta de novo em ~10 s.
+            int good = list.Count(r => r.ContainsKey("name") && r.ContainsKey("cond") && r.Count >= 40);
+            if (good < list.Count * 0.8)
+            {
+                squadTries++;
+                if (squadTries <= 20) squadRetryAt = frame + 600;
+                if (Squad.Count > 0) return;
+            }
+            else squadTries = 0;
+            Squad = list;
+            SquadRev++;
+            LeagueRequested = true;
+            History.Record(HumanClub, HumanName, GameDay, list);
+            if (Phase == "aguardando um save carregado" || Phase == "aguardando") Phase = "elenco lido";
+            OppRequested = true;
+            return;
+        }
+        if (c.Prefix == "radar.op")
+        {
+            var opp = c.Out.OrderBy(k => k.Key).Select(k => k.Value).ToList();
+            if (opp.Count(r => r.ContainsKey("name") && r.Count >= 30) >= opp.Count * 0.8 || Opponent.Count == 0) Opponent = opp;
+            return;
+        }
+        if (c.Cols == Columns.Enrich) { FinishEnrich(c); return; }
+        if (c.Cols == Columns.Light)
+        {
+            foreach (var (i, row) in c.Out)
+            {
+                if (!row.TryGetValue("isPlayer", out var ip)) continue;   // índice vazio
+                lastValid = Math.Max(lastValid, i);
+                Scanned++;
+                if ((string)ip != "True") continue;
+                Players++;
+                if (row.TryGetValue("minutes", out var m) && (double)m > 0) { fullQueue.Enqueue(i); WithMinutes++; }
+            }
+            LastIndex = lastValid;
+            Phase = $"procurando jogadores (índice {nextIndex}, {Players} jogadores, {WithMinutes} com minutos)";
+            return;
+        }
+        foreach (var (i, row) in c.Out)
+        {
+            row["idx"] = i;
+            row["enr"] = 1;   // leitura completa já traz clube, liga e contrato atuais
+            if (row.TryGetValue("club", out var club) && (string)club == HumanClub) row["mine"] = true;
+            (scanRows ?? Rows)[i] = row;
+        }
+    }
+
+    public void Cleanup()
+    {
+        if (current == null || fm == null) return;
+        foreach (var p in current.Paths) fm.Unbind(p);
+        if (current.Indexes != null) foreach (var i in current.Indexes) fm.Remove(current.N(i));
+        current = null;
+    }
+}

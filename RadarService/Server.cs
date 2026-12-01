@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+
+namespace RadarFM;
+
+// Servidor HTTP mínimo, só em 127.0.0.1 (ninguém de fora do PC acessa).
+// Roda numa thread própria; nunca chama o jogo diretamente, só lê o estado do Engine.
+public class Server
+{
+    public const int Port = 8765;
+    readonly Engine engine;
+    readonly string webRoot;
+    TcpListener listener;
+    Thread thread;
+    public volatile bool StopRequested;
+
+    public Server(Engine engine, string webRoot) { this.engine = engine; this.webRoot = webRoot; Graphics = FindGraphics(); }
+
+    // Pasta "graphics" do FM: a pasta de dados do usuário (pode ter sido movida) ou a padrão em Documentos.
+    public readonly string Graphics;
+    static string FindGraphics()
+    {
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var cands = new List<string> { Environment.GetEnvironmentVariable("RADAR_FM_GRAPHICS") ?? "" };
+        foreach (var d in DriveInfo.GetDrives())
+            try { if (d.IsReady && d.DriveType == DriveType.Fixed) cands.AddRange(Directory.GetDirectories(d.RootDirectory.FullName, "Football Manager 27*").Select(x => Path.Combine(x, "graphics"))); } catch { }
+        cands.Add(Path.Combine(docs, "Sports Interactive", "Football Manager 27", "graphics"));
+        cands.Add(Path.Combine(docs, "Sports Interactive", "Football Manager 2027", "graphics"));
+        return cands.FirstOrDefault(c => c != "" && (Directory.Exists(Path.Combine(c, "facepack")) || Directory.Exists(Path.Combine(c, "logos"))));
+    }
+
+    public void Start()
+    {
+        listener = new TcpListener(IPAddress.Loopback, Port);
+        listener.Start();
+        thread = new Thread(Loop) { IsBackground = true, Name = "RadarFM.Server" };
+        thread.Start();
+    }
+
+    public void Stop()
+    {
+        StopRequested = true;
+        try { listener?.Stop(); } catch { }
+    }
+
+    void Loop()
+    {
+        while (!StopRequested)
+        {
+            TcpClient client;
+            try { client = listener.AcceptTcpClient(); } catch { break; }
+            ThreadPool.QueueUserWorkItem(_ => Handle(client));
+        }
+    }
+
+    void Handle(TcpClient client)
+    {
+        using (client)
+        {
+            try
+            {
+                var stream = client.GetStream();
+                stream.ReadTimeout = 5000;
+                var head = ReadHead(stream);
+                if (head == null) return;
+                var first = head.Split("\r\n")[0].Split(' ');
+                if (first.Length < 2) return;
+                var url = Uri.UnescapeDataString(first[1].Split('?')[0]);
+                var (status, type, body) = Route(url);
+                // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
+                string enc = "";
+                if (body.Length > 64 * 1024 && head.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    body = url == "/api/players" ? PlayersGz(body) : Gzip(body);
+                    enc = "Content-Encoding: gzip\r\n";
+                }
+                var cache = url.StartsWith("/img/") ? "Cache-Control: max-age=604800\r\n" : "Cache-Control: no-store\r\n";
+                var header = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\n{enc}" +
+                             cache + "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+                var hb = Encoding.ASCII.GetBytes(header);
+                stream.Write(hb, 0, hb.Length);
+                stream.Write(body, 0, body.Length);
+            }
+            catch { }
+        }
+    }
+
+    static string ReadHead(NetworkStream s)
+    {
+        var buf = new byte[8192]; int n = 0;
+        while (n < buf.Length)
+        {
+            int r = s.Read(buf, n, buf.Length - n);
+            if (r <= 0) break;
+            n += r;
+            var str = Encoding.ASCII.GetString(buf, 0, n);
+            if (str.Contains("\r\n\r\n")) return str;
+        }
+        return n > 0 ? Encoding.ASCII.GetString(buf, 0, n) : null;
+    }
+
+    static byte[] Gzip(byte[] data)
+    {
+        using var ms = new MemoryStream();
+        using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Fastest)) gz.Write(data, 0, data.Length);
+        return ms.ToArray();
+    }
+
+    // A lista de jogadores só muda quando a base é relida: guarda a versão comprimida.
+    string playersKey; byte[] playersGz;
+    byte[] PlayersGz(byte[] raw)
+    {
+        var key = $"{engine.Rows.Count}|{engine.LastScanEnd}|{engine.Rev}";
+        if (key != playersKey || playersGz == null) { playersGz = Gzip(raw); playersKey = key; }
+        return playersGz;
+    }
+
+    // Versão da página = arquivo mais recente da pasta web (a página recarrega sozinha quando muda).
+    string webv; DateTime webvAt;
+    string WebVersion()
+    {
+        if ((DateTime.Now - webvAt).TotalSeconds < 3 && webv != null) return webv;
+        try { webv = Directory.GetFiles(webRoot, "*", SearchOption.AllDirectories).Max(f => File.GetLastWriteTimeUtc(f)).Ticks.ToString(); } catch { webv = ""; }
+        webvAt = DateTime.Now;
+        return webv;
+    }
+
+    (string, string, byte[]) Json(object o) =>
+        ("200 OK", "application/json; charset=utf-8", JsonSerializer.SerializeToUtf8Bytes(o));
+
+    (string, string, byte[]) Route(string url)
+    {
+        switch (url)
+        {
+            case "/api/status":
+                return Json(new
+                {
+                    phase = engine.Phase,
+                    scanned = engine.Scanned,
+                    players = engine.Players,
+                    withMinutes = engine.WithMinutes,
+                    loaded = engine.Rows.Count,
+                    lastIndex = engine.LastIndex,
+                    seconds = Math.Round(engine.ScanSeconds, 1),
+                    lastScanEnd = engine.LastScanEnd?.ToString("dd/MM HH:mm"),
+                    source = engine.Source,
+                    next = engine.Next,
+                    club = engine.HumanClub,
+                    manager = engine.HumanName,
+                    gameDate = engine.GameDate,
+                    graphics = Graphics != null,
+                    rev = engine.Rev,
+                    squadRev = engine.SquadRev,
+                    training = engine.Training,
+                    webv = WebVersion(),
+                    matchRev = engine.MatchRev,
+                    leagueRev = engine.LeagueRev,
+                    debug = engine.Debug,
+                    note = engine.Note,
+                });
+            case "/api/players":
+                // Formato compacto: lista de colunas + linhas (menor que um objeto por jogador).
+                var rows = engine.Rows.Values.ToList();
+                var cols = Columns.Full.Select(c => c.Key).Concat(new[] { "idx", "mine" }).Distinct().ToArray();
+                return Json(new { cols, rows = rows.Select(r => cols.Select(k => r.TryGetValue(k, out var v) ? v : null).ToArray()) });
+            case "/api/matches":
+                return ("200 OK", "application/json; charset=utf-8", Matches.Json(engine.HumanClub, engine.HumanName));
+            case "/api/league":
+                return Json(engine.League);
+            case "/api/history":
+                return ("200 OK", "application/json; charset=utf-8", History.Json(engine.HumanClub, engine.HumanName));
+            case "/api/squad":
+                return Json(engine.Squad);
+            case "/api/opponent":
+                return Json(new { next = engine.Next, players = engine.Opponent });
+            case "/api/scan":
+                engine.ScanRequested = true;
+                return Json(new { ok = true });
+            case "/api/enrich":
+                engine.EnrichRequested = true;
+                return Json(new { ok = true });
+            case "/api/squad/refresh":
+                engine.SquadRequested = true;
+                return Json(new { ok = true });
+            case "/api/_stop":
+                Stop();
+                return Json(new { ok = true });
+        }
+        if (url == "/api/_probe") return Json(engine.ProbeResults);
+        if (url == "/api/_spylog") return ("200 OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(string.Join('\n', Spy.Log)));
+        if (url.StartsWith("/api/_spy/"))
+        {
+            var parts = url.Substring(10).Split('/');
+            if (int.TryParse(parts[0], out var secs)) { engine.SpyRequest = (secs, parts.Length > 1 ? parts[1] : ""); return Json(new { ok = true }); }
+            return Json(new { ok = false });
+        }
+        if (url.StartsWith("/api/_set/"))
+        {
+            var kv = url.Substring(10); var eq = kv.LastIndexOf('=');
+            if (eq > 0 && int.TryParse(kv.Substring(eq + 1), out var val)) { engine.SetQueue.Enqueue((kv.Substring(0, eq), val)); return Json(new { ok = true }); }
+            return Json(new { ok = false });
+        }
+        if (url.StartsWith("/api/_probe/")) { foreach (var p in url.Substring(12).Split('|')) engine.ProbeQueue.Enqueue(p); return Json(new { ok = true }); }
+        // Fotos (facepack) e escudos, lidos direto da pasta de gráficos do FM: /img/face/<uid> e /img/club/<uid>
+        if (url.StartsWith("/img/"))
+        {
+            var parts = url.Split('/');
+            if (parts.Length == 4 && long.TryParse(parts[3], out var id) && Graphics != null)
+            {
+                var file = parts[2] == "face" ? Path.Combine(Graphics, "facepack", id + ".png")
+                         : parts[2] == "club" ? Path.Combine(Graphics, "logos", "Clubs", "Normal", id + "_club.png") : null;
+                if (file != null && File.Exists(file)) return ("200 OK", "image/png", File.ReadAllBytes(file));
+            }
+            return ("404 Not Found", "text/plain; charset=utf-8", Array.Empty<byte>());
+        }
+        // Arquivos da página
+        var rel = url == "/" ? "index.html" : url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        var full = Path.GetFullPath(Path.Combine(webRoot, rel));
+        if (!full.StartsWith(Path.GetFullPath(webRoot), StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
+        var ext = Path.GetExtension(full).ToLowerInvariant();
+        var type = ext switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".js" => "text/javascript; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".json" => "application/json; charset=utf-8",
+            _ => "application/octet-stream",
+        };
+        return ("200 OK", type, File.ReadAllBytes(full));
+    }
+}

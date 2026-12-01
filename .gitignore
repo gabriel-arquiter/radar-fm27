@@ -1,0 +1,8 @@
+obj/
+bin/
+installer/build/
+web-v1/
+treino_backup_semana.json
+*.old
+*.user
+.vs/

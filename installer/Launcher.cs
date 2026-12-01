@@ -1,0 +1,183 @@
+// Radar FM27.exe: abre o Radar numa janela própria (modo aplicativo do Edge, que já vem no Windows)
+// e, antes disso, procura uma versão nova no GitHub e aplica sozinho.
+// Compilado com o csc do .NET Framework (C# 5), sem dependências. AppInfo.cs é gerado pelo build (versão e repositório).
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+static class Launcher
+{
+    const string RegKey = @"Software\Radar FM27";
+    const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\RadarFM27";
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        // modo administrador, pedido só quando a pasta do jogo é protegida: aplica o pacote e sai
+        if (args.Length == 2 && args[0] == "/aplicar") { try { Apply(args[1]); return 0; } catch { return 1; } }
+
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        string query = "";
+        try { query = CheckUpdate(); } catch { }
+        string start = Path.Combine(dir, "inicio.html");
+        string url = File.Exists(start) ? new Uri(start).AbsoluteUri + query : "http://127.0.0.1:8765/";
+        string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Radar FM27", "janela");
+        string browser = FindBrowser();
+        try
+        {
+            if (browser != null)
+            {
+                Directory.CreateDirectory(profile);
+                string a = "--app=\"" + url + "\" --user-data-dir=\"" + profile + "\" --start-maximized --no-first-run --no-default-browser-check --disable-sync" +
+                    " --disable-features=Translate,msImplicitSignin,msEdgeImplicitSignin,msSigninPromo,msEdgeOnRampFRE,msWelcomePage";
+                Process.Start(new ProcessStartInfo(browser, a) { UseShellExecute = false });
+            }
+            else Process.Start(url);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Não consegui abrir o Radar: " + e.Message + "\n\nAbra no navegador: http://127.0.0.1:8765", "Radar FM27", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        return 0;
+    }
+
+    // ---------- Atualização automática ----------
+    // Última versão publicada em github.com/<AppInfo.Repo>/releases: se for mais nova, baixa radar-update.zip
+    // (plugin/ e app/) e troca os arquivos. A DLL do plugin em uso pelo FM é renomeada para .old (o Windows deixa)
+    // e a nova vale a partir da próxima vez que o FM abrir.
+    static string CheckUpdate()
+    {
+        string installed = RegGet("Versao") ?? AppInfo.Version;
+        CleanOld();
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
+        string json = Get("https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest");
+        Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([0-9.]+)\"");
+        Match asset = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*radar-update\\.zip)\"");
+        if (!tag.Success || !asset.Success || !Newer(tag.Groups[1].Value, installed)) return "";
+        string zip = Path.Combine(Path.GetTempPath(), "radar-update-" + tag.Groups[1].Value + ".zip");
+        using (WebClient wc = new WebClient())
+        {
+            wc.Headers.Add("User-Agent", "RadarFM27-updater");
+            wc.DownloadFile(asset.Groups[1].Value, zip);
+        }
+        try { Apply(zip); }
+        catch (UnauthorizedAccessException)
+        {
+            // pasta do jogo protegida (ex.: Arquivos de Programas): pede permissão só para aplicar
+            Process p = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/aplicar \"" + zip + "\"") { Verb = "runas", UseShellExecute = true });
+            p.WaitForExit();
+            if (p.ExitCode != 0) return "";
+        }
+        try { File.Delete(zip); } catch { }
+        return "?atualizado=" + tag.Groups[1].Value;
+    }
+
+    static void Apply(string zip)
+    {
+        string game = RegGet("Jogo"), app = RegGet("App") ?? AppDomain.CurrentDomain.BaseDirectory;
+        if (game == null) throw new InvalidOperationException("pasta do jogo desconhecida");
+        string plugin = Path.Combine(game, @"BepInEx\plugins\RadarFM27");
+        string version = null;
+        using (ZipArchive z = ZipFile.OpenRead(zip))
+        {
+            foreach (ZipArchiveEntry e in z.Entries)
+            {
+                if (e.FullName.EndsWith("/")) continue;
+                string dest = e.FullName.StartsWith("plugin/") ? Path.Combine(plugin, e.FullName.Substring(7))
+                            : e.FullName.StartsWith("app/") ? Path.Combine(app, e.FullName.Substring(4)) : null;
+                if (dest == null) continue;
+                dest = dest.Replace('/', '\\');
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                if (File.Exists(dest))
+                {
+                    try { File.Delete(dest); }
+                    catch (IOException)
+                    {
+                        // em uso (a DLL com o FM aberto, ou este próprio .exe): renomeia e escreve o novo no lugar
+                        string old = dest + ".old";
+                        if (File.Exists(old)) File.Delete(old);
+                        File.Move(dest, old);
+                    }
+                }
+                e.ExtractToFile(dest);
+                if (e.FullName == "plugin/version.txt") { using (StreamReader r = new StreamReader(e.Open())) version = r.ReadToEnd().Trim(); }
+            }
+        }
+        if (version != null)
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey)) k.SetValue("Versao", version);
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstKey)) k.SetValue("DisplayVersion", version);
+        }
+    }
+
+    // apaga os .old de atualizações anteriores (já não estão em uso)
+    static void CleanOld()
+    {
+        string game = RegGet("Jogo"), app = RegGet("App");
+        foreach (string d in new[] { game == null ? null : Path.Combine(game, @"BepInEx\plugins\RadarFM27"), app })
+        {
+            if (d == null || !Directory.Exists(d)) continue;
+            foreach (string f in Directory.GetFiles(d, "*.old", SearchOption.AllDirectories)) { try { File.Delete(f); } catch { } }
+        }
+    }
+
+    static string Get(string url)
+    {
+        HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
+        r.UserAgent = "RadarFM27-updater"; r.Timeout = 5000; r.ReadWriteTimeout = 5000;
+        r.Accept = "application/vnd.github+json";
+        using (WebResponse resp = r.GetResponse())
+        using (StreamReader s = new StreamReader(resp.GetResponseStream())) return s.ReadToEnd();
+    }
+
+    static bool Newer(string a, string b)
+    {
+        string[] x = a.Split('.'), y = (b ?? "0").Split('.');
+        for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+        {
+            int p = i < x.Length ? ParseInt(x[i]) : 0, q = i < y.Length ? ParseInt(y[i]) : 0;
+            if (p != q) return p > q;
+        }
+        return false;
+    }
+    static int ParseInt(string s) { int v; return int.TryParse(s, out v) ? v : 0; }
+
+    static string RegGet(string name)
+    {
+        try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RegKey)) { return k == null ? null : k.GetValue(name) as string; } }
+        catch { return null; }
+    }
+
+    // Edge (vem no Windows 10/11); se não houver, Chrome.
+    static string FindBrowser()
+    {
+        string[] names = { "msedge.exe", "chrome.exe" };
+        foreach (string n in names)
+        {
+            foreach (RegistryKey root in new[] { Registry.LocalMachine, Registry.CurrentUser })
+            {
+                try
+                {
+                    using (RegistryKey k = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + n))
+                    {
+                        string p = k == null ? null : k.GetValue("") as string;
+                        if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
+                    }
+                }
+                catch { }
+            }
+        }
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string[] guesses = {
+            Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"), Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"),
+            Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"), Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"),
+        };
+        foreach (string g in guesses) if (File.Exists(g)) return g;
+        return null;
+    }
+}
