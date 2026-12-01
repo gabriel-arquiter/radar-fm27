@@ -7,12 +7,21 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.0.0</Version>
+    <!-- versão única do Radar: o arquivo VERSION na raiz do repositório -->
+    <RadarVersao>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\VERSION').Trim())</RadarVersao>
+    <Version>$(RadarVersao)</Version>
     <GameDir Condition="'$(GameDir)' == ''">D:\SteamLibrary\steamapps\common\Football Manager 27</GameDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\RadarService\*.cs" />
   </ItemGroup>
+  <!-- gera a constante usada no [BepInPlugin] (é a versão que aparece no log do BepInEx) -->
+  <Target Name="RadarVersaoArquivo" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)Versao.g.cs" Lines="static class RadarVersao { public const string Valor = &quot;$(RadarVersao)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Versao.g.cs" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <Reference Include="$(GameDir)\BepInEx\core\BepInEx.Core.dll" Private="false" />
     <Reference Include="$(GameDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
