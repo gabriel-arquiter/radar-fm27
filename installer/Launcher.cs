@@ -23,7 +23,7 @@ static class Launcher
 
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string query = "";
-        try { query = CheckUpdate(); } catch { }
+        try { query = CheckUpdate(); } catch (Exception e) { Log("falhou: " + e); }
         string start = Path.Combine(dir, "inicio.html");
         string url = File.Exists(start) ? new Uri(start).AbsoluteUri + query : "http://127.0.0.1:8765/";
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Radar FM27", "janela");
@@ -65,8 +65,9 @@ static class Launcher
             wc.Headers.Add("User-Agent", "RadarFM27-updater");
             wc.DownloadFile(asset.Groups[1].Value, zip);
         }
-        try { Apply(zip); }
-        catch (UnauthorizedAccessException)
+        Log("baixado " + tag.Groups[1].Value + " (instalada " + installed + ")");
+        if (CanWrite()) Apply(zip);
+        else
         {
             // pasta do jogo protegida (ex.: Arquivos de Programas): pede permissão só para aplicar
             Process p = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/aplicar \"" + zip + "\"") { Verb = "runas", UseShellExecute = true });
@@ -74,6 +75,7 @@ static class Launcher
             if (p.ExitCode != 0) return "";
         }
         try { File.Delete(zip); } catch { }
+        Log("aplicado " + tag.Groups[1].Value);
         return "?atualizado=" + tag.Groups[1].Value;
     }
 
@@ -96,8 +98,9 @@ static class Launcher
                 if (File.Exists(dest))
                 {
                     try { File.Delete(dest); }
-                    catch (IOException)
+                    catch (Exception ex)
                     {
+                        if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
                         // em uso (a DLL com o FM aberto, ou este próprio .exe): renomeia e escreve o novo no lugar
                         string old = dest + ".old";
                         if (File.Exists(old)) File.Delete(old);
@@ -113,6 +116,25 @@ static class Launcher
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey)) k.SetValue("Versao", version);
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstKey)) k.SetValue("DisplayVersion", version);
         }
+    }
+
+    // a pasta do jogo e a do app aceitam escrita sem administrador?
+    static bool CanWrite()
+    {
+        string game = RegGet("Jogo"), app = RegGet("App");
+        foreach (string d in new[] { game == null ? null : Path.Combine(game, @"BepInEx\plugins\RadarFM27"), app })
+        {
+            if (d == null) continue;
+            try { Directory.CreateDirectory(d); string t = Path.Combine(d, ".radar-teste"); File.WriteAllText(t, "ok"); File.Delete(t); }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+        return true;
+    }
+
+    // registro simples no arquivo radar-atualizacao.log da pasta temporária (para entender uma atualização que não aconteceu)
+    static void Log(string msg)
+    {
+        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "radar-atualizacao.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + msg + Environment.NewLine); } catch { }
     }
 
     // apaga os .old de atualizações anteriores (já não estão em uso)
