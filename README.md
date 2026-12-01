@@ -1,49 +1,171 @@
+<div align="center">
+
+<img src="assets/logo.png" alt="Radar FM27" width="96">
+
 # Radar FM27
 
-Auxiliar técnico para o Football Manager 27: analista de desempenho, olheiro e preparador num app ao lado do jogo.
+### Seu analista de desempenho, olheiro e auxiliar técnico ao lado do Football Manager 27.
 
-O Radar roda como um plugin do BepInEx dentro do FM27, lê os dados que o próprio jogo mostra nas telas e abre uma página local (`http://127.0.0.1:8765`) com análises e recomendações. Ele só lê: não altera o save nem revela o que o jogo esconde. Atributos de quem o seu olheiro não conhece continuam escondidos.
+Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar, quem contratar, quem poupar e como parar o adversário.
 
-## O que tem
+[![Baixar para Windows](https://img.shields.io/badge/Baixar_para_Windows-Instalador_%C2%B7_35_MB-2563EB?style=for-the-badge&logo=windows&logoColor=white&labelColor=11141C)](https://github.com/gabriel-arquiter/radar-fm27/releases/latest/download/Instalar.Radar.FM27.exe)
+[![Versão](https://img.shields.io/github/v/release/gabriel-arquiter/radar-fm27?style=for-the-badge&label=vers%C3%A3o&labelColor=11141C&color=4E8CFF)](https://github.com/gabriel-arquiter/radar-fm27/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gabriel-arquiter/radar-fm27/total?style=for-the-badge&label=downloads&labelColor=11141C&color=FFD84A)](https://github.com/gabriel-arquiter/radar-fm27/releases)
 
-- **Moneyball e Data Hub:** ranking de mais de 100 mil jogadores por posição a partir das estatísticas da temporada, com custo-benefício, fim de contrato, jovens e plano de mercado.
-- **Elenco:**
-  - time ideal por formação;
-  - funções do FM com e sem a bola;
+![FM27](https://img.shields.io/badge/Football_Manager-27-0B7A3D)
+![BepInEx](https://img.shields.io/badge/BepInEx-6_IL2CPP-6E6AE0)
+![C#](https://img.shields.io/badge/C%23-.NET_6-512BD4?logo=dotnet&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-sem_build-F7DF1E?logo=javascript&logoColor=black)
+![Local](https://img.shields.io/badge/dados-100%25_no_seu_PC-2563EB)
+![Atualização](https://img.shields.io/badge/atualiza-sozinho-12A150)
+
+[Instalar](#-instalar-em-2-minutos) · [O que ele faz](#-o-que-ele-faz) · [Telas](#-telas) · [É trapaça?](#%EF%B8%8F-%C3%A9-trapa%C3%A7a) · [Como funciona](#%EF%B8%8F-como-funciona) · [Novidades](#-novidades)
+
+<br>
+
+<img src="assets/inicio.png" alt="Início do Radar FM27" width="900">
+
+<sub>O Radar abre numa janela própria, ao lado do jogo. Tudo nesta tela vem do save.</sub>
+
+</div>
+
+---
+
+## 📰 Novidades
+
+- **01/12/2026** · **v1.1.0** ⚽ **Pós-jogo × plano:** o Radar guarda a escalação e o plano sugeridos antes de cada partida e, no fim, mostra o que funcionou. 📲 **Imagem para o WhatsApp** com escudos, placar, números e destaques. 🔁 **Minutagem e rodízio:** quem poupar, quem precisa de minutos e quem está sem espaço. 📅 **Calendário** com a dificuldade de cada jogo. 🧩 **Funções do FM27** com e sem a bola para cada titular. 🏟️ **Escalação do jogo em campo** ou em lista. 🔄 **Atualização automática** pelo GitHub.
+- **01/12/2026** · **v1.0.0** 🚀 Primeira versão: Moneyball, Data Hub, elenco, adversário, partidas, treino e finanças.
+
+---
+
+## 🧠 O que ele faz
+
+Um time de comissão técnica em quatro camadas, cada uma numa aba:
+
+- **Analista de desempenho:** xG, chutes por zona, rede de passes, posição média com e sem a bola, notas e o que a partida diz. Depois do jogo, compara o que foi planejado com o que aconteceu e diz o que ajustar.
+- **Olheiro:** ranking de mais de 100 mil jogadores da base por posição, pelo que fizeram na temporada. Inclui custo-benefício, fim de contrato, jovens, plano de mercado para a vaga mais fraca do seu time e o Data Hub para comparar quem você quiser.
+- **Auxiliar técnico:**
+  - plano de jogo contra o próximo adversário;
+  - escalação com banco, trocas, marcações e bolas paradas;
+  - quem parar e onde atacar;
+  - funções do FM27 para cada vaga;
+  - raio-X da liga.
+- **Preparador e gestor:**
   - condição e carga;
   - minutagem e rodízio;
-  - evolução de atributos.
-- **Adversário:**
-  - plano de jogo e escalação sugerida (campo ou lista), com trocas, marcações e bolas paradas;
-  - calendário com a dificuldade de cada jogo;
-  - raio-X da liga.
-- **Partidas:**
-  - xG, chutes por zona, rede de passes, posição média e notas;
-  - pós-jogo comparando o plano com o que aconteceu;
-  - imagem pronta para o WhatsApp.
-- **Treino e finanças:**
-  - semana de treino sugerida e comparada com a do FM;
-  - folha, valor do elenco e simulador de folha.
+  - evolução de atributos;
+  - semana de treino sugerida;
+  - folha, valor do elenco e simulador de contratações e saídas.
 
-## Instalar
+Tudo é escrito como recomendação, não como tabela solta: "poupe o Zé Paulo contra o Nova Cidade", "o Abner rende mais como Médio Entrelinhas", "dois jogos em 3 dias: rode o time".
 
-Baixe `Instalar Radar FM27.exe` na [última versão](../../releases/latest) e siga o instalador. Ele coloca:
+---
 
-- o BepInEx no jogo, se ainda não houver;
-- o plugin;
-- o app com atalho.
+## 📸 Telas
 
-Na primeira vez, o FM demora alguns minutos a mais para abrir. O app se atualiza sozinho quando sai uma versão nova.
+<table>
+<tr>
+<td width="50%"><img src="assets/adversario.png" alt="Adversário"><br><sub><b>Adversário</b> · plano de jogo e escalação em campo, com trocas e bolas paradas</sub></td>
+<td width="50%"><img src="assets/partidas.png" alt="Partidas"><br><sub><b>Partidas</b> · plano × jogo: o que deu certo e o que mudar</sub></td>
+</tr>
+<tr>
+<td><img src="assets/elenco.png" alt="Elenco"><br><sub><b>Elenco</b> · time ideal pelos atributos, por formação</sub></td>
+<td><img src="assets/minutagem.png" alt="Minutagem"><br><sub><b>Minutagem</b> · quem poupar e quem precisa de minutos, com o calendário</sub></td>
+</tr>
+<tr>
+<td><img src="assets/moneyball.png" alt="Moneyball"><br><sub><b>Moneyball</b> · o melhor custo-benefício da base para cada posição</sub></td>
+<td><img src="assets/datahub.png" alt="Data Hub"><br><sub><b>Data Hub</b> · duas métricas ao mesmo tempo, com rostos e escudos</sub></td>
+</tr>
+</table>
 
-## Estrutura
+<div align="center">
+<img src="assets/pos-jogo.png" alt="Imagem de pós-jogo para o WhatsApp" width="360">
+<br><sub>A imagem de pós-jogo, pronta para colar no WhatsApp com um clique.</sub>
+</div>
+
+---
+
+## 🚀 Instalar em 2 minutos
+
+1. **Baixe** o [`Instalar Radar FM27.exe`](https://github.com/gabriel-arquiter/radar-fm27/releases/latest/download/Instalar.Radar.FM27.exe).
+2. **Feche o FM27** e abra o instalador. Ele acha o jogo no Steam sozinho.
+   > O Windows pode avisar "O Windows protegeu o computador", porque o instalador não é assinado. Clique em **Mais informações → Executar assim mesmo**.
+3. **Abra o FM27** e carregue o seu save. Na primeira vez, o jogo demora alguns minutos a mais para abrir: o BepInEx prepara os arquivos dele.
+4. **Abra o Radar FM27** pelo atalho. Na primeira vez de cada save, ele lê a base de jogadores (15 a 20 minutos, dá para jogar enquanto isso).
+
+**O que é instalado:**
+
+| Onde | O quê |
+|---|---|
+| Pasta do jogo | BepInEx (se ainda não houver) e o plugin em `BepInEx\plugins\RadarFM27` |
+| `%LocalAppData%\Programs\Radar FM27` | O app, que abre o Radar numa janela própria |
+| `BepInEx\radar-data` | O que o Radar guarda: base lida, histórico do elenco e partidas |
+
+Para remover: **Configurações do Windows → Aplicativos → Radar FM27 → Desinstalar**.
+
+### 🔄 Atualização automática
+
+Toda vez que abre, o app confere se há uma versão nova aqui no GitHub. Se houver, baixa e aplica sozinho. Se o FM estiver aberto, a parte do jogo passa a valer na próxima vez que ele abrir.
+
+---
+
+## 🛡️ É trapaça?
+
+Não. O Radar só **lê** o que o FM já mostra nas telas dele e organiza isso em análise.
+
+| | O Radar |
+|---|---|
+| Atributos de jogadores que o seu olheiro não conhece | ❌ Continuam escondidos, igual no jogo. A tela do adversário mostra quantos o olheiro conhece e pede para mandar observar. |
+| Estatísticas da temporada (gols, npxG, passes, pressões...) | ✅ O FM deixa abertas para qualquer jogador. O Radar compara todos de uma vez. |
+| Condição, ritmo, treino, partidas do seu time | ✅ É o que o FM já te mostra, transformado em recomendação. |
+| Alterar o save, o treino ou a tática | ❌ Nunca. Só leitura. A decisão é sempre sua, dentro do jogo. |
+| Mandar dados para fora do PC | ❌ Nada sai do seu computador. A página roda em `127.0.0.1`. |
+
+---
+
+## ⚙️ Como funciona
+
+```mermaid
+flowchart LR
+  FM["Football Manager 27<br/>(o seu save)"] -->|BepInEx carrega| P["Plugin RadarFM27<br/>lê os dados das telas do FM"]
+  P -->|HTTP só no seu PC| S["127.0.0.1:8765"]
+  S --> A["App Radar FM27<br/>(janela própria)"]
+  P -->|guarda| D[("radar-data<br/>base, histórico, partidas")]
+  G["GitHub Releases"] -.->|atualização automática| A
+```
+
+- **Leitura em pedaços:** o plugin lê um pouco a cada poucos milissegundos para o jogo não travar. Por isso a primeira leitura da base inteira leva alguns minutos.
+- **Elenco a cada dia:** a cada dia que passa no jogo, ele relê condição, ritmo, lesões, calendário e próximo adversário.
+- **Partidas:** quando uma partida termina, ele lê a análise do FM (xG, chutes por zona, rede de passes, posições médias e notas) e guarda.
+
+### 🗂️ Estrutura
 
 | Pasta | O que é |
 |---|---|
-| `RadarService/` | Serviço: leitura dos dados do jogo e servidor HTTP local |
-| `RadarPlugin/` | Plugin do BepInEx que carrega o serviço |
-| `web/` | A página (HTML, CSS e JavaScript, sem build) |
-| `installer/` | Instalador, app de janela e atualizador (C# do .NET Framework) |
+| [`RadarService/`](RadarService) | Serviço: leitura dos dados do jogo, histórico, partidas, calendário e servidor HTTP local |
+| [`RadarPlugin/`](RadarPlugin) | Plugin do BepInEx que carrega o serviço dentro do FM |
+| [`web/`](web) | A página: HTML, CSS e JavaScript puro, sem build |
+| [`installer/`](installer) | Instalador, app de janela e atualizador (C# do .NET Framework, sem dependências) |
+| [`assets/`](assets) | Logo e capturas deste README |
 
-Para compilar é preciso o FM27 com o BepInEx 6 (IL2CPP) instalado: o projeto referencia as DLLs geradas na pasta do jogo (`GameDir`). Para gerar o instalador, rode `python installer/build_installer.py`.
+### 🛠️ Compilar
 
-BepInEx: LGPL-2.1, <https://github.com/BepInEx/BepInEx>. Football Manager é marca da Sports Interactive; este projeto não tem relação com ela.
+Precisa do FM27 com o BepInEx 6 (IL2CPP) já instalado, porque o projeto referencia as DLLs que o BepInEx gera na pasta do jogo (`GameDir` no `.csproj`), e do .NET SDK.
+
+```powershell
+python installer/build_installer.py
+```
+
+Gera `dist\Instalar Radar FM27.exe` e `dist\radar-update.zip` (o pacote que o app baixa para se atualizar). A versão vem do arquivo [`VERSION`](VERSION).
+
+---
+
+<div align="center">
+
+**Football Manager** é marca da Sports Interactive e da SEGA. Este projeto é feito por fãs e não tem relação com elas.
+
+[BepInEx](https://github.com/BepInEx/BepInEx) (LGPL-2.1) · fonte [Geist](https://vercel.com/font) (OFL)
+
+<sub>Feito para jogar FM com mais cabeça e menos planilha.</sub>
+
+</div>
