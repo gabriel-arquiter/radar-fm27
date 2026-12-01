@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -58,12 +59,16 @@ static class Launcher
         string json = Get("https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest");
         Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([0-9.]+)\"");
         Match asset = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*radar-update\\.zip)\"");
+        Match sig = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*radar-update\\.zip\\.sig)\"");
         if (!tag.Success || !asset.Success || !Newer(tag.Groups[1].Value, installed)) return "";
+        if (!sig.Success) { Log("versão " + tag.Groups[1].Value + " sem assinatura: ignorada"); return ""; }
         string zip = Path.Combine(Path.GetTempPath(), "radar-update-" + tag.Groups[1].Value + ".zip");
         using (WebClient wc = new WebClient())
         {
             wc.Headers.Add("User-Agent", "RadarFM27-updater");
             wc.DownloadFile(asset.Groups[1].Value, zip);
+            wc.Headers.Add("User-Agent", "RadarFM27-updater");
+            wc.DownloadFile(sig.Groups[1].Value, zip + ".sig");
         }
         Log("baixado " + tag.Groups[1].Value + " (instalada " + installed + ")");
         if (CanWrite()) Apply(zip);
@@ -74,13 +79,31 @@ static class Launcher
             p.WaitForExit();
             if (p.ExitCode != 0) return "";
         }
-        try { File.Delete(zip); } catch { }
+        try { File.Delete(zip); File.Delete(zip + ".sig"); } catch { }
         Log("aplicado " + tag.Groups[1].Value);
         return "?atualizado=" + tag.Groups[1].Value;
     }
 
+    // O pacote só é aplicado se foi assinado com a chave de quem publica o Radar (a pública vem dentro do app).
+    // Assim, nem uma conta do GitHub invadida consegue mandar código para quem usa o Radar.
+    static bool Signed(string zip)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(AppInfo.PublicKey) || !File.Exists(zip + ".sig")) return false;
+            using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider())
+            {
+                rsa.PersistKeyInCsp = false;
+                rsa.FromXmlString(AppInfo.PublicKey);
+                return rsa.VerifyData(File.ReadAllBytes(zip), "SHA256", File.ReadAllBytes(zip + ".sig"));
+            }
+        }
+        catch { return false; }
+    }
+
     static void Apply(string zip)
     {
+        if (!Signed(zip)) throw new InvalidOperationException("assinatura do pacote inválida");
         string game = RegGet("Jogo"), app = RegGet("App") ?? AppDomain.CurrentDomain.BaseDirectory;
         if (game == null) throw new InvalidOperationException("pasta do jogo desconhecida");
         string plugin = Path.Combine(game, @"BepInEx\plugins\RadarFM27");
@@ -93,7 +116,10 @@ static class Launcher
                 string dest = e.FullName.StartsWith("plugin/") ? Path.Combine(plugin, e.FullName.Substring(7))
                             : e.FullName.StartsWith("app/") ? Path.Combine(app, e.FullName.Substring(4)) : null;
                 if (dest == null) continue;
-                dest = dest.Replace('/', '\\');
+                dest = Path.GetFullPath(dest.Replace('/', '\\'));
+                // nada fora das duas pastas do Radar (um nome com "..\" no pacote não escapa delas)
+                string root = Path.GetFullPath(e.FullName.StartsWith("plugin/") ? plugin : app).TrimEnd('\\') + "\\";
+                if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(dest));
                 if (File.Exists(dest))
                 {

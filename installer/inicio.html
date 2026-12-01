@@ -46,7 +46,7 @@
   const upd = new URLSearchParams(location.search).get("atualizado");
   if (upd) { const u = document.getElementById("upd"); u.hidden = false; u.textContent = `Radar atualizado para a versão ${upd}. Se o FM já estava aberto, feche e abra de novo para a parte do jogo também atualizar.`; }
   // Quando o Radar responder no jogo, troca para a página dele.
-  const go = () => fetch("http://127.0.0.1:8765/api/status", { cache: "no-store" })
+  const go = () => fetch("http://127.0.0.1:8765/api/ping", { cache: "no-store" })
     .then(r => r.json()).then(() => {
       document.getElementById("live").classList.add("ok");
       document.getElementById("t").textContent = "FM27 encontrado, abrindo…";

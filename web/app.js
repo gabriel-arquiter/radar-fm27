@@ -270,8 +270,8 @@ function renderLive() {
   else if (scanning) t = /\((\d+)\/(\d+)\)/.test(st.phase) ? `${/completando/.test(st.phase) ? "completando clubes" : "lendo estatísticas"} ${+RegExp.$2 ? Math.round(100 * RegExp.$1 / RegExp.$2) : 0}%` : "lendo a base…";
   else t = st.lastScanEnd ? `${st.source === "do disco" ? "salvo" : "ao vivo"} · ${st.lastScanEnd}` : "ao vivo";
   $("liveText").textContent = t;
-  $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b>${esc(st.manager ? " · " + st.manager : "")}</span>` : "";
-  $("who").title = st.club ? `${st.club} · ${st.manager || ""}` : "";
+  $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
+  $("who").title = st.club ? `${st.club}${st.manager ? ` · técnico: ${st.manager}` : ""}` : "";
   $("btnScan").disabled = !S.online || scanning;
   $("scanbar").classList.toggle("hidden", !scanning);
   const m = /\((\d+)\/(\d+)\)/.exec(st.phase || "");

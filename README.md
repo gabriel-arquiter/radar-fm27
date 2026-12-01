@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.2.1** 🔒 **Segurança:** só a página do Radar lê os dados do seu save (outros sites abertos no navegador não conseguem), proteção contra DNS rebinding, rotas de diagnóstico desligadas na instalação normal e atualizações assinadas: o app só aplica pacotes com a assinatura de quem publica o Radar.
 - **01/12/2026** · **v1.2.0** ⚡ **Bem mais rápido:** a base aparece em menos de 1 segundo e todas as telas abrem em até 0,15 s (o Data Hub caiu de 9 s para 0,04 s). A leitura da base do FM ficou cerca de 3 vezes mais rápida, e a releitura só relê quem jogou, mudou de clube ou de salário. O elenco do dia novo chega em ~1 s.
 - **01/12/2026** · **v1.1.1** 🗂️ **Seletor de partidas** que aguenta a temporada inteira: setas, lista por competição e a forma dos últimos 10 jogos. 🎯 Logo novo no app. 📱 Ajustes de layout no celular.
 - **01/12/2026** · **v1.1.0** ⚽ **Pós-jogo × plano:** o Radar guarda a escalação e o plano sugeridos antes de cada partida e, no fim, mostra o que funcionou. 📲 **Imagem para o WhatsApp** com escudos, placar, números e destaques. 🔁 **Minutagem e rodízio:** quem poupar, quem precisa de minutos e quem está sem espaço. 📅 **Calendário** com a dificuldade de cada jogo. 🧩 **Funções do FM27** com e sem a bola para cada titular. 🏟️ **Escalação do jogo em campo** ou em lista. 🔄 **Atualização automática** pelo GitHub.
@@ -121,7 +122,8 @@ Não. O Radar só **lê** o que o FM já mostra nas telas dele e organiza isso e
 | Estatísticas da temporada (gols, npxG, passes, pressões...) | ✅ O FM deixa abertas para qualquer jogador. O Radar compara todos de uma vez. |
 | Condição, ritmo, treino, partidas do seu time | ✅ É o que o FM já te mostra, transformado em recomendação. |
 | Alterar o save, o treino ou a tática | ❌ Nunca. Só leitura. A decisão é sempre sua, dentro do jogo. |
-| Mandar dados para fora do PC | ❌ Nada sai do seu computador. A página roda em `127.0.0.1`. |
+| Mandar dados para fora do PC | ❌ Nada sai do seu computador. A página roda em `127.0.0.1` e só ela lê os dados: outros sites abertos no navegador são bloqueados. |
+| Atualização | ✅ O app só confere a versão nova aqui no GitHub e só aplica pacotes assinados por quem publica o Radar. |
 
 ---
 

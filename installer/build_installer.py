@@ -19,6 +19,9 @@ BUILD = os.path.join(HERE, "build")
 DIST = os.path.join(ROOT, "dist")
 VERSION = open(os.path.join(APP, "VERSION"), encoding="utf-8").read().strip()
 REPO = os.environ.get("RADAR_REPO", "gabriel-arquiter/radar-fm27")
+KEY_DIR = os.environ.get("RADAR_KEY_DIR", os.path.join(os.environ.get("APPDATA", HERE), "Radar FM27 (publicacao)"))
+KEY_PRIV = os.path.join(KEY_DIR, "chave-atualizacao-PRIVADA.xml")
+KEY_PUB = os.path.join(KEY_DIR, "chave-atualizacao-publica.xml")
 
 
 def run(cmd):
@@ -49,8 +52,14 @@ def main():
     os.makedirs(os.path.join(BUILD, "app"))
     os.makedirs(DIST, exist_ok=True)
     ico = os.path.join(HERE, "radar.ico")
+    # chave das atualizações: a privada fica só neste PC (fora do repositório); o app leva a pública
+    signer = os.path.join(BUILD, "Assinar.exe")
+    csc(signer, [os.path.join(HERE, "Assinar.cs")], [], ico, target="exe")
+    if not os.path.exists(KEY_PRIV):
+        run([signer, "gerar", KEY_PRIV, KEY_PUB]); print("chave nova criada em", KEY_DIR, "(faça backup)")
+    pub = open(KEY_PUB, encoding="utf-8").read().strip()
     info = os.path.join(BUILD, "AppInfo.cs")
-    open(info, "w", encoding="utf-8").write(f'static class AppInfo {{ public const string Version = "{VERSION}"; public const string Repo = "{REPO}"; }}' + "\n")
+    open(info, "w", encoding="utf-8").write(f'static class AppInfo {{ public const string Version = "{VERSION}"; public const string Repo = "{REPO}"; public const string PublicKey = "{pub}"; }}' + "\n")
 
     # 1) plugin
     run([DOTNET, "build", os.path.join(APP, "RadarPlugin", "RadarPlugin.csproj"), "-c", "Release", "-o", os.path.join(BUILD, "plugin"), f"-p:GameDir={GAME}"])
@@ -115,7 +124,8 @@ def main():
         for it in src.infolist():
             if it.filename.startswith(("plugin/", "app/")):
                 dst.writestr(it, src.read(it.filename))
-    print("ok:", upd, f"{os.path.getsize(upd) / 1e6:.1f} MB", "versão", VERSION)
+    run([signer, "assinar", KEY_PRIV, upd, upd + ".sig"])
+    print("ok:", upd, f"{os.path.getsize(upd) / 1e6:.1f} MB", "versão", VERSION, "(assinado)")
 
 
 if __name__ == "__main__":

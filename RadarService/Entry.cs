@@ -31,14 +31,15 @@ public static class Entry
         // Página: a do plugin instalado (BepInEx\plugins\RadarFM27\web). Em desenvolvimento,
         // BepInEx\radar-dev-web.txt aponta para a pasta de trabalho (edições aparecem na hora).
         var webRoot = Path.Combine(BepInEx.Paths.PluginPath, "RadarFM27", "web");
+        bool devMode = false;
         try
         {
             var dev = Path.Combine(BepInEx.Paths.BepInExRootPath, "radar-dev-web.txt");
-            if (File.Exists(dev)) { var d = File.ReadAllText(dev).Trim(); if (Directory.Exists(d)) webRoot = d; }
+            if (File.Exists(dev)) { var d = File.ReadAllText(dev).Trim(); if (Directory.Exists(d)) { webRoot = d; devMode = true; } }
         }
         catch { }
         engine = new RadarFM.Engine();
-        server = new RadarFM.Server(engine, webRoot);
+        server = new RadarFM.Server(engine, webRoot, devMode);
         for (int i = 0; ; i++)
         {
             try { server.Start(); break; }

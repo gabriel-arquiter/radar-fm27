@@ -6,3 +6,6 @@ treino_backup_semana.json
 *.old
 *.user
 .vs/
+chave-atualizacao-*
+*.pfx
+*.snk

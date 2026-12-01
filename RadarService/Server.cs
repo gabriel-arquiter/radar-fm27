@@ -21,7 +21,29 @@ public class Server
     Thread thread;
     public volatile bool StopRequested;
 
-    public Server(Engine engine, string webRoot) { this.engine = engine; this.webRoot = webRoot; Graphics = FindGraphics(); }
+    public Server(Engine engine, string webRoot, bool dev = false) { this.engine = engine; this.webRoot = webRoot; Dev = dev; Graphics = FindGraphics(); }
+
+    // Modo de desenvolvimento (BepInEx\radar-dev-web.txt): libera as rotas de diagnóstico (_probe, _set, _spy...).
+    // Na instalação normal elas não existem: _set escreve no jogo e _spy instala ganchos.
+    public readonly bool Dev;
+
+    // Segurança: o servidor só atende quem fala com ele como 127.0.0.1/localhost (contra DNS rebinding) e
+    // a API só responde à própria página do Radar. Outro site aberto no navegador não lê o save nem aciona nada;
+    // ele só consegue saber se o Radar está no ar (/api/ping), que a tela de espera do app usa.
+    static string Header(string head, string name)
+    {
+        foreach (var line in head.Split("\r\n"))
+            if (line.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase)) return line.Substring(name.Length + 1).Trim();
+        return null;
+    }
+    static bool LocalHost(string host) => host == $"127.0.0.1:{Port}" || host == $"localhost:{Port}" || host == "127.0.0.1" || host == "localhost";
+    static bool SameOrigin(string head)
+    {
+        var origin = Header(head, "Origin");
+        if (origin != null && origin != $"http://127.0.0.1:{Port}" && origin != $"http://localhost:{Port}") return false;
+        var site = Header(head, "Sec-Fetch-Site");
+        return site == null || site == "same-origin" || site == "none";
+    }
 
     // Pasta "graphics" do FM: a pasta de dados do usuário (pode ter sido movida) ou a padrão em Documentos.
     public readonly string Graphics;
@@ -73,7 +95,18 @@ public class Server
                 var first = head.Split("\r\n")[0].Split(' ');
                 if (first.Length < 2) return;
                 var url = Uri.UnescapeDataString(first[1].Split('?')[0]);
-                var (status, type, body) = Route(url);
+                (string, string, byte[]) res;
+                bool open = false;   // resposta que qualquer origem pode ler (só o "está no ar")
+                if (!LocalHost(Header(head, "Host") ?? "")) res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("host não permitido"));
+                else if (url.StartsWith("/api/") && !SameOrigin(head))
+                {
+                    open = true;
+                    res = url == "/api/ping" || url == "/api/status"
+                        ? Json(new { ok = true, phase = engine.Phase })   // sem nada do save
+                        : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
+                }
+                else res = Route(url);
+                var (status, type, body) = res;
                 // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
                 string enc = "";
                 if (body.Length > 64 * 1024 && head.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -83,7 +116,7 @@ public class Server
                 }
                 var cache = url.StartsWith("/img/") ? "Cache-Control: max-age=604800\r\n" : "Cache-Control: no-store\r\n";
                 var header = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\n{enc}" +
-                             cache + "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+                             cache + (open ? "Access-Control-Allow-Origin: *\r\n" : "") + "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
                 var hb = Encoding.ASCII.GetBytes(header);
                 stream.Write(hb, 0, hb.Length);
                 stream.Write(body, 0, body.Length);
@@ -206,10 +239,11 @@ public class Server
             case "/api/squad/refresh":
                 engine.SquadRequested = true;
                 return Json(new { ok = true });
-            case "/api/_stop":
-                Stop();
-                return Json(new { ok = true });
+            case "/api/ping":
+                return Json(new { ok = true, phase = engine.Phase });
         }
+        if (url.StartsWith("/api/_") && !Dev) return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
+        if (url == "/api/_stop") { Stop(); return Json(new { ok = true }); }
         if (url == "/api/_probe") return Json(engine.ProbeResults);
         if (url == "/api/_perf") return Json(new { perf = engine.Perf(), bench = engine.BenchResult, engine.LightBatch, engine.FullBatch, engine.MinWait, engine.StableNeed, engine.ScanBudgetMs });
         if (url.StartsWith("/api/_bench/") && int.TryParse(url.Substring(12), out var bn)) { engine.BenchResult = ""; engine.BenchRequested = bn; return Json(new { ok = true }); }
@@ -248,7 +282,8 @@ public class Server
         // Arquivos da página
         var rel = url == "/" ? "index.html" : url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(webRoot, rel));
-        if (!full.StartsWith(Path.GetFullPath(webRoot), StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+        var root = Path.GetFullPath(webRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
             return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
         var ext = Path.GetExtension(full).ToLowerInvariant();
         var type = ext switch
