@@ -100,7 +100,7 @@ function scatter(id, pts, o) {
     .sort((a, b) => a.p.hl - b.p.hl)
     .map(({ p, i, l, t }) => `<button class="sc-dot${p.hl === 1 ? " me" : p.hl === 2 ? " wt" : ""}${o.big ? " crestdot" : ""}" style="left:${l.toFixed(2)}%;top:${t.toFixed(2)}%" data-sc="${id}" data-i="${i}" ${p.idx != null ? `data-open="${p.idx}"` : ""} aria-label="${esc(p.label)}">
       <span class="sc-av"><span>${esc(p.ini)}</span>${p.img ? `<img src="${p.img}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>
-      ${p.hl || o.labels ? `<span class="sc-lbl">${esc(p.short || p.label)}</span>` : ""}</button>`).join("");
+      ${p.hl || o.labels || p.lbl ? `<span class="sc-lbl">${esc(p.short || p.label)}</span>` : ""}</button>`).join("");
   const q = o.quads || [];
   return `<div class="sc" id="${id}">
     <div class="sc-y">${esc(o.yl)}</div>
@@ -252,7 +252,9 @@ function pageHub() {
     show = show.concat(extra).slice(0, 400);
     // linhas na mediana de quem aparece no gráfico (como o Data Hub do jogo faz com a divisão)
     if (show.length >= 8) { medX = median(show.map(p => p[kx])); medY = median(show.map(p => p[ky])); }
-    pts = show.map(p => ({ x: p[kx] ?? 0, y: p[ky] ?? 0, idx: p.idx, img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name), label: p.name, short: shortName(p.name),
+    // nome escrito nos 10 melhores do gráfico (e nos seus e observados); os outros ficam só com o rosto
+    const top10 = new Set(show.slice().sort((a, b) => b.score - a.score).slice(0, 10));
+    pts = show.map(p => ({ lbl: top10.has(p), x: p[kx] ?? 0, y: p[ky] ?? 0, idx: p.idx, img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name), label: p.name, short: shortName(p.name),
       sub: `${p.age} anos · ${esc(p.club || "Sem clube")}${p.clubUid ? ` <img class="crest xs" src="/img/club/${p.clubUid}" alt="" onerror="this.remove()">` : ""}`, hl: p.mine ? 1 : S.watch.has(keyOf(p)) ? 2 : 0 }));
     // destaque: quem está acima das duas medianas (no sentido bom)
     const good = (p, k, m) => minv(k) ? p[k] <= m : p[k] >= m;
@@ -272,7 +274,7 @@ function pageHub() {
     const teams = dd ? teamsOf(dd.key) : [];
     pool = teams; h._tdiv = dd && dd.key;
     medX = median(teams.map(t => t[kx])); medY = median(teams.map(t => t[ky]));
-    title = `${dd ? dd.label : "Divisão"} · ${teams.length} times`;
+    title = `${dd ? dd.label : "Divisão"} · ${teams.length} times${dd && dd.key !== myDivKey ? " (a sua divisão ainda não tem dados suficientes)" : ""}`;
     pts = teams.map(t => ({ x: t[kx], y: t[ky], img: t.clubUid ? `/img/club/${t.clubUid}` : "", ini: initials(t.name), label: t.name, short: t.name, sub: `${t.n} jogadores · cerca de ${t.games} jogos`, hl: t.mine ? 1 : 0 }));
     const rank = k => teams.slice().sort((a, b) => minv(k) ? a[k] - b[k] : b[k] - a[k]);
     sideHtml = `<div class="hub-side">

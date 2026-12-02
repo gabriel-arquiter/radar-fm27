@@ -762,7 +762,10 @@ function pageRival() {
     return null;
   };
   const keyAttrs = [["Pace", "Vel."], ["Finishing", "Fin."], ["Passing", "Pas."], ["Tackling", "Des."], ["Heading", "Cab."]];
-  const oppCards = A.rows.slice().sort((a, b) => GROUP_ORDER.indexOf(a.g) - GROUP_ORDER.indexOf(b.g)).map(r => { const p = r.o, tg = tagOf(r); return `
+  // quem o olheiro não conhece vira uma linha só (em vez de um cartão "sem dados" para cada um)
+  const sorted = A.rows.slice().sort((a, b) => GROUP_ORDER.indexOf(a.g) - GROUP_ORDER.indexOf(b.g));
+  const blind = sorted.filter(r => !known(r.o) && !r.sc && !tagOf(r));
+  const oppCards = sorted.filter(r => !blind.includes(r)).map(r => { const p = r.o, tg = tagOf(r); return `
     <div class="opp">
       <div class="pc-head"><span class="face-wrap">${face(p)}<span class="badge-pos xs">${esc((PROFILES[r.g] || {}).short || posShort(p.pos) || "?")}</span></span>
         <div style="min-width:0"><div class="pc-name">${esc(p.name)}</div><div class="pc-sub">${[posShort(p.pos), p.age ? `${p.age} anos` : ""].filter(Boolean).map(esc).join(" · ")}</div></div></div>
@@ -772,15 +775,16 @@ function pageRival() {
   return `${head}
     <div class="home-grid astart">${rivalCard(nx, false)}${planCard}</div>
     <div style="margin-top:16px">${matchdayCard(nx, A)}</div>
-    <div style="margin-top:16px">${(() => { const MP = matchdayPlan(nx, A); return rolesCard(MP.xi, MP.fname); })()}</div>
     <div class="fin-grid b astart" style="margin-top:16px">
       <div class="card-plain"><h2 class="card-title">Quem parar</h2><div class="tps">${threats}</div></div>
       <div class="card-plain"><h2 class="card-title">Onde atacar</h2><div class="tps">${weak}</div></div></div>
     <div class="fin-grid b astart" style="margin-top:16px">${style}${h2h || (tips.length ? `<div class="card-plain tips"><h2 class="card-title">Atributos: onde a diferença aparece</h2>${tips.map(([t, d]) => `<div class="tip"><b>${esc(t)}</b><p>${d}</p></div>`).join("")}</div>` : "")}</div>
-    <h2 class="section-title">Setor contra setor</h2>
-    <div class="sectors">${sectors}</div>
+    ${opp.filter(known).length >= opp.length * .3 ? `<h2 class="section-title">Setor contra setor</h2>
+    <div class="sectors">${sectors}</div>` : `<p class="note" style="margin-top:16px">Setor contra setor aparece quando o olheiro conhecer pelo menos 30% do elenco deles (hoje: ${opp.filter(known).length} de ${opp.length}).</p>`}
     <h2 class="section-title">Elenco do ${esc(nx.opponent)}</h2>
-    <div class="opps">${oppCards || stateCard("Elenco ainda não lido", "O Radar lê o elenco do adversário logo depois do seu.")}</div>
+    ${oppCards ? `<div class="opps">${oppCards}</div>` : ""}
+    ${blind.length ? `<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Peça um relatório do adversário (Recrutamento) para ver os atributos.</p>` : ""}
+    ${!oppCards && !blind.length ? stateCard("Elenco ainda não lido", "O Radar lê o elenco do adversário logo depois do seu.") : ""}
     ${calendarCard() ? `<div style="margin-top:16px">${calendarCard()}</div>` : ""}
     ${leagueXray()}`;
 }
@@ -977,7 +981,11 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (t.closest("[data-train-apply]")) { applyTraining(); return; }
+    if (t.closest("[data-train-apply]")) { S.trainConfirm = true; render(); return; }
+    if (t.closest("[data-train-go]")) { applyTraining(); return; }
+    if (t.closest("[data-train-cancel]")) { S.trainConfirm = false; render(); return; }
+    if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) applyTraining(true); return; }
+    const sw = t.closest("[data-swap]"); if (sw) { S.trainOff = S.trainOff || new Set(); sw.checked ? S.trainOff.delete(sw.dataset.swap) : S.trainOff.add(sw.dataset.swap); S.trainConfirm = false; render(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     const lvs = t.closest("[data-lvsort]"); if (lvs) { const k = lvs.dataset.lvsort; S.lvDir = S.lvSort === k ? -(S.lvDir || -1) : -1; S.lvSort = k; render(); return; }
     const tph = t.closest("[data-tph]"); if (tph) { switchPhase(tph.dataset.tph, "tph"); return; }
@@ -999,7 +1007,7 @@ function init() {
     if (e.target.matches("input, select")) return;
     if (e.key === "Enter" && e.target.closest(".pc")) { S.sel = +e.target.closest(".pc").dataset.idx; render(); }
   });
-  $("btnScan").onclick = () => fetch("/api/scan").then(() => { S.loadedAt = -1; });
+  $("btnScan").onclick = () => { if (!confirm(`Reler a base inteira do FM? Leva uns 8 minutos e o jogo continua jogável.${S.status.lastScanEnd ? ` Última leitura: ${S.status.lastScanEnd}.` : ""}`)) return; fetch("/api/scan").then(() => { S.loadedAt = -1; }); };
   window.addEventListener("hashchange", () => go(location.hash.slice(1)));
   go(location.hash.slice(1) || "inicio");
   poll();

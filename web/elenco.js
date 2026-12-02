@@ -288,13 +288,19 @@ function trainingDiff(plan) {
   }
   const n = rows.reduce((a, r) => a + r.ch.length, 0);
   // o que dá para o Radar trocar sozinho no FM (dia de jogo fica como está)
-  S.trainChanges = rows.flatMap(r => r.ch).filter(c => !/^jogo$/i.test(c.from) && !/^jogo$/i.test(c.to)).map(c => ({ date: c.date, slot: c.j, name: c.to }));
+  S.trainChanges = rows.flatMap(r => r.ch).map(c => ({ date: c.date, slot: c.j, name: c.to, from: c.from, key: `${c.date}.${c.j}` }));
+  S.trainOff = S.trainOff || new Set();
+  const chosen = S.trainChanges.filter(c => !S.trainOff.has(c.key));
   return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
       <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
-      <div class="td-s">${r.ch.length ? r.ch.map(c => `<span class="td-c"><small>Sessão ${c.j + 1}</small><s>${esc(c.from)}</s><i>→</i><b>${abbrLong(esc(c.to))}</b></span>`).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
-    ${S.trainChanges.length ? `<div class="tr-apply"><button class="btn primary" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" ? " disabled" : ""}>Aplicar no FM</button>
-      <span class="muted">Deixe o FM aberto em Treino → Visão Geral. O Radar troca as ${S.trainChanges.length} sessões pelos botões do próprio jogo; salve o jogo antes, se quiser poder voltar.</span></div>` : ""}
+      <div class="td-s">${r.ch.length ? r.ch.map(c => { const k = `${c.date}.${c.j}`, on = !S.trainOff.has(k); return `<label class="td-c${on ? "" : " off"}"><input type="checkbox" data-swap="${k}"${on ? " checked" : ""} aria-label="Trocar a sessão ${c.j + 1}: ${esc(c.from)} por ${esc(c.to)}"><small>Sessão ${c.j + 1}</small><span class="td-from">${esc(c.from)}</span><i>→</i><b>${abbrLong(esc(c.to))}</b></label>`; }).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
+    ${S.trainChanges.length ? (S.trainConfirm ? `<div class="tr-apply confirm" role="alertdialog" aria-label="Confirmar troca de sessões"><b>Trocar ${chosen.length} ${chosen.length === 1 ? "sessão" : "sessões"} no FM?</b>
+        <span class="muted">${[...new Set(chosen.map(c => c.date))].length} dia(s), dia de jogo não muda. Depois dá para desfazer.</span>
+        <button class="btn primary" data-train-go${chosen.length ? "" : " disabled"}>Sim, trocar</button><button class="btn" data-train-cancel>Cancelar</button></div>`
+      : `<div class="tr-apply"><button class="btn primary" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" || !chosen.length ? " disabled" : ""}>Aplicar ${chosen.length} no FM</button>
+      <span class="muted">Desmarque o que não quiser. Deixe o FM aberto em Treino → Visão Geral; o Radar troca pelos botões do próprio jogo.</span></div>`) : ""}
+    ${S.trainUndo && S.trainUndo.length && !(S.trainRun && S.trainRun.state === "aplicando") ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Volta as sessões para o que estavam antes.</span></div>` : ""}
     <div class="tr-run">${trainRunHtml()}</div>
     <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
 }
@@ -305,8 +311,10 @@ function trainRunHtml() {
     : r.state === "concluído com falhas" ? `${r.done} trocada${r.done === 1 ? "" : "s"}, ${r.failed} não ${r.failed === 1 ? "foi" : "foram"}.` : (r.log || [])[0] || "Não deu para aplicar.";
   return `<div class="tr-st ${r.state === "aplicando" ? "on" : r.failed || r.state === "erro" ? "bad" : "ok"}"><b>${esc(head)}</b>${(r.log || []).length ? `<ul>${r.log.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
 }
-async function applyTraining() {
-  const list = S.trainChanges || []; if (!list.length || (S.trainRun && S.trainRun.state === "aplicando")) return;
+async function applyTraining(undo = false) {
+  const list = undo ? (S.trainUndo || []).map(c => ({ ...c, name: c.from, from: c.name })) : (S.trainChanges || []).filter(c => !(S.trainOff || new Set()).has(c.key));
+  if (!list.length || (S.trainRun && S.trainRun.state === "aplicando")) return;
+  S.trainConfirm = false;
   const show = () => { const el = document.querySelector(".tr-run"); if (el) el.innerHTML = trainRunHtml(); const b = document.querySelector("[data-train-apply]"); if (b) b.disabled = S.trainRun.state === "aplicando"; };
   const st0 = await getJson("/api/train/status").catch(() => ({ id: -1 }));
   const req = list.map(c => `${c.date}.${c.slot}.${c.name}`).join("|");
@@ -318,7 +326,7 @@ async function applyTraining() {
     const st = await getJson("/api/train/status").catch(() => null);
     if (!st || (st.id === st0.id && st.state !== "aplicando")) continue;   // ainda não começou
     S.trainRun = st; show();
-    if (st.state !== "aplicando") { if (st.cal) { S.trainCal = st.cal; render(); } break; }
+    if (st.state !== "aplicando") { S.trainUndo = undo ? null : list.filter(c => c.from && !/^[–-]$/.test(c.from)); if (st.cal) S.trainCal = st.cal; render(); break; }
   }
   if (S.trainRun.state === "aplicando") { S.trainRun = { ...S.trainRun, state: "erro", log: ["O FM não respondeu a tempo. Confira o calendário no jogo."] }; show(); }
 }
@@ -615,11 +623,17 @@ function fitnessTips(sq, xi, F, nx) {
     T.push(["", `Ritmo de jogo baixo em ${lowS.length} jogadores (média ${a}%)`, null,
       days == null || days > 14 ? "Normal na pré-temporada. Marque 3 ou 4 amistosos antes da estreia e dê de 45 a 60 minutos a cada titular: o ritmo sobe jogando, não treinando."
         : `Faltam ${days} dias: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
-  } else for (const p of lowS) T.push(["", "Precisa de minutos", p, `Ritmo de jogo ${pct(F.get(p).sharp)}${xiSet.has(p) ? ", e está no time ideal" : ""}: jogue em amistoso ou no time B.`]);
-  for (const p of sq.filter(p => F.get(p).risk >= 1 && !F.get(p).out))
-    T.push(["", `Risco de lesão ${RISK_TXT[Math.min(3, F.get(p).risk)].toLowerCase()}`, p, `${p.injReason ? `Fator principal: ${p.injReason.toLowerCase()}. ` : ""}Use intensidade de treino Metade ou dê um dia de descanso.`]);
+  } else if (lowS.length) T.push(["", `Precisam de minutos: ${lowS.length}`, null, `${lowS.map(p => `${shortName(p.name)} (${pct(F.get(p).sharp)}${xiSet.has(p) ? ", titular" : ""})`).join(", ")}. Ritmo de jogo abaixo de 70%: amistoso ou time B.`]);
+  // risco de lesão: um aviso por nível, com os nomes (em vez de uma linha igual por jogador)
+  for (let lv = 3; lv >= 1; lv--) {
+    const ps = sq.filter(p => Math.min(3, F.get(p).risk) === lv && !F.get(p).out);
+    if (!ps.length) continue;
+    const reasons = [...new Set(ps.map(p => (p.injReason || "").toLowerCase()).filter(Boolean))].slice(0, 2);
+    T.push([lv >= 2 ? "sell" : "", `Risco de lesão ${RISK_TXT[lv].toLowerCase()}: ${ps.length} jogador${ps.length === 1 ? "" : "es"}`, null,
+      `${ps.map(p => shortName(p.name)).join(", ")}. ${reasons.length ? `Fator principal: ${reasons.join("; ")}. ` : ""}Intensidade de treino Metade para eles (Treino → Individual) ou um dia de descanso.`]);
+  }
   const recXI = xi.filter(s => s.p && F.get(s.p).st === "rec").map(s => s.p);
-  if (recXI.length) T.push(["", `Recuperando: ${recXI.length} titular${recXI.length === 1 ? "" : "es"}`, null,
+  if (recXI.length) T.unshift(["", `Recuperando: ${recXI.length} titular${recXI.length === 1 ? "" : "es"}`, null,
     `${recXI.map(p => `${shortName(p.name)} (${pct(F.get(p).cond)})`).join(", ")}. Com ${days} dias até o jogo, treino leve deve trazê-los de volta a 90% ou mais; reavalie na véspera.`]);
   const tiredXI = xi.filter(s => s.p && F.get(s.p).fat >= 250).map(s => s.p);
   if (tiredXI.length) T.push(["", "Desgaste acumulado", null, `${tiredXI.map(p => p.name).join(", ")}: um dia de descanso na semana (Treino → Calendário → Descanso) evita queda de rendimento.`]);
