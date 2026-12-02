@@ -221,7 +221,7 @@ function pageSquad() {
   </div>`;
   const nKnown = sq.filter(p => p._lv[p.group] != null).length;
   return `<section class="hero"><div>${hero("elenco", `Escalação e profundidade calculadas pelos atributos de ${nKnown} jogadores do seu save.`)}</div>${kp}</section>
-    ${elTabs()}<div class="xi-grid">${pitchCard}${weakCard}</div>
+    ${elTabs()}<div style="margin-bottom:16px">${tacticCard()}</div><div class="xi-grid">${pitchCard}${weakCard}</div>
     <div style="margin-top:16px">${rolesCard(xi, fname)}</div>
     <h2 class="section-title">Profundidade por posição</h2>
     <div class="depths">${GROUP_ORDER.map(g => depthCard(g, sq, xiSet)).join("")}</div>

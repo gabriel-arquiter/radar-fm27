@@ -106,7 +106,7 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if (url.StartsWith("/api/train/apply/") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else res = Route(url);
                 var (status, type, body) = res;
                 // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
@@ -217,6 +217,7 @@ public class Server
                     webv = WebVersion(),
                     matchRev = engine.MatchRev,
                     leagueRev = engine.LeagueRev,
+                    tacticRev = TacticRead.Rev,
                     debug = engine.Debug,
                     note = engine.Note,
                 });
@@ -245,6 +246,8 @@ public class Server
                 return Json(new { ok = true, phase = engine.Phase });
         }
         if (url == "/api/train/status") return Json(TrainApply.Status());
+        if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
+        if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))
         {
             if (TrainApply.State == "aplicando") return Json(new { ok = false, error = "já está aplicando" });

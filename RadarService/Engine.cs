@@ -132,6 +132,7 @@ public class Engine
         // gravador de caminhos da interface (diagnóstico); o patch é aplicado na thread do jogo
         // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
         // aplicar o treino sugerido pelos controles da tela de treino do FM
+        TacticRead.Tick(HumanClub, HumanName);
         { var was = TrainApply.State; TrainApply.Tick(); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
         if (UiActionRequested != null)
@@ -141,7 +142,8 @@ public class Engine
                 : a == "confirmar" ? UiScan.PickerButton(true) : a == "cancelar" ? UiScan.PickerButton(false)
                 : a == "arvore" ? UiScan.PickerTree() : a.StartsWith("dia:") && int.TryParse(a.Substring(4), out var di) ? UiScan.CardAncestors(di)
                 : a.StartsWith("dado:") && int.TryParse(a.Substring(5), out var dd) ? UiScan.CardData(dd)
-                : a == "calendario" ? UiScan.Calendar() : "ação desconhecida";
+                : a == "calendario" ? UiScan.Calendar() : a == "botoes" ? string.Join(Environment.NewLine, UiScan.Buttons().Select(x => x.text))
+                : a.StartsWith("clicar:") ? UiScan.ClickText(a.Substring(7)) : a.StartsWith("textos:") ? UiScan.Texts(a.Substring(7)) : a == "campos" ? string.Join(Environment.NewLine, UiScan.Pitches().Select(x => $"{x.pitch} {x.slot} {x.player} {x.abbr} {x.x:0.000} {x.y:0.000}")) + Environment.NewLine + string.Join(Environment.NewLine, UiScan.PanelInfo) : a == "fechar" ? (UiScan.ClosePanel() ? "fechado" : "sem painel") : a == "funcoes" ? UiScan.RoleButtons() : a == "campo" ? string.Join(Environment.NewLine, UiScan.PitchSpots().Select(x => $"{x.slot} {x.x:0.000} {x.y:0.000}")) : a == "vagas" ? string.Join(Environment.NewLine, UiScan.RoleButtonList().Select((x, i) => $"{i} {x.slot} {(x.ip ? "IP" : "OOP")} {x.abbr}")) : a.StartsWith("rb:") && int.TryParse(a.Substring(3), out var rbk) ? UiScan.ClickRole(rbk) : "ação desconhecida";
         }
         if (UiClickRequested >= 0) { var k = UiClickRequested; UiClickRequested = -1; UiScanResult = UiScan.ClickCard(k); }
         while (DigQueue.TryDequeue(out var dg))

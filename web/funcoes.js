@@ -196,3 +196,97 @@ function phaseNote(xi) {
   const shown = phaseXI(xi, ph), sh = shapeOf(shown), unk = shown.filter(s => s.p && !s.role).length;
   return `<p class="ph-note"><b>${ph === "ip" ? "Com bola" : "Sem bola"}: ${sh}</b> · função de cada um em que o FM o vê melhor nessa fase${unk ? ` (${unk} ainda sem função conhecida: peça ao olheiro)` : ""}. Desenho aproximado pela função.</p>`;
 }
+
+// ---------- Sua tática no FM (lida da tela de Tácticas) ----------
+// O Radar abre Tácticas → Esquema Táctico → "Ambos" e lê, nos dois campos do próprio FM, onde cada jogador fica
+// com e sem a bola, a função exata (nome do FM) e a "Capacidade para o Papel" que o FM dá a ele.
+const TAT_FIT = ["fraca", "mediana", "boa", "bastante boa", "excelente", "impressionante"];
+const tatFitIdx = f => TAT_FIT.indexOf(fold(f));
+const tatFitColor = f => { const i = tatFitIdx(f); return i < 0 ? "var(--line-2)" : i === 0 ? "var(--red)" : i === 1 ? "var(--amber)" : i === 2 ? "var(--lime)" : "var(--green)"; };
+// código de vaga do FM (GK, DCR, WBL, DMC, MCR, AML, STL...) → grupo do Radar e rótulo de posição do FM
+const wideSide = c => /[^C][RL]$|^[A-Z][RL]$/.test(c) && !/C[RL]$/.test(c) ? c.slice(-1) : "";
+function slotGroup(c) {
+  c = String(c || "");
+  if (c === "GK") return "GOL";
+  const w = wideSide(c);
+  if (c.startsWith("WB")) return "LAT";
+  if (c.startsWith("DM")) return "VOL";
+  if (c.startsWith("AM")) return w ? "PON" : "MEI";
+  if (c.startsWith("ST")) return "CA";
+  if (c.startsWith("D")) return w ? "LAT" : "ZAG";
+  if (c.startsWith("M")) return w ? "PON" : "MC";
+  return "MC";
+}
+function slotLabel(c) {
+  c = String(c || ""); if (c === "GK") return "GR";
+  const w = wideSide(c), s = w === "R" ? "(D)" : w === "L" ? "(E)" : c.endsWith("CR") ? "(CD)" : c.endsWith("CL") ? "(CE)" : "(C)";
+  return c.startsWith("WB") ? `DA ${s}` : c.startsWith("DM") ? "MD" : c.startsWith("AM") ? `MO ${s}` : c.startsWith("ST") ? "PL" : c.startsWith("D") ? `D ${s}` : `M ${s}`;
+}
+function squadByName(name) {
+  const sq = S.squad || [], f = fold(name);
+  const hit = sq.find(p => fold(p.name) === f);
+  if (hit) return hit;
+  const last = f.split(" ").pop(), m = sq.filter(p => fold(p.name).split(" ").pop() === last);
+  return m.length === 1 ? m[0] : null;
+}
+function tacticXI(t, ph) {
+  return (t.players || []).filter(x => x[ph]).map(x => {
+    const d = x[ph], g = slotGroup(d.slot), p = squadByName(x.player);
+    return { g, x: Math.max(5, Math.min(95, (1 - d.y) * 100)), y: Math.max(6, Math.min(94, d.x * 100)), p, name: x.player, d };
+  });
+}
+function tacticPitch(xi) {
+  const dots = xi.map((s, k) => `<button class="xi-dot ph" data-k="${k}" style="--x:${s.x};--y:${s.y};--c:${tatFitColor(s.d.fit)}" ${s.p ? `data-open="${s.p.idx}"` : ""}
+      aria-label="${esc(s.name)}: ${esc(s.d.role || s.d.abbr || "")}">
+      <span class="xi-av">${s.p ? face(s.p) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num">${esc(s.d.abbr || "")}</span></span>
+      <span class="xi-name">${esc(shortName(s.name))}</span>
+      <span class="xi-pos">${esc(s.d.role || s.d.abbr || "")}</span></button>`).join("");
+  return `<div class="xi-pitch" data-pk="tat">
+    <svg class="xi-lines h" viewBox="0 0 1050 680" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="2" y="2" width="1046" height="676" rx="10"/><path d="M525 2v676"/><circle cx="525" cy="340" r="91"/>
+      <rect x="2" y="138" width="165" height="404"/><rect x="883" y="138" width="165" height="404"/>
+      <rect x="2" y="248" width="55" height="184"/><rect x="993" y="248" width="55" height="184"/></svg>
+    <svg class="xi-lines v" viewBox="0 0 680 1050" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="2" y="2" width="676" height="1046" rx="10"/><path d="M2 525h676"/><circle cx="340" cy="525" r="91"/>
+      <rect x="138" y="2" width="404" height="165"/><rect x="138" y="883" width="404" height="165"/>
+      <rect x="248" y="2" width="184" height="55"/><rect x="248" y="993" width="184" height="55"/></svg>${dots}</div>`;
+}
+function tacticCard() {
+  const T = S.tactic || {}, t = T.tactic, busy = T.state === "lendo";
+  const btn = `<button class="btn${t ? "" : " primary"}" data-tactic-read${busy ? " disabled" : ""}>${busy ? "Lendo no FM…" : t ? "Ler de novo" : "Ler tática do FM"}</button>`;
+  if (!t || !(t.players || []).length) return `<div class="card-plain tat"><div class="xi-top"><h2 class="card-title">Sua tática no FM</h2>${btn}</div>
+    <p class="note">${T.state === "erro" ? esc(T.error) + ". " : ""}O Radar abre no FM Tácticas → Esquema Táctico e lê, vaga por vaga, a função com e sem a bola que você escolheu e a capacidade que o FM dá a cada jogador nela. Só lê: a tática não é alterada. Leva uns 20 segundos.</p></div>`;
+  const ph = S.tph === "oop" ? "oop" : "ip", xi = tacticXI(t, ph);
+  const seg = `<div class="seg ph-seg" aria-label="Fase">${[["ip", "Com bola"], ["oop", "Sem bola"]].map(([k, l]) => `<button data-tph="${k}" class="${ph === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const cell = d => d && d.role ? `<span class="rl-c"><b>${esc(d.role)}</b><small><i class="fitdot" style="background:${tatFitColor(d.fit)}"></i>${esc(d.fit || "capacidade não lida")} · ${esc(slotLabel(d.slot))}</small></span>` : `<span class="rl-c">–</span>`;
+  const rows = (t.players || []).slice().sort((a, b) => (b.ip ? b.ip.y : 0) - (a.ip ? a.ip.y : 0)).map(x => {
+    const p = squadByName(x.player);
+    return `<div class="rl-r tat-r">${p ? `<button class="md-p" data-open="${p.idx}">${face(p, "xs")}<span>${esc(shortName(x.player))}</span></button>` : `<span class="md-p"><span>${esc(x.player)}</span></span>`}${cell(x.ip)}${cell(x.oop)}</div>`;
+  }).join("");
+  // quem está numa função em que o FM o acha fraco (ou mediano), e a melhor função dele pelo próprio FM
+  const weak = (t.players || []).flatMap(x => ["ip", "oop"].filter(k => x[k] && tatFitIdx(x[k].fit) >= 0 && tatFitIdx(x[k].fit) <= 1).map(k => [x, k]));
+  const tips = weak.slice(0, 4).map(([x, k]) => {
+    const p = squadByName(x.player), best = p ? knownRole(k === "ip" ? p.bestRole : p.bestOop) : null, d = x[k];
+    const alt = best && (d.options || []).find(o => fold(o) === fold(best));
+    return `<div class="tip"><b>${esc(shortName(x.player))}: capacidade ${esc(String(d.fit).toLowerCase())} como ${esc(d.role)} ${k === "ip" ? "com" : "sem"} bola</b>
+      <p>${alt ? `Na mesma vaga dá para usar ${esc(alt)}, a função em que o FM o vê melhor ${k === "ip" ? "com" : "sem"} bola.` : best ? `O FM o vê melhor como ${esc(best)}, que não está na lista dessa vaga (${esc(slotLabel(d.slot))}): considere outro jogador nela ou outra função da lista.` : "Considere outra função da lista do FM para a vaga, ou outro jogador."}</p></div>`;
+  }).join("");
+  return `<div class="card-plain tat"><div class="xi-top"><div><h2 class="card-title">Sua tática no FM</h2><span class="muted">${esc(t.name || "")} · lida em ${esc(t.readAt || "")}</span></div>${btn}</div>
+    <div class="ph-bar">${seg}</div>
+    ${tacticPitch(xi)}
+    <p class="ph-note"><b>${ph === "ip" ? "Com bola" : "Sem bola"}: ${shapeOf(xi)}</b> · posições e funções exatamente como estão no FM. A cor é a capacidade que o FM dá ao jogador na função: vermelho fraca, amarelo mediana, verde boa ou melhor.</p>
+    <div class="rl-h tat-h"><span>Jogador</span><span>Com bola</span><span>Sem bola</span></div>${rows}
+    ${tips ? `<div class="tips" style="margin-top:12px">${tips}</div>` : ""}
+    ${T.state === "erro" ? `<p class="note out-note">${esc(T.error)}</p>` : ""}</div>`;
+}
+async function readTactic() {
+  if ((S.tactic || {}).state === "lendo") return;
+  const r = await fetch("/api/tactic/read", { cache: "no-store", headers: { "X-Radar": "1" } }).then(x => x.json()).catch(() => null);
+  if (!r || !r.ok) return;
+  S.tactic = { ...(S.tactic || {}), state: "lendo" }; render();
+  for (const t0 = Date.now(); Date.now() - t0 < 120000;) {
+    await new Promise(res => setTimeout(res, 1000));
+    const t = await getJson("/api/tactic").catch(() => null);
+    if (t && t.state !== "lendo") { S.tactic = t; render(); return; }
+  }
+}

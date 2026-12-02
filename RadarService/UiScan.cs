@@ -205,6 +205,175 @@ public static class UiScan
         try { g.SelectValue(i, true, false, false); return "categoria " + i; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
     }
 
+    // Botões visíveis com texto (diagnóstico) e clique por texto exato
+    public static List<(SI.Bindable.SIButton btn, string text)> Buttons()
+    {
+        var r = new List<(SI.Bindable.SIButton, string)>();
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 80 || r.Count > 2000) return;
+            string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+            if (tn == "SIButton") { var t = TextOf(e, 80); if (t != "") { try { r.Add((e.TryCast<SI.Bindable.SIButton>(), t)); } catch { } } }
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < n; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return r;
+    }
+    public static string ClickText(string text)
+    {
+        var b = Buttons().FirstOrDefault(x => x.text == text);
+        if (b.btn == null) return "não achei botão com o texto: " + text;
+        try { b.btn.SimulateButtonClick(false); return "clicado: " + text; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
+    }
+    // Textos de uma parte da tela (nome do elemento), em ordem, com o tipo e o nome de cada um
+    public static string Texts(string name)
+    {
+        VisualElement root = name == "" ? null : FindNamed(name);
+        var sb = new StringBuilder();
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 80 || sb.Length > 60000) return;
+            string own = ""; try { var te = e.TryCast<TextElement>(); if (te != null) own = te.text; } catch { }
+            if (!string.IsNullOrWhiteSpace(own)) { string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { } sb.AppendLine($"{d} {e.parent?.name}/{e.name} «{own.Trim()}»"); }
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < n; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        if (root != null) Go(root, 0);
+        else try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return sb.ToString();
+    }
+
+    // Botões de função do campo da tática: tudo o que dá para ler deles (tooltip, eventos, dado ligado)
+    public static string RoleButtons()
+    {
+        var sb = new StringBuilder(); int n0 = 0;
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 90 || n0 > 4) return;
+            if (e.name == "RoleButton")
+            {
+                n0++;
+                string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+                sb.AppendLine($"[{tn}] «{TextOf(e, 40)}» tooltip=«{e.tooltip}»");
+                for (var p = e; p != null && p.parent != null; p = p.parent) { string pt = ""; try { pt = p.GetIl2CppType()?.Name ?? ""; } catch { } sb.Append(pt + "#" + p.name + " < "); if (sb.Length > 200000) break; if (pt == "DynamicItem") break; }
+                sb.AppendLine();
+                var t0 = new StringBuilder(); int f = 0, v = 0; InspectElement(e, tn, "RB", t0, "", ref f, 50); sb.Append(t0);
+                int n = 0; try { n = e.hierarchy.childCount; } catch { }
+                for (int k = 0; k < n; k++) { try { var c = e.hierarchy[k]; string ct = c.GetIl2CppType()?.Name ?? ""; var t1 = new StringBuilder(); f = 0; InspectElement(c, ct, " child " + ct + "#" + c.name, t1, "", ref f, 50); sb.Append(t1); } catch { } }
+                return;
+            }
+            int m = 0; try { m = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < m; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return sb.ToString();
+    }
+
+    public static List<(VisualElement btn, string slot, bool ip, string abbr)> RoleButtonList()
+    {
+        var r = new List<(VisualElement, string, bool, string)>();
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 90) return;
+            if (e.name == "RoleButton")
+            {
+                string slot = "", ph = "";
+                for (var p = e.parent; p != null; p = p.parent)
+                {
+                    string pt = ""; try { pt = p.GetIl2CppType()?.Name ?? ""; } catch { }
+                    if (ph == "" && (p.name == "IP" || p.name == "OOP")) ph = p.name;
+                    if (pt == "FMPitchIndicator") { slot = p.name; break; }
+                }
+                r.Add((e, slot, ph == "IP", TextOf(e, 20)));
+                return;
+            }
+            int m = 0; try { m = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < m; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return r;
+    }
+    public static string ClickRole(int k)
+    {
+        var l = RoleButtonList(); if (k < 0 || k >= l.Count) return "não há";
+        try { l[k].btn.TryCast<SI.Bindable.SIButton>().SimulateButtonClick(false); return $"clicado {l[k].slot} {(l[k].ip ? "IP" : "OOP")} {l[k].abbr}"; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
+    }
+
+    // Onde o FM desenha cada vaga no campo da tática: (vaga, x ao longo do campo 0–100 a partir do próprio gol, y na largura 0–100)
+    public static List<(string slot, double x, double y)> PitchSpots()
+    {
+        var r = new List<(string, double, double)>();
+        VisualElement pitch = null;
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 90) return;
+            string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+            if (tn == "FMTacticsPanel" && pitch == null) pitch = e;
+            if (tn == "FMPitchIndicator" && pitch != null)
+            {
+                try
+                {
+                    var wb = e.worldBound; var pb = pitch.worldBound;
+                    if (wb.width > 0 && pb.width > 0 && e.resolvedStyle.display == DisplayStyle.Flex && e.resolvedStyle.visibility == Visibility.Visible)
+                        r.Add((e.name, (wb.center.x - pb.xMin) / pb.width, (wb.center.y - pb.yMin) / pb.height));
+                }
+                catch { }
+                return;
+            }
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < n; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return r;
+    }
+
+    static bool Shown(VisualElement e)
+    {
+        for (var p = e; p != null; p = p.parent) { try { if (p.resolvedStyle.display == DisplayStyle.None || p.resolvedStyle.visibility == Visibility.Hidden || p.resolvedStyle.opacity < 0.05f) return false; } catch { } }
+        return true;
+    }
+    // Campos da tática desenhados agora (no modo "Ambos" são dois: com e sem a bola). Para cada vaga ocupada:
+    // campo, vaga, jogador, sigla visível e centro (x na largura, y no comprimento, 0–1 dentro do campo).
+    public static readonly List<string> PanelInfo = new();
+    public static List<(int pitch, string slot, string player, string abbr, double x, double y, VisualElement btn)> Pitches()
+    {
+        PanelInfo.Clear();
+        var r = new List<(int, string, string, string, double, double, VisualElement)>();
+        var panels = new List<VisualElement>();
+        void FindP(VisualElement e, int d) { if (e == null || d > 90) return; string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { } if (tn.StartsWith("FMTactics")) { PanelInfo.Add($"{e.name} shown={Shown(e)} wb={e.worldBound}"); if (Shown(e) && e.worldBound.width > 1) panels.Add(e); return; } int n = 0; try { n = e.hierarchy.childCount; } catch { } for (int k = 0; k < n; k++) { try { FindP(e.hierarchy[k], d + 1); } catch { } } }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) FindP(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        for (int pi = 0; pi < panels.Count; pi++)
+        {
+            var pb = panels[pi].worldBound;
+            void Go(VisualElement e, int d)
+            {
+                if (e == null || d > 90) return;
+                string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+                if (tn == "FMPitchIndicator")
+                {
+                    string abbr = "", player = ""; VisualElement rb = null;
+                    void In(VisualElement c, int dd) { if (c == null || dd > 40) return; if (c.name == "RoleButton" && abbr == "" && Shown(c)) { abbr = TextOf(c, 20); rb = c; } if (c.name == "PlayerNameText" && player == "" && Shown(c)) { try { player = System.Text.RegularExpressions.Regex.Replace(c.TryCast<TextElement>()?.text ?? "", "<[^>]+>", "").Trim(); } catch { } } int n2 = 0; try { n2 = c.hierarchy.childCount; } catch { } for (int k = 0; k < n2; k++) { try { In(c.hierarchy[k], dd + 1); } catch { } } }
+                    In(e, 0);
+                    if (abbr != "" || player != "") { var wb = e.worldBound; r.Add((pi, e.name, player, abbr, (wb.center.x - pb.xMin) / pb.width, (wb.center.y - pb.yMin) / pb.height, rb)); }
+                    return;
+                }
+                int n = 0; try { n = e.hierarchy.childCount; } catch { }
+                for (int k = 0; k < n; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+            }
+            Go(panels[pi], 0);
+        }
+        return r;
+    }
+    public static readonly List<VisualElement> Matched = new();   // elementos achados pelo filtro da última leitura
+    // Fecha o painel aberto por cima da tela (o "X"), pelo mesmo evento do botão
+    public static bool ClosePanel()
+    {
+        Dump("PanelHistoryClose", 5);
+        foreach (var e in Matched) { try { var b = e.TryCast<SI.Bindable.SIButton>(); if (b != null) { b.SimulateButtonClick(false); return true; } } catch { } }
+        return false;
+    }
+
     public static string PickerSelect(int i)
     {
         if (Picker == null) return "sem janela";
@@ -237,7 +406,7 @@ public static class UiScan
     {
         var sb = new StringBuilder();
         int found = 0, visited = 0;
-        Cards.Clear(); Picker = null; PickerConfirm = PickerCancel = null;
+        Cards.Clear(); Picker = null; PickerConfirm = PickerCancel = null; Matched.Clear();
         try
         {
             var docs = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>());
@@ -333,6 +502,7 @@ public static class UiScan
                 catch { }
                 var s = line.ToString();
                 if (filter != "" && s.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                Matched.Add(ve);
                 sb.AppendLine(s); found++;
             }
         }

@@ -995,6 +995,14 @@ div.pitch-v, span.pitch-v { display: none; }
 .xi-dot.ph .xi-pos { white-space: normal; text-align: center; line-height: 1.15; font-size: 10px; max-width: 108px; color: #fff; opacity: .92; }
 .xi-dot.ph.imp .xi-pos { color: #ffd98a; opacity: 1; }
 .rl-alt { display: block; font-style: normal; font-size: 11.5px; font-weight: 400; color: var(--ink-3); margin-top: 2px; }
+/* Sua tática no FM */
+.tat .xi-top { align-items: flex-start; }
+.tat .xi-top .muted { display: block; font-size: 13px; margin-top: 2px; }
+.rl-h.tat-h, .rl-r.tat-r { grid-template-columns: minmax(140px, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr); }
+.tat-r .rl-c b { display: block; font-weight: 600; font-size: 13.5px; }
+.tat-r .rl-c small { color: var(--ink-3); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.fitdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+@media (max-width: 860px) { .rl-r.tat-r { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; } .rl-r.tat-r > * { grid-area: auto; } }
 /* Responsivo */
 @media (max-width: 1360px) {
   .depths { grid-template-columns: repeat(2, minmax(0, 1fr)); }

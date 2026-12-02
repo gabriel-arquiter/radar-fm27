@@ -200,6 +200,7 @@ async function poll() {
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
     else if (st.squadRev != null && S.squadRev != null && st.squadRev !== S.squadRev) { S.squadRev = st.squadRev; await loadSquad(); }
     // calendário e tabela relidos
+    if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); if (S.page === "elenco") render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
@@ -958,6 +959,8 @@ function init() {
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
     if (t.closest("[data-train-apply]")) { applyTraining(); return; }
+    if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    const tph = t.closest("[data-tph]"); if (tph) { S.tph = tph.dataset.tph; render(); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }
     const ms_ = t.closest("[data-mt-side]"); if (ms_) { mtState().side = ms_.dataset.mtSide; render(); return; }
     const fm_ = t.closest("[data-formation]"); if (fm_) { S.formation = fm_.dataset.formation; persist(); render(); return; }
