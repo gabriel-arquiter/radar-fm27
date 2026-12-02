@@ -275,7 +275,9 @@ function renderLive() {
   let t;
   if (!S.online) t = S.everOnline ? "jogo desconectado" : "procurando o FM27";
   else if (scanning) t = /\((\d+)\/(\d+)\)/.test(st.phase) ? `${/completando/.test(st.phase) ? "completando clubes" : "lendo estatísticas"} ${+RegExp.$2 ? Math.round(100 * RegExp.$1 / RegExp.$2) : 0}%` : "lendo a base…";
-  else t = st.lastScanEnd ? `${st.source === "do disco" ? "salvo" : "ao vivo"} · base de ${baseWhen(st.lastScanEnd)}` : "ao vivo";
+  // conectado ao FM = ao vivo (elenco, condição, adversário e partidas vêm do jogo na hora); a base de
+  // estatísticas pode ter vindo do disco, e isso aparece só como a data dela
+  else t = st.lastScanEnd ? `ao vivo · base de ${baseWhen(st.lastScanEnd)}` : "ao vivo";
   $("liveText").textContent = t;
   $("live").title = st.lastScanEnd ? `Base de jogadores (estatísticas da temporada) lida do FM em ${st.lastScanEnd}${st.seconds ? `, em ${Math.round(st.seconds / 60)} min` : ""}. Elenco, adversário, calendário e partidas atualizam sozinhos a cada dia do jogo.` : "";
   $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";

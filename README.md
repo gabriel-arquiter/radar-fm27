@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.2.6** 🟢 O topo diz "ao vivo" sempre que o FM está conectado; a data da base aparece só como informação ao lado.
 - **01/12/2026** · **v1.2.5** 🛡️ Leitura do elenco e do adversário volta a esperar os campos que chegam por último (escudo, liga, nacionalidade, contrato).
 - **01/12/2026** · **v1.2.4** 🔁 O elenco é relido uma vez por dia de jogo (antes, a cada hora de jogo), o que alivia o FM. O topo mostra "base de hoje, 20:48" em vez de só o horário. A releitura completa da base caiu para ~5 minutos.
 - **01/12/2026** · **v1.2.3** 🏋️ **Treino:** Recuperação só no dia seguinte a um jogo (regra do FM). O plano usa os jogos e amistosos marcados de verdade, e a pré-temporada segue a semana (sábado leve, domingo de folga).
