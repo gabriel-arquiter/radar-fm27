@@ -184,6 +184,8 @@ const persist = () => localStorage.setItem("radar.v2", JSON.stringify({ view: S.
 const keyOf = p => p.uid || p.idx;
 
 // ---------- Conexão ----------
+// erro de digitação que vem do próprio texto do FM
+const fixRole = r => r ? String(r).replace(/Conteção/g, "Contenção") : r;
 async function getJson(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
 async function poll() {
@@ -230,7 +232,7 @@ async function loadData() {
     getJson("/api/train/status").then(t => { if (t && t.cal && Object.keys(t.cal).length) { S.trainCal = t.cal; if (S.page === "treino") render(); } }).catch(() => {});
     S.hist = hist;
     S.matches = cleanMatches(matches);
-    S.squad = squad.map(p => ({ ...p, group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+    S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
     if (!S.players.length) render();
     // 2) a base inteira (~30 MB)
     const data = await getJson("/api/players");
@@ -263,7 +265,7 @@ async function loadSquad() {
   const [squad, opp, hist] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })), new Promise(r => setTimeout(r, 800)).then(() => getJson("/api/history")).catch(() => S.hist)]);
   S.hist = hist;
   S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
-  S.squad = squad.map(p => ({ ...p, group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+  S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
 }
 
@@ -675,8 +677,9 @@ const SECTORS = [
 ];
 const sectorOf = key => SECTORS.find(x => x.key === key);
 function sectorAvg(players, sector, k) {
-  const vals = players.filter(p => sector.groups.includes(groupOf(p.pos))).map(p => attr(p, k)).filter(v => v != null);
-  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  // média só com amostra mínima: 2 jogadores conhecidos do setor e metade do setor (um olheiro com 1 de 22 não decide)
+  const inSec = players.filter(p => sector.groups.includes(groupOf(p.pos))), vals = inSec.map(p => attr(p, k)).filter(v => v != null);
+  return vals.length >= 2 && vals.length >= inSec.length / 2 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
 }
 const known = p => attr(p, "Pace") != null || attr(p, "Passing") != null || attr(p, "Handling") != null;
 

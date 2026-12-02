@@ -137,9 +137,11 @@ function pageMarket() {
       ${list.length ? list.map(target).join("") : `<p class="muted">Ninguém com nota 60+ até ${money(cap)} nessa posição. Afrouxe o filtro no Ranking.</p>`}</div>`;
   }).join("");
   // sucessores: titulares veteranos ou com contrato no último ano
+  // um substituto diferente para cada titular (o mesmo nome não serve para duas vagas)
+  const usedHeir = new Set();
   const heirs = xi.filter(s => s.p && ((s.p.age || 0) >= 32 || (s.p.end && s.p.end <= plusMonths(gameDay(), 12)))).slice(0, 4).map(s => {
-    const t = reinforcements(s.g, cap * 1.2)[0];
-    return `<div class="tip"><b>${esc(s.p.name)} (${s.p.age} anos${s.p.end ? `, contrato até ${esc(s.p.contractEnd)}` : ""})</b>
+    const t = reinforcements(s.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
+    return `<div class="tip"><b>${esc(s.p.name)} · ${esc(SLOT_NAME[s.g] || "")} (${s.p.age} anos${s.p.end ? `, contrato até ${esc(s.p.contractEnd)}` : ""})</b>
       <p>${t ? `Substituto pronto: <button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, nota ${Math.round(t.score)}.` : "Sem substituto no orçamento hoje."}</p></div>`;
   }).join("");
   const wc = watchChanges();

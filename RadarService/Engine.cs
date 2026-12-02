@@ -289,7 +289,8 @@ public class Engine
             if (opp != "" && Next.TryGetValue("opponent", out var known) && known != "" && opp != known) SquadRequested = true;
             var fx = fm.Text(MatchReader.L + ".FixtureDate");
             var fk = fx + "|" + fm.Text(MatchReader.L + ".Result");
-            if (fx.Contains("Data1") && fk != lastFixtureKey && matchIt == null)
+            // só com o resultado já lido: sem ele a mesma partida ganhava uma segunda chave (e aparecia duas vezes)
+            if (fx.Contains("Data1") && !fk.EndsWith("|") && fk != lastFixtureKey && matchIt == null)
             {
                 lastFixtureKey = fk;
                 if (!Matches.Has(HumanClub, HumanName, fk)) { matchJob = new MatchReader(fm); matchIt = matchJob.Run(); matchKeyPending = fk; Phase = Phase == "pronto" ? "lendo a última partida" : Phase; }

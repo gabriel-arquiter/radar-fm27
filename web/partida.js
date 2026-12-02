@@ -18,8 +18,16 @@ const ZONE_RECT = {
 
 // Nota 0 = o FM não deu nota (entrou no fim): vira "sem nota".
 function cleanMatches(list) {
-  for (const m of list || []) for (const sd of Object.values(m.sides || {})) for (const r of sd.lu || []) if (r.rating != null && r.rating <= 0) r.rating = null;
-  return list || [];
+  // uma partida por data e adversários (leituras antigas gravaram a mesma partida duas vezes)
+  const seen = new Map();
+  for (const m of list || []) {
+    const k = `${m.day || m.date}|${m.home}|${m.away}`, prev = seen.get(k);
+    const full = x => /\|\s*\d/.test(String(x.id || ""));
+    if (!prev || (!full(prev) && full(m))) seen.set(k, m);
+  }
+  const out = [...seen.values()];
+  for (const m of out) for (const sd of Object.values(m.sides || {})) for (const r of sd.lu || []) if (r.rating != null && r.rating <= 0) r.rating = null;
+  return out;
 }
 const x2 = v => v == null ? "–" : (+v).toFixed(2).replace(".", ",");
 function mtState() { S.mt = S.mt || { i: 0, side: "mine", pos: "both" }; return S.mt; }

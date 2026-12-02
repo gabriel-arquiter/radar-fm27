@@ -247,9 +247,11 @@ public static class Matches
         catch { }
         list ??= new();
     }
+    // a mesma partida = mesma data do jogo (a parte antes do "|"; o resultado pode chegar depois)
+    static bool SameFixture(string a, string b) { if (a == null || b == null) return false; string D(string x) { var i = x.IndexOf('|'); return i < 0 ? x : x.Substring(0, i); } return D(a) == D(b); }
     public static bool Has(string club, string manager, string id)
     {
-        lock (Lk) { Ensure(club, manager); return list.Any(m => m.TryGetValue("id", out var v) && v?.ToString() == id && m.TryGetValue("v", out var ver) && ver?.ToString() == "2"); }
+        lock (Lk) { Ensure(club, manager); return list.Any(m => m.TryGetValue("id", out var v) && SameFixture(v?.ToString(), id) && m.TryGetValue("v", out var ver) && ver?.ToString() == "2"); }
     }
     public static void Add(string club, string manager, Dictionary<string, object> m)
     {
@@ -260,7 +262,7 @@ public static class Matches
                 try
                 {
                     Ensure(club, manager);
-                    list.RemoveAll(x => x.TryGetValue("id", out var v) && v?.ToString() == m["id"]?.ToString());
+                    list.RemoveAll(x => x.TryGetValue("id", out var v) && SameFixture(v?.ToString(), m["id"]?.ToString()));
                     list.Insert(0, m);
                     Directory.CreateDirectory(Store.Dir);
                     var path = FileFor(club, manager);

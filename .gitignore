@@ -9,3 +9,4 @@ treino_backup_semana.json
 chave-atualizacao-*
 *.pfx
 *.snk
+.impeccable/

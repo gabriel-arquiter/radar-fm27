@@ -85,6 +85,17 @@ function slotValue(p, slot) {
 
 // Escala o melhor 11: guloso pelo par (jogador, vaga) de maior valor, depois troca enquanto melhorar.
 // avail = só quem pode jogar (sem lesionados nem de férias)
+// Quem é titular, igual em todas as páginas: os 11 da sua tática no FM (lida em Elenco → Sua tática no FM);
+// sem tática lida, o time ideal que o Radar calcula pelos atributos.
+function startersOf(sq, xi) {
+  const t = (S.tactic || {}).tactic;
+  if (t && (t.players || []).length >= 9) {
+    const names = new Set(t.players.map(x => fold(x.player)));
+    const set = new Set(sq.filter(p => names.has(fold(p.name))));
+    if (set.size >= 9) return set;
+  }
+  return new Set((xi || []).map(s => s.p).filter(Boolean));
+}
 function bestXI(squad, fname, avail = false, penFn = null) {
   const slots = FORMATIONS[fname];
   const ps = squad.filter(p => p.group && (!avail || (p.injured !== "True" && p.holiday !== "True")));
@@ -186,7 +197,7 @@ function pageSquad() {
     p.score = scored ? scored.score : null; p.pcts = scored ? scored.pcts : null; p.scoredAs = p.group;
   }
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const xi = bestXI(sq, fname, true), xiSet = new Set(xi.map(s => s.p).filter(Boolean));
+  const xi = bestXI(sq, fname, true), xiSet = startersOf(sq, xi);
   const { avg, list: weak } = weakSlots(xi);
   const outNow = sq.filter(p => p.injured === "True" || p.holiday === "True");
   const ages = sq.map(p => p.age).filter(Boolean);
@@ -271,7 +282,8 @@ function trainingDiff(plan) {
     // o calendário lido na tela de treino vale mais que o resumo da semana (que o FM só atualiza depois)
     const live = (S.trainCal || {})[iso(i)];
     const fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
-    const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to));
+    // dia de jogo não se mexe: a sessão "Jogo" fica fora das trocas (e da contagem)
+    const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to) && !/^jogo$/i.test(x.from) && !/^jogo$/i.test(x.to));
     rows.push({ label: plan[i][0], fmS, rd, ch });
   }
   const n = rows.reduce((a, r) => a + r.ch.length, 0);
@@ -458,7 +470,7 @@ function pageMoney() {
   const sq = squadPrepared();
   if (!sq.length) return `<section class="hero"><div>${hero("financas", "")}</div></section>${noDataState()}`;
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const xi = bestXI(sq, fname), xiSet = new Set(xi.map(s => s.p).filter(Boolean));
+  const xi = bestXI(sq, fname), xiSet = startersOf(sq, xi);
   const total = sq.reduce((s, p) => s + (p.wage || 0), 0);
   const byWage = sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0));
   const top3 = byWage.slice(0, 3).reduce((s, p) => s + (p.wage || 0), 0);
@@ -482,7 +494,7 @@ function pageMoney() {
   for (const p of sq) {
     const w = p.wage || 0, l = lv(p), starter = xiSet.has(p);
     if ((p.age || 0) >= 31 && w >= median * 2 && (!starter || (l != null && l < 11)))
-      A.push(["sell", p, "Venda ou não renove", `${p.age} anos, ${money(w)}${starter ? `, nível ${lvText(l)}` : " e fora do time ideal"}. Libera ${moneyYear(w)}.`]);
+      A.push(["sell", p, "Venda ou não renove", `${p.age} anos, ${money(w)}${starter ? `, nível ${lvText(l)}` : " e fora da sua escalação"}. Libera ${moneyYear(w)}.`]);
     else if (!starter && w >= median * 1.5 && w > 0 && !(l != null && l >= (starterLv[p.group] ?? 99) - 1))
       A.push(["sell", p, "Reserva caro", `Fora do time ideal e ganha ${money(w)}, ${nf(w / (median || 1), 1)} vezes o salário mediano do elenco.`]);
   }
@@ -583,7 +595,7 @@ function fitOf(p, days) {
 const avgOf = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 function fitnessTips(sq, xi, F, nx) {
-  const days = daysToMatch(nx), xiSet = new Set(xi.map(s => s.p).filter(Boolean)), T = [];
+  const days = daysToMatch(nx), xiSet = startersOf(sq, xi), T = [];
   const free = q => !xiSet.has(q) && !["out", "hol", "rest"].includes(F.get(q).st);
   const usedSub = new Set();
   const sub = s => { const r = sq.filter(q => free(q) && !usedSub.has(q)).map(q => ({ q, v: q._lv[s.g] })).filter(x => x.v != null).sort((a, b) => b.v - a.v)[0]; if (r) usedSub.add(r.q); return r; };
@@ -620,7 +632,7 @@ function pageFitness() {
   if (!sq.length) return `${head("")}</section>${noDataState()}`;
   if (!sq.some(p => p.cond != null)) return `${head("")}</section>${stateCard("Lendo a condição do elenco", "O Radar relê o elenco em alguns segundos. Se não aparecer, atualize o plugin do Radar.")}`;
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const xi = bestXI(sq, fname), xiSet = new Set(xi.map(s => s.p).filter(Boolean));
+  const xi = bestXI(sq, fname), xiSet = startersOf(sq, xi);
   const days = daysToMatch(nx);
   const F = new Map(sq.map(p => [p, fitOf(p, days)])), all = [...F.values()];
   const out = sq.filter(p => F.get(p).out || F.get(p).hol);
@@ -690,11 +702,15 @@ function histOf(p) {
   const g = p.group;
   const lv = snaps.map(x => ({ d: x.d, v: roleLevel(x.p, g) }));
   const first = snaps[0].p, cur = snaps[snaps.length - 1].p;
-  const diffs = Object.keys(ATTR_PT).map(k => [k, attr(first, k), attr(cur, k)]).filter(([, a, b]) => a != null && b != null && a !== b).map(([k, a, b]) => ({ k, a, b, d: b - a }));
+  // só mudança de verdade: valor exato nos dois lados (faixa de olheiro vira meio ponto e não conta) e
+  // atributo que importa para a posição (atributo de goleiro só no goleiro, e o contrário)
+  const GK_ONLY = new Set(["AerialReach", "CommandOfArea", "Communication", "Eccentricity", "Handling", "Kicking", "OneOnOnes", "Reflexes", "RushingOut", "TendencyToPunch", "Throwing"]);
+  const real = (k, a, b) => a != null && b != null && a !== b && Number.isInteger(a) && Number.isInteger(b) && (g === "GOL" ? true : !GK_ONLY.has(k));
+  const diffs = Object.keys(ATTR_PT).map(k => [k, attr(first, k), attr(cur, k)]).filter(([k, a, b]) => real(k, a, b)).map(([k, a, b]) => ({ k, a, b, d: b - a }));
   // mudanças entre fotos seguidas (para a lista de mudanças recentes)
   const events = [];
   for (let i = 1; i < snaps.length; i++) {
-    const ch = Object.keys(ATTR_PT).map(k => [k, attr(snaps[i - 1].p, k), attr(snaps[i].p, k)]).filter(([, a, b]) => a != null && b != null && a !== b).map(([k, a, b]) => ({ k, a, b }));
+    const ch = Object.keys(ATTR_PT).map(k => [k, attr(snaps[i - 1].p, k), attr(snaps[i].p, k)]).filter(([k, a, b]) => real(k, a, b)).map(([k, a, b]) => ({ k, a, b }));
     if (ch.length) events.push({ d: snaps[i].d, ch });
   }
   return { h, snaps, lv, diffs, events, dLv: lv.length > 1 && lv[0].v != null && lv[lv.length - 1].v != null ? lv[lv.length - 1].v - lv[0].v : 0 };
