@@ -64,41 +64,44 @@ function rolesCard(xi, fname) {
 }
 
 // ---------- Com bola × sem bola no campo ----------
-// Cada função do FM27 muda onde o jogador fica: o ala sobe, o ponta "interior" fecha por dentro,
-// o médio defensivo recuado desce entre os zagueiros, e sem bola os pontas voltam para a linha do meio.
-// Deslocamentos em % do campo: dx = comprimento (+ para o ataque), dy = largura (para dentro ou para fora).
+// No FM27 cada função tem a sua linha no campo, independente da vaga de origem: o Médio Área-a-Área
+// e o Médio Defensivo partem da linha do meio defensivo, o Médio Ofensivo joga na linha da meia,
+// o Ala sobe pelo lado, o Avançado Interior fecha por dentro, e sem bola os pontas voltam (menos os de transição).
+// x = linha (% do comprimento, 0 = próprio gol); w = largura (> 0 abre para a lateral, < 0 fecha, −99 = centro).
+const LINE = { zaga: 22, md: 41, meio: 52, meia: 62, ponta: 72, ataque: 84 };
 function roleShift(role, phase) {
   const r = String(role || "").toLowerCase();
-  if (!r || /observa|guarda-redes/.test(r)) return { dx: 0, dy: 0, w: 0 };
+  if (!r || /observa|guarda-redes/.test(r)) return null;
   if (phase === "ip") {
-    if (/^ala/.test(r)) return { dx: 20, dy: 0, w: 0 };
-    if (/lateral de conte/.test(r)) return { dx: 2, dy: 0, w: 0 };
-    if (/lateral/.test(r)) return { dx: 10, dy: 0, w: 0 };
-    if (/central aberto/.test(r)) return { dx: 3, dy: 0, w: 9 };
-    if (/central|defesa|líbero/.test(r)) return { dx: 0, dy: 0, w: 0 };
-    if (/médio defensivo recuado/.test(r)) return { dx: -15, dy: 0, w: -99 };
-    if (/médio defensivo/.test(r)) return { dx: 2, dy: 0, w: 0 };
-    if (/área-a-área|area-a-area/.test(r)) return { dx: 14, dy: 0, w: 0 };
-    if (/cobertura lateral/.test(r)) return { dx: 4, dy: 0, w: 10 };
-    if (/médio ofensivo|entrelinhas/.test(r)) return { dx: 11, dy: 0, w: -6 };
-    if (/interior/.test(r)) return { dx: 8, dy: 0, w: -16 };
-    if (/extremo/.test(r)) return { dx: 7, dy: 0, w: 2 };
-    if (/recuado|falso/.test(r)) return { dx: -10, dy: 0, w: 0 };
-    if (/avançado|ponta de lança/.test(r)) return { dx: 5, dy: 0, w: 0 };
-    if (/médio/.test(r)) return { dx: 6, dy: 0, w: 0 };
-    return { dx: 0, dy: 0, w: 0 };
+    if (/^ala/.test(r)) return { x: 64, w: 2 };
+    if (/lateral (invertido|interior)|ala invertido/.test(r)) return { x: LINE.md, w: -18 };
+    if (/lateral de conte/.test(r)) return { x: 26, w: 0 };
+    if (/lateral/.test(r)) return { x: 46, w: 0 };
+    if (/central aberto/.test(r)) return { x: 25, w: 9 };
+    if (/central|defesa|líbero/.test(r)) return { x: LINE.zaga, w: 0 };
+    if (/médio defensivo recuado/.test(r)) return { x: 28, w: -99 };
+    if (/médio defensivo|área-a-área|area-a-area|construtor|regista|trinco/.test(r)) return { x: LINE.md, w: 0 };
+    if (/cobertura lateral/.test(r)) return { x: LINE.meio, w: 8 };
+    if (/médio ofensivo|entrelinhas|número 10|enganche/.test(r)) return { x: LINE.meia, w: -6 };
+    if (/interior/.test(r)) return { x: 76, w: -16 };
+    if (/extremo/.test(r)) return { x: LINE.ponta, w: 2 };
+    if (/recuado|falso/.test(r)) return { x: 72, w: -99 };
+    if (/avançado|ponta de lança/.test(r)) return { x: LINE.ataque, w: 0 };
+    if (/médio/.test(r)) return { x: LINE.meio, w: 0 };
+    return null;
   }
-  if (/^ala/.test(r)) return { dx: -2, dy: 0, w: 0 };
-  if (/lateral/.test(r)) return { dx: -3, dy: 0, w: -3 };
-  if (/central/.test(r)) return { dx: -2, dy: 0, w: 0 };
-  if (/médio defensivo recuado|de proteção/.test(r)) return { dx: -7, dy: 0, w: -99 };
-  if (/cobertura lateral/.test(r)) return { dx: -6, dy: 0, w: 8 };
-  if (/médio ofensivo de ligação/.test(r)) return { dx: -10, dy: 0, w: 0 };
-  if (/médio/.test(r)) return { dx: -8, dy: 0, w: 0 };
-  if (/extremo de transição/.test(r)) return { dx: -8, dy: 0, w: 0 };
-  if (/extremo|interior/.test(r)) return { dx: -22, dy: 0, w: -2 };
-  if (/avançado|ponta de lança/.test(r)) return { dx: -6, dy: 0, w: 0 };
-  return { dx: 0, dy: 0, w: 0 };
+  if (/^ala/.test(r)) return { x: 30, w: 0 };
+  if (/lateral/.test(r)) return { x: LINE.zaga + 2, w: -3 };
+  if (/central|defesa|líbero/.test(r)) return { x: LINE.zaga - 2, w: 0 };
+  if (/médio defensivo recuado|de proteção/.test(r)) return { x: 34, w: -99 };
+  if (/médio defensivo/.test(r)) return { x: 38, w: 0 };
+  if (/cobertura lateral/.test(r)) return { x: 44, w: 8 };
+  if (/médio ofensivo de ligação/.test(r)) return { x: 54, w: 0 };
+  if (/médio/.test(r)) return { x: 46, w: 0 };
+  if (/extremo de transição/.test(r)) return { x: 66, w: 0 };
+  if (/extremo|interior/.test(r)) return { x: 50, w: -2 };
+  if (/avançado|ponta de lança/.test(r)) return { x: 76, w: 0 };
+  return null;
 }
 // Função padrão de cada vaga (usada quando o jogador está fora da posição em que o FM o vê melhor)
 const SLOT_ROLE = { GOL: "Guarda-Redes", ZAG: "Defesa Central", LAT: "Lateral", VOL: "Médio Defensivo", MC: "Médio Centro", MEI: "Médio Ofensivo", PON: "Extremo", CA: "Avançado" };
@@ -113,10 +116,11 @@ function phaseXI(xi, phase) {
     // da vaga onde ele está, marcada como improvisada, e o desenho não usa a função da outra posição
     if (roleGroup(role) !== s.g) return { ...s, role: `${SLOT_ROLE[s.g] || role} · improvisado`, imp: true };
     const t = roleShift(role, phase);
+    if (!t) return { ...s, role };
     let y = s.y;
     if (t.w === -99) y = 50;
     else if (t.w) { const side = y < 50 ? -1 : y > 50 ? 1 : 0; y = side ? Math.max(6, Math.min(94, y + side * t.w)) : y; }
-    return { ...s, x: Math.max(4, Math.min(95, s.x + t.dx)), y, role };
+    return { ...s, x: t.x, y, role };
   }).map((s, i, all) => s).reduce((acc, s) => {
     // dois jogadores quase no mesmo ponto: abre um pouco na largura para os nomes não se cobrirem
     for (const o of acc) if (Math.abs(o.x - s.x) < 14 && Math.abs(o.y - s.y) < 20) { const dir = s.y >= o.y ? 1 : -1; s = { ...s, y: Math.max(6, Math.min(94, o.y + dir * 20)) }; }
