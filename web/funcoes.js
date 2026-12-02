@@ -1,3 +1,5 @@
+// hora do computador em que a tática foi lida: "hoje, 01:31", "ontem, 22:10" ou "em 28/11, 09:00"
+const readWhen = t => { const w = baseWhen(t || ""); return /^\d/.test(w) ? `em ${w}` : w; };
 // ---------- Funções do FM27 (com e sem a bola) ----------
 // O FM calcula a melhor função de cada jogador com a bola (BestRole) e sem a bola (BestOOPRole).
 // Aqui elas viram sugestões: a vaga do time ideal combina com a função em que o FM o vê melhor?
@@ -428,7 +430,7 @@ function tacticCard() {
       ${weak.length ? `<div class="tp-w">Fraco na função: ${weak.map(a => `${esc(a.name)} <b>${a.value}</b>`).join(" · ")}</div>` : ""}</div>`;
   }).join("");
   return `<div class="card-plain tat">
-    <div class="xi-top"><div><h2 class="card-title">Sua tática no FM</h2><span class="muted">${esc(t.name || "")} · lida em ${esc(t.readAt || "")}</span></div>${btn}</div>
+    <div class="xi-top"><div><h2 class="card-title">Sua tática no FM</h2><span class="muted">${esc(t.name || "")} · lida ${esc(readWhen(t.readAt))}</span></div>${btn}</div>
     ${nowHtml}
     <div class="tat-grid">
       <div class="tat-pitch">

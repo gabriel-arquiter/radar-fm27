@@ -235,10 +235,13 @@ function pageSquad() {
   // profundidade: posição com menos de 2 jogadores de nível perto do titular
   const slotsOf = g => FORMATIONS[fname].filter(s => s[0] === g).length;
   const thin = GROUP_ORDER.filter(g => slotsOf(g) && sq.filter(p => p.injured !== "True" && (p.group === g || (roleLevel(p, g) ?? 0) >= avg * .9)).length < slotsOf(g) + 1);
+  // média dos seus 11 no FM, cada um na vaga da tática (com bola)
+  const tacLv = tXI ? (T.players || []).map(x => { const q = squadByName(x.player), g = x.ip && slotGroup(x.ip.slot); return q && g ? roleLevel(q, g) : null; }).filter(v => v != null) : [];
+  const tacAvg = tacLv.length >= 9 ? tacLv.reduce((a, b) => a + b, 0) / tacLv.length : null;
   const ans = answerStrip([
     { k: "Reforce", tone: w0 ? "warn" : "ok", v: w0 ? `${esc(SLOT_NAME[w0.g])}${w0.side ? (w0.side === "E" ? " pela esquerda" : " pela direita") : ""}` : "Nenhuma vaga fraca",
       why: w0 ? (!w0.p ? "Ninguém do elenco joga nessa vaga." : `${esc(shortName(w0.p.name))} tem nível ${lvText(w0.r.v)}, contra ${lvText(avg)} da média do time.${reinf[0] ? ` Melhor opção no orçamento: ${esc(reinf[0].name)} (índice ${Math.round(reinf[0].score)}).` : ""}`) : "Nenhuma vaga fica muito abaixo da média do time." },
-    { k: "Nível do time", tone: "nt", v: `${lvText(avg)} de 20`, why: `Média do time ideal no ${fname}. ${sq.length} jogadores, ${nf(ages.reduce((a, b) => a + b, 0) / (ages.length || 1), 1)} anos de média.` },
+    { k: "Nível do time", tone: "nt", v: `${lvText(avg)} de 20`, why: `Média do time ideal pelos atributos no ${fname} (troque a formação no campo abaixo).${tacAvg != null ? ` Seus 11 no FM, nas vagas da sua tática, têm nível ${lvText(tacAvg)}.` : ""} ${sq.length} jogadores, ${nf(ages.reduce((a, b) => a + b, 0) / (ages.length || 1), 1)} anos de média.` },
     { k: "Elenco curto", tone: thin.length ? "warn" : "ok", v: thin.length ? thin.map(g => esc((PROFILES[g] || {}).short || g)).join(", ") : "Nenhuma posição",
       why: thin.length ? "Pouca gente para revezar nessas posições: uma lesão e alguém joga improvisado. Veja a profundidade abaixo." : "Toda posição tem reserva." },
   ]);
@@ -467,12 +470,17 @@ function pageTraining() {
     ${kpi("Fase mais fraca", units[0] ? `<span class="kv-txt">${esc(units[0].name)}</span>` : "–", units[0] ? `média ${lvText(units[0].v)} de 20` : "")}
     ${(S.status.training || {}).avg ? kpi("Nota média nos treinos", nf(+S.status.training.avg, 2), "do elenco, avaliada pelo FM", null, `Média das notas de treino que o FM dá ao elenco (escala até 10). ${(S.status.training.month || "").trim()}`) : kpi("Veteranos (31+)", old.length, "pedem carga física mais leve")}
   </div>`;
+  const planS = plan.flatMap(([, ss]) => ss), inPlan = new Set(planS.map(s => (SESSION[s] || [0, "dev"])[1]));
+  const fisS = planS.find(s => (SESSION[s] || [])[1] === "fis");
+  const gridTip = mode === "pre"
+    ? (planS.includes("Heavy Conditioning") ? `Nas semanas finais de pré-temporada, troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.` : "Nas semanas finais de pré-temporada, aumente o tático.")
+    : `Se houver dois jogos na semana, ${fisS ? `troque "${esc(fmName(fisS))}" por "${fmName("Recovery")}" e ` : ""}corte uma sessão tática.`;
   const grid = `<div class="card-plain week">
     <div class="xi-top"><h2 class="card-title">${mode === "pre" ? "Semana de pré-temporada" : "Semana do jogo"}</h2>
-      <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext"].map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
+      <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext", "match"].filter(c => inPlan.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
     <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
       ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
-    <p class="note">Nome da sessão como está no FM (Treino → Calendário) e, embaixo, o que ela trabalha em português. ${mode === "pre" ? "Nas semanas finais de pré-temporada, troque o Físico pesado por Físico e aumente o tático." : "Se houver dois jogos na semana, troque o Físico por Recuperação e corte uma sessão tática."}</p>
+    <p class="note">Nome da sessão como está no FM (Treino → Calendário) e, embaixo, o que ela trabalha em português. ${gridTip}</p>
   </div>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
@@ -823,13 +831,13 @@ function pageEvolution() {
   }
   const ranked = rows.slice().sort((a, b) => b.e.dLv - a.e.dLv || b.e.diffs.length - a.e.diffs.length);
   const table = `<div class="card-plain"><h2 class="card-title">Quem mais evoluiu</h2>
-    <div class="ev wide"><div class="ev-h"><span>Jogador</span><span>Nível na posição</span><span>Desde ${fmtD(H.since).slice(0, 5)}</span><span>Subiram</span><span>Caíram</span></div>
+    <div class="ev wide"><div class="ev-h"><span>Jogador</span><span>Nível na posição</span><span>Nível desde ${fmtD(H.since).slice(0, 5)}</span><span>Atributos que subiram</span><span>Atributos que caíram</span></div>
     ${ranked.map(({ p, e }) => { const up = e.diffs.filter(d => d.d > 0), dn = e.diffs.filter(d => d.d < 0); return `<button class="ev-r" data-open="${p.idx}">
       <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${esc((PROFILES[p.group] || {}).short || "")} · ${p.age} anos</small></span></span>
       <span class="ev-lv"><b>${lvText(p._lv[p.group])}</b>${spark(e.lv.map(x => x.v), 110, 30, e.dLv < 0 ? "var(--red)" : "var(--blue)")}</span>
       <span>${delta(e.dLv, 2)}</span>
-      <span class="ev-c up" data-l="Subiram" title="${esc(up.map(d => `${ATTR_PT[d.k]} ${d.a}→${d.b}`).join(", "))}">${up.length ? up.slice(0, 3).map(d => esc(ATTR_PT[d.k])).join(", ") + (up.length > 3 ? ` +${up.length - 3}` : "") : "–"}</span>
-      <span class="ev-c down" data-l="Caíram" title="${esc(dn.map(d => `${ATTR_PT[d.k]} ${d.a}→${d.b}`).join(", "))}">${dn.length ? dn.slice(0, 3).map(d => esc(ATTR_PT[d.k])).join(", ") + (dn.length > 3 ? ` +${dn.length - 3}` : "") : "–"}</span></button>`; }).join("")}</div>
+      <span class="ev-c up" data-l="Subiram" title="${esc(up.map(d => `${ATTR_PT[d.k]} ${d.a}→${d.b}`).join(", "))}">${up.length ? up.slice(0, 3).map(d => esc(ATTR_PT[d.k])).join(", ") + (up.length > 3 ? ` e mais ${up.length - 3}` : "") : "–"}</span>
+      <span class="ev-c down" data-l="Caíram" title="${esc(dn.map(d => `${ATTR_PT[d.k]} ${d.a}→${d.b}`).join(", "))}">${dn.length ? dn.slice(0, 3).map(d => esc(ATTR_PT[d.k])).join(", ") + (dn.length > 3 ? ` e mais ${dn.length - 3}` : "") : "–"}</span></button>`; }).join("")}</div>
     <p class="note">Nível = média ponderada dos atributos-chave da posição de origem (1 a 20). A linha mostra o nível em cada foto registrada.</p></div>`;
   const feed = rows.flatMap(({ p, e }) => e.events.map(ev => ({ p, ...ev }))).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 14);
   const feedCard = `<div class="card-plain tips"><h2 class="card-title">Mudanças recentes</h2>
