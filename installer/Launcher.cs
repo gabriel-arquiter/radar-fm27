@@ -2,7 +2,11 @@
 // e, antes disso, procura uma versão nova no GitHub e aplica sozinho.
 // Compilado com o csc do .NET Framework (C# 5), sem dependências. AppInfo.cs é gerado pelo build (versão e repositório).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -25,6 +29,17 @@ static class Launcher
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string query = "";
         try { query = CheckUpdate(); } catch (Exception e) { Log("falhou: " + e); }
+        // uma janela só: sem atualização, traz para a frente a que já está aberta (e fecha as repetidas);
+        // com atualização, fecha as antigas (estão com a versão velha) e abre uma nova
+        List<IntPtr> open = RadarWindows();
+        if (open.Count > 0 && query == "")
+        {
+            for (int i = 1; i < open.Count; i++) PostMessage(open[i], 0x0010, IntPtr.Zero, IntPtr.Zero);
+            if (IsIconic(open[0])) ShowWindow(open[0], 9);
+            SetForegroundWindow(open[0]);
+            return 0;
+        }
+        if (open.Count > 0) { foreach (IntPtr h in open) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(1200); }
         string start = Path.Combine(dir, "inicio.html");
         string url = File.Exists(start) ? new Uri(start).AbsoluteUri + query : "http://127.0.0.1:8765/";
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Radar FM27", "janela");
@@ -45,6 +60,43 @@ static class Launcher
             MessageBox.Show("Não consegui abrir o Radar: " + e.Message + "\n\nAbra no navegador: http://127.0.0.1:8765", "Radar FM27", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return 0;
+    }
+
+    // ---------- Janela do Radar já aberta ----------
+    // Janela do modo aplicativo do Edge/Chrome: o título é só o da página ("Radar FM27"), sem o " - Microsoft Edge"
+    // das janelas normais do navegador, então uma aba comum com o Radar não conta.
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+    static List<IntPtr> RadarWindows()
+    {
+        List<IntPtr> found = new List<IntPtr>();
+        try
+        {
+            EnumWindows(delegate (IntPtr h, IntPtr l)
+            {
+                if (!IsWindowVisible(h)) return true;
+                StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256);
+                if (t.ToString() != "Radar FM27") return true;
+                uint pid; GetWindowThreadProcessId(h, out pid);
+                try
+                {
+                    string n = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
+                    if (n == "msedge" || n == "chrome") found.Add(h);
+                }
+                catch { }
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch { }
+        return found;   // em ordem de cima para baixo: a primeira é a que estava mais à frente
     }
 
     // ---------- Atualização automática ----------

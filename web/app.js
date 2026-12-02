@@ -288,8 +288,10 @@ function renderLive() {
   else if (scanning) t = /\((\d+)\/(\d+)\)/.test(st.phase) ? `${/completando/.test(st.phase) ? "completando clubes" : "lendo estatísticas"} ${+RegExp.$2 ? Math.round(100 * RegExp.$1 / RegExp.$2) : 0}%` : "lendo a base…";
   // conectado ao FM = ao vivo (elenco, condição, adversário e partidas vêm do jogo na hora); a base de
   // estatísticas pode ter vindo do disco, e isso aparece só como a data dela
-  else t = st.live ? "jogo ao vivo" : `conectado${st.lastScanEnd ? ` · base de ${baseWhen(st.lastScanEnd)}` : ""}`;
-  $("liveText").textContent = t;
+  else t = st.live ? "jogo ao vivo" : `<span class="lt-c">conectado${st.lastScanEnd ? " · " : ""}</span>${st.lastScanEnd ? `base de ${esc(baseWhen(st.lastScanEnd))}` : ""}`;
+  // o texto encolhe com a janela (CSS); o leitor de tela e a dica sempre recebem a frase inteira
+  $("liveText").innerHTML = /</.test(t) ? t : esc(t);
+  live.setAttribute("aria-label", $("liveText").textContent);
   live.classList.toggle("is-match", !!st.live); live.onclick = st.live ? () => { location.hash = "#aovivo"; } : null; live.setAttribute("role", st.live ? "link" : "status");
   $("live").title = st.lastScanEnd ? `Base de jogadores (estatísticas da temporada) lida do FM em ${st.lastScanEnd}${st.seconds ? `, em ${Math.round(st.seconds / 60)} min` : ""}. Elenco, adversário, calendário e partidas atualizam sozinhos a cada dia do jogo.` : "";
   $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
