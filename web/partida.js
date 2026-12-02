@@ -155,7 +155,7 @@ function cardsLine(m, side) {
   const y = lu.filter(r => (r.ev || []).includes(4)), rd = lu.filter(r => (r.ev || []).includes(5)), subs = lu.filter(r => (r.ev || []).includes(6));
   return [y.length ? `<span><i class="cd-y"></i>${y.map(r => esc(shortName(r.name))).join(", ")}</span>` : "",
     rd.length ? `<span><i class="cd-r"></i>${rd.map(r => esc(shortName(r.name))).join(", ")}</span>` : "",
-    subs.length ? `<span>${subs.length} substituiç${subs.length === 1 ? "ão" : "ões"}</span>` : ""].filter(Boolean).join("");
+    subs.length ? `<span>${subs.length} substituiç${subs.length === 1 ? "ão" : "ões"}</span>` : ""].filter(Boolean).join(" · ");
 }
 
 // Leituras automáticas da partida.

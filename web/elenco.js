@@ -76,6 +76,8 @@ function sideOf(pos) {
   return s.includes("E") && s.includes("D") ? "ED" : s;
 }
 
+// nível do jogador numa vaga, com o desconto de improviso (o número que o Time ideal mostra)
+function lvAt(p, g) { if (!p || !p._lv) return null; const r = slotValue(p, [g]); return r ? r.v : p._lv[g] ?? null; }
 function slotValue(p, slot) {
   const [g, side] = slot;
   const lv = p._lv[g]; if (lv == null) return null;
@@ -124,7 +126,7 @@ function bestXI(squad, fname, avail = false, penFn = null) {
 }
 
 const lvColor = v => v == null ? "var(--line-2)" : v >= 14 ? "var(--green)" : v >= 12 ? "var(--lime)" : v >= 10 ? "var(--amber)" : "var(--red)";
-const lvText = v => v == null ? "–" : nf(v, 1);
+const lvText = v => v == null ? "–" : (+v).toFixed(1).replace(".", ",");
 const shortName = n => { const s = String(n || "").trim().split(/\s+/); return s.length > 1 && s.join(" ").length > 13 ? s[s.length - 1] : s.join(" "); };
 
 function squadPrepared() {
@@ -374,6 +376,16 @@ const UNITS = [
   { key: "finish", name: "Finalizar", groups: ["CA", "PON", "MEI"], attrs: ["Finishing", "Movement", "Composure", "Anticipation"], tat: "In Possession Shape", ball: "Attacking Ball Work" },
   { key: "press", name: "Pressionar", groups: ["VOL", "MC", "MEI", "PON", "CA"], attrs: ["WorkRate", "Stamina", "Teamwork", "Aggression"], tat: "Pressing Intensity", ball: "Defensive Ball Work" },
 ];
+// o seu time de verdade: os 11 da tática lida no FM, cada um na vaga dele; sem tática lida, o time ideal
+function trainXI(sq, xi) {
+  const t = (S.tactic || {}).tactic;
+  if (t && (t.players || []).length >= 9) {
+    const by = new Map(sq.map(p => [p.uid || p.name, p]));
+    const L = (t.players || []).map(x => { const q = squadByName(x.player); return { p: q ? by.get(q.uid || q.name) : null, g: x.ip && slotGroup(x.ip.slot) }; }).filter(s => s.p && s.g);
+    if (L.length >= 9) return L;
+  }
+  return xi;
+}
 function unitScores(xiPlayers) {
   return UNITS.map(u => {
     const ps = xiPlayers.filter(s => u.groups.includes(s.g) && s.p).map(s => s.p);
@@ -453,9 +465,10 @@ function pageTraining() {
   const sq = squadPrepared(), nx = S.status.next || {};
   if (!sq.length) return `<section class="hero"><div>${hero("treino", "")}</div></section>${noDataState()}`;
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const xi = bestXI(sq, fname, true);
+  const xi0 = bestXI(sq, fname, true), xi = trainXI(sq, xi0), fromFM = xi !== xi0, tName = ((S.tactic || {}).tactic || {}).name || "";
   const units = unitScores(xi);
   const tat = [...new Set(units.map(u => u.tat))];
+  const firstReal = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).find(x => !x.friendly), dReal = firstReal ? firstReal.days : null;
   const days = daysToMatch(nx);
   const mode = days == null || days > 10 ? "pre" : "match";
   const tips = nx.opponent ? rivalTips(sq, S.opp || [], nx) : [];
@@ -475,10 +488,10 @@ function pageTraining() {
   const planS = plan.flatMap(([, ss]) => ss), inPlan = new Set(planS.map(s => (SESSION[s] || [0, "dev"])[1]));
   const fisS = planS.find(s => (SESSION[s] || [])[1] === "fis");
   const gridTip = mode === "pre"
-    ? (planS.includes("Heavy Conditioning") ? `Nas semanas finais de pré-temporada, troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.` : "Nas semanas finais de pré-temporada, aumente o tático.")
+    ? (planS.includes("Heavy Conditioning") ? (dReal != null && dReal <= 14 ? `Faltam ${nDias(dReal)} para a estreia: já nesta semana troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.` : `A carga pesada é para agora${dReal != null ? `, com ${nDias(dReal)} até a estreia` : ""}. Nas duas últimas semanas antes dela, troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.`) : "Nas duas últimas semanas antes da estreia, aumente o tático.")
     : `Se houver dois jogos na semana, ${fisS ? `troque "${esc(fmName(fisS))}" por "${fmName("Recovery")}" e ` : ""}corte uma sessão tática.`;
   const grid = `<div class="card-plain week">
-    <div class="xi-top"><h2 class="card-title">${mode === "pre" ? "Semana de pré-temporada" : "Semana do jogo"}</h2>
+    <div class="xi-top"><h2 class="card-title">Plano do Radar: ${mode === "pre" ? "semana de pré-temporada" : "semana do jogo"}</h2>
       <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext", "match"].filter(c => inPlan.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
     <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
       ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
@@ -486,19 +499,19 @@ function pageTraining() {
   </div>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
-    ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco do time ideal (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
+    ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco ${fromFM ? "do seu time no FM" : "do time ideal"} (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
     ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
       : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
   </div>`;
-  const units5 = `<div class="card-plain"><h2 class="card-title">O time ideal por fase do jogo</h2>
+  const units5 = `<div class="card-plain"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
     ${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}
-    <p class="note">Média dos atributos (1 a 20) de quem está no time ideal em ${esc(fname)}, nas posições que fazem cada fase.</p></div>`;
+    <p class="note">Média dos atributos (1 a 20) ${fromFM ? `dos 11 da sua tática no FM${tName ? ` (${esc(tName)})` : ""}` : `de quem está no time ideal em ${esc(fname)}`}, nas posições que fazem cada fase.</p></div>`;
   const indivCard = `<div class="card-plain"><h2 class="card-title">Treino individual</h2>
     <div class="inds">${indiv.map(({ s, w }) => `<button class="ind" data-open="${s.p.idx}">${face(s.p, "sm")}
       <span class="ind-t"><b>${esc(s.p.name)}</b><small>${esc(PROFILES[s.g].name)}</small></span>
       <span class="ind-f"><small>foco extra</small><b>${esc(ATTR_PT[w.k])}</b><span class="ind-v">${nf(w.v, 0)}<i style="width:${(w.v * 5).toFixed(0)}%;background:${lvColor(w.v)}"></i></span></span></button>`).join("")}</div>
-    <p class="note">O atributo-chave mais fraco de cada titular para a posição em que ele joga. Configure em Treino → Individual.${young.length ? ` Para ${young.length} jogador${young.length === 1 ? "" : "es"} até 23 anos, priorize desenvolvimento individual.` : ""}</p></div>`;
+    <p class="note">O atributo-chave mais fraco de cada titular ${fromFM ? "da sua tática no FM" : "do time ideal"} para a vaga em que ele joga. Configure em Treino → Individual.${young.length ? ` Para ${young.slice(0, 5).map(p => esc(shortName(p.name))).join(", ")}${young.length > 5 ? ` e mais ${young.length - 5}` : ""} (até 23 anos), priorize desenvolvimento individual.` : ""}</p></div>`;
   return `<section class="hero"><div>${hero("treino", lead)}</div>${kp}</section>
     ${trainingDiff(plan)}
     ${grid}
@@ -516,7 +529,7 @@ function pageMoney() {
   const byWage = sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0));
   const top3 = byWage.slice(0, 3).reduce((s, p) => s + (p.wage || 0), 0);
   const wages = sq.map(p => p.wage || 0).sort((a, b) => a - b), median = wages[Math.floor(wages.length / 2)] || 0;
-  const lv = p => p._lv[p.group];
+  const lv = p => lvAt(p, tacSlotOf(p) || p.group);
   const kp = `<div class="kpis">
     ${kpi(`Folha ${moneyAdj()}`, moneyKpi(total * moneyK()), `${moneyYear(total).replace("/ano", "")} no ano`)}
     ${kpi("Valor do elenco", moneyKpi(sq.reduce((a, p) => a + (p.val || 0), 0)), "meio das faixas de valor do FM")}
@@ -527,7 +540,7 @@ function pageMoney() {
       <span class="lvbar"><i style="width:${(100 * (p.wage || 0) / (byWage[0].wage || 1)).toFixed(1)}%"></i></span>
       <b>${money(p.wage, false)}</b><span class="muted pc-of">${Math.round(100 * (p.wage || 0) / (total || 1))}%</span>
       <span class="lvchip" style="--c:${lvColor(lv(p))}">${lvText(lv(p))}</span></button>`).join("")}
-    <p class="note">Salário por ${moneyPer()}, parte da folha e, na bolinha, o nível na posição (1 a 20).</p></div>`;
+    <p class="note">Salário por ${moneyPer()}, parte da folha e, na bolinha, o nível (1 a 20) na vaga em que joga na sua tática; reserva, na posição de origem.</p></div>`;
   // Alertas
   const starterLv = {};
   for (const s of xi) if (s.p && s.r) starterLv[s.g] = Math.max(starterLv[s.g] ?? 0, s.r.lv);
@@ -542,7 +555,7 @@ function pageMoney() {
   // Titular veterano: a mesma sucessão do Mercado (herdeiro do elenco; de fora, no Mercado)
   const fNext = isFriendly(((S.status || {}).next || {}).competition);
   for (const h of successionList(xi).reverse())
-    A.unshift(["age", h.p, "Sucessão", `${h.p.age} anos e titular. ${h.inH ? `No elenco: ${h.inH.name} (${h.inH.age} anos, nível ${lvText(h.inH._lv[h.g])} na vaga)${fNext ? ", que já está no plano do amistoso em Próximo jogo" : ""}.` : "Ninguém mais novo do elenco serve na vaga."} De fora: Mercado → Sucessão.`]);
+    A.unshift(["age", h.p, "Sucessão", `${h.p.age} anos e titular. ${h.inH ? `No elenco: ${h.inH.name} (${h.inH.age} anos, nível ${lvText(lvAt(h.inH, h.g))} na vaga${heirGap(h)})${fNext ? ", que já está no plano do amistoso em Próximo jogo" : ""}.` : `No elenco, ${heirNone(h)}.`} De fora: Mercado → Sucessão.`]);
   const renew = renewList(xi);
   const alerts = `<div class="card-plain tips"><h2 class="card-title">Alertas</h2>
     ${renew.length ? (() => { const first = renew.slice().sort((a, b) => a.end - b.end)[0], open6 = plusMonths(first.end, -6), soon = open6 <= gameDay();
@@ -584,7 +597,7 @@ function homeTeam() {
   const xi = bestXI(sq, fname, true), { avg, list: weak } = weakSlots(xi);
   const cap = Math.max(...sq.map(p => p.wage || 0), 1), w0 = weak[0];
   const r = w0 && S.players.length ? reinforcements(w0.g, cap)[0] : null;
-  const units = unitScores(xi), nx = S.status.next || {}, days = daysToMatch(nx);
+  const units = unitScores(trainXI(sq, xi)), nx = S.status.next || {}, days = daysToMatch(nx);
   const total = sq.reduce((a, p) => a + (p.wage || 0), 0), top = sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0))[0];
   const card = (href, k, v, sub, extra = "") => `<a class="hcard" href="${href}"><span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>
     <span class="k">${k}</span><b class="v">${v}</b><span class="s">${sub}</span>${extra}</a>`;
@@ -599,8 +612,8 @@ function homeTeam() {
       `<span class="hc-bar">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).map(p => `<i style="flex:${p.wage || 0}" title="${esc(p.name)}"></i>`).join("")}<i class="rest" style="flex:${Math.max(0, total - sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).reduce((a, p) => a + (p.wage || 0), 0))}"></i></span>`)}
     ${(() => {
       if (!sq.some(p => p.cond != null)) return S.players.length ? card("#datahub", "Data Hub", "Compare", "jogadores e times em gráficos de dispersão, com rosto e escudo") : "";
-      const F = sq.map(p => fitOf(p, days)), ac = avgOf(F, "cond"), as = avgOf(F, "sharp"), out = F.filter(f => f.out).length, warn = F.filter(f => ["rest", "tired", "risk"].includes(f.st)).length;
-      return card("#condicao", "Condição do elenco", `${Math.round(ac)}%`, `ritmo de jogo médio ${Math.round(as)}% · ${out ? `${out} lesionado${out === 1 ? "" : "s"}` : "ninguém lesionado"}${warn ? ` · ${warn} pedindo cuidado` : ""}`,
+      const F = sq.map(p => fitOf(p, days)), ac = avgOf(F, "cond"), as = avgOf(F, "sharp"), out = F.filter(f => ["out", "hol"].includes(f.st)).length, back = F.filter(f => f.st === "back").length, warn = F.filter(f => ["rest", "tired", "risk"].includes(f.st)).length;
+      return card("#condicao", "Condição do elenco", `${Math.round(ac)}%`, `ritmo de jogo médio ${Math.round(as)}% · ${out ? `${out} fora do jogo` : back ? `ninguém fora; ${back} volta${back === 1 ? "" : "m"} a tempo` : "ninguém lesionado"}${warn ? ` · ${warn} pedindo cuidado` : ""}`,
         `<span class="hc-dots">${sq.map((p, i) => `<i style="background:${FIT_ST[F[i].st][1]}" title="${esc(p.name)}: ${esc(FIT_ST[F[i].st][0])}"></i>`).join("")}</span>`);
     })()}
   </div>`;
@@ -664,11 +677,22 @@ function successionList(xi) {
   const sq = S.squad || []; if (!sq.length) return [];
   const set = startersOf(sq, xi), used = new Set();
   return [...set].filter(p => (p.age || 0) >= 32).sort((a, b) => b.age - a.age).map(p => {
-    const g = tacSlotOf(p) || p.group;
-    const inH = sq.filter(q => q !== p && !set.has(q) && !used.has(q) && (q.age || 99) <= p.age - 5 && q._lv && q._lv[g] != null).sort((a, b) => b._lv[g] - a._lv[g])[0] || null;
+    const g = tacSlotOf(p) || p.group, vLv = lvAt(p, g);
+    const best = sq.filter(q => q !== p && !set.has(q) && !used.has(q) && (q.age || 99) <= p.age - 5 && lvAt(q, g) != null).sort((a, b) => lvAt(b, g) - lvAt(a, g))[0] || null;
+    // herdeiro só quem chega perto do titular (até 1,5 abaixo na vaga); senão, o melhor fica como referência
+    const inH = best && (vLv == null || lvAt(best, g) >= vLv - 1.5) ? best : null;
     if (inH) used.add(inH);
-    return { p, g, inH };
+    return { p, g, inH, vLv, near: inH ? null : best };
   });
+}
+// texto do herdeiro: nível na vaga e a distância para o titular (Folha e Mercado dizem a mesma coisa)
+function heirGap(h) {
+  if (!h.inH || h.vLv == null) return "";
+  const d = h.vLv - lvAt(h.inH, h.g);
+  return d >= 0.15 ? `, ${lvText(d)} abaixo de ${shortName(h.p.name)}` : `, já no nível de ${shortName(h.p.name)}`;
+}
+function heirNone(h) {
+  return h.near ? `ninguém mais novo chega perto: o melhor é ${shortName(h.near.name)}, nível ${lvText(lvAt(h.near, h.g))} contra ${lvText(h.vLv)} de ${shortName(h.p.name)}` : "ninguém mais novo joga nessa vaga";
 }
 // titulares no auge (até 31 anos) com contrato no último ano: renovar, não substituir
 function renewList(xi) {

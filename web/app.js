@@ -76,6 +76,8 @@ const MB_TABS = [["mercado", "Plano de mercado"], ["moneyball", "Ranking"], ["co
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const group3 = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+// nota do FM: sempre uma casa (7,0)
+const r1 = v => v == null || Number.isNaN(+v) ? "–" : (+v).toFixed(1).replace(".", ",");
 function nf(v, d = 2) {
   if (v == null || Number.isNaN(+v)) return "–";
   let s = (+v).toFixed(d);
@@ -213,7 +215,7 @@ async function poll() {
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
     if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); if (["aovivo", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
-    if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); if (S.page === "elenco") render(); }
+    if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
@@ -566,7 +568,7 @@ function pageHome() {
           <div><div class="title">${esc(find.name)}</div><p>${esc(find.club || "Sem clube")} · ${esc(find.division || "")}. Índice ${Math.round(find.score)} de 100 ${find.wage > 0 ? `com salário de ${money(find.wage)}` : "sem salário informado no jogo"}.</p></div>
           ${ring(find.score, 116)}
         </div>
-        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span>${reinf0 ? `<span class="chip">até 30 anos, salário até ${money(capW)}</span>` : ""}<span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
+        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span>${reinf0 ? `<span class="chip">até 30 anos, salário até ${money(capW)}</span>` : ""}${weakLeague(find) ? `<span class="chip">liga fraca: desconte 10 a 20%</span>` : ""}<span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
           <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros em Mercado → Ranking.");
     body = `<div class="home-grid">${rivalCard(nx)}${findCard}</div>
       ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
@@ -577,9 +579,9 @@ function pageHome() {
         // posição ainda não calculada nesta base: aparece depois, sem segurar a tela (warmGroups)
         if (!scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`)) { warmGroups(); return `<div class="tile skel" aria-hidden="true"><span class="t-row"><span class="badge-pos sm">${PROFILES[g].short}</span><span class="t-n">calculando…</span></span><span class="t-s"></span></div>`; }
         const best = listFor("moneyball", { ...S.f, profile: g, real: true }, "score").list[0];
-        return `<button class="tile" data-profile="${g}" aria-label="${PROFILES[g].name}"><span class="t-row">${best ? `<span class="face-wrap">${face(best, "sm")}<span class="badge-pos xs">${PROFILES[g].short}</span></span>` : `<span class="badge-pos sm">${PROFILES[g].short}</span>`}
+        return `<button class="tile" data-profile="${g}" aria-label="${PROFILES[g].name}${best ? `: ${esc(best.name)}, índice ${Math.round(best.score)}${weakLeague(best) ? ", liga fraca" : ""}` : ""}"><span class="t-row">${best ? `<span class="face-wrap">${face(best, "sm")}<span class="badge-pos xs">${PROFILES[g].short}</span></span>` : `<span class="badge-pos sm">${PROFILES[g].short}</span>`}
           <span class="t-n">${best ? esc(best.name) : "–"}</span></span>
-          <span class="t-s"><span>${best ? esc(best.club || "") : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
+          <span class="t-s"><span>${best ? esc(best.club || "") : ""}${best && weakLeague(best) ? ` <small class="t-w">liga fraca</small>` : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
       }).join("")}</div>`;
   }
   return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${alertsCard()}${body}`;
@@ -604,8 +606,9 @@ function rivalCard(nx, link = true) {
     ${link ? `<span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>` : ""}
     ${myClubUid() || oppClubUid() ? `<div class="crests">${[myClubUid(), oppClubUid()].filter(Boolean).map(u => `<span class="cr">${crest(u, "md")}</span>`).join("")}</div>` : ""}
     <div class="title">${esc(nx.team || "Seu time")} <span class="vs">x</span> ${esc(nx.opponent)}</div>
-    ${verdict ? `<p class="rv-v"><b>${verdict}</b> pela reputação${nx.where ? `, jogando ${nx.where === "Casa" ? "em casa" : "fora"}` : ""}.</p>` : ""}
-    ${nx.threat ? `<p class="rv-q">${verdict && !/equilibr|mesmo valor/i.test(verdict) && /mesmo valor|equilibrad/i.test(nx.threat) ? "Já o FM, olhando os elencos, vê equilíbrio" : "O FM diz"}: “${esc(nx.threat)}”</p>` : ""}
+    ${verdict && fmEven() && verdict !== "Equilibrado" ? `<p class="rv-v"><b>Equilibrado</b>, pelo que o FM vê nos elencos. Pela reputação seria ${verdict.toLowerCase()}${nx.where ? `, jogando ${nx.where === "Casa" ? "em casa" : "fora"}` : ""}.</p>`
+      : verdict ? `<p class="rv-v"><b>${verdict}</b> pela reputação${nx.where ? `, jogando ${nx.where === "Casa" ? "em casa" : "fora"}` : ""}.</p>` : ""}
+    ${nx.threat ? `<p class="rv-q">O FM diz: “${esc(nx.threat)}”</p>` : ""}
     ${b ? `<div class="repbars" aria-label="Reputação dos clubes">
       <div class="rb"><span>${esc(nx.team || "Seu time")}</span><i style="width:${(100 * a / mx).toFixed(0)}%"></i><b>${nint(a)}</b></div>
       <div class="rb"><span>${esc(nx.opponent)}</span><i style="width:${(100 * b / mx).toFixed(0)}%"></i><b>${nint(b)}</b></div>
@@ -707,6 +710,8 @@ function sectorAvg(players, sector, k) {
   const inSec = players.filter(p => sector.groups.includes(groupOf(p.pos))), vals = inSec.map(p => attr(p, k)).filter(v => v != null);
   return vals.length >= 2 && vals.length >= inSec.length / 2 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
 }
+// liga fraca (mesma regra da análise do Ranking): a ressalva vai junto aonde o jogador aparecer
+const weakLeague = p => { const lt = typeof leagueTier === "function" ? leagueTier(p) : null; return !!(lt && lt.pct < 0.35); };
 const known = p => attr(p, "Pace") != null || attr(p, "Passing") != null || attr(p, "Handling") != null;
 
 function rivalTips(mine, opp, nx) {

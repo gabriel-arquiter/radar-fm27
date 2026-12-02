@@ -104,7 +104,7 @@ async function matchImage(m) {
       else text(r.name.split(" ").map(w => w[0]).slice(0, 2).join(""), cx, cy + 12, F(650, 32), "#6b7280", "center");
       x.restore();
       const rc = r.rating >= 7.5 ? GREEN : r.rating >= 7 ? "#5aa83a" : AMBER;
-      box(cx + 24, cy + 22, 74, 42, 21, rc); text(nf(r.rating, 1), cx + 61, cy + 52, F(650, 25), "#fff", "center");
+      box(cx + 24, cy + 22, 74, 42, 21, rc); text(r1(r.rating), cx + 61, cy + 52, F(650, 25), "#fff", "center");
       text(shortName(r.name), cx, cy + 104, F(600, 26), "#141823", "center");
     });
     y += 310;

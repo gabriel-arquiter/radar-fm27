@@ -10,15 +10,20 @@ const compPt = c => /^amig[aá]ve(l|is)$/i.test((c || "").trim()) ? "Amistoso" :
 const lowShotQ = (mine, theirs) => mine != null && (mine < .08 || (theirs != null && mine < theirs * .7));
 
 // ===== 1. Calendário =====
-// Dificuldade pela reputação dos clubes; jogar em casa vale mais ou menos 10%.
+// O FM, olhando os elencos, diz que o próximo jogo é equilibrado ("mesmo valor"): isso pesa mais que a reputação
+const fmEven = () => /mesmo valor|equilibrad|muito disputado/i.test(((S.status || {}).next || {}).threat || "");
+// Dificuldade pela reputação dos clubes; jogar em casa vale mais ou menos 10%. No próximo jogo, o veredito do FM manda.
 function fixtureInfo(f) {
   const club = S.status.club, home = f.home === club;
   const opp = home ? f.away : f.home, oppUid = home ? f.awayUid : f.homeUid;
   const myRep = home ? f.homeRep : f.awayRep, opRep = home ? f.awayRep : f.homeRep;
   const r = myRep ? (opRep || 0) / myRep * (home ? .9 : 1.1) : 1;
-  const diff = r >= 1.6 ? ["Muito difícil", "bad"] : r >= 1.15 ? ["Difícil", "warn"] : r > .85 ? ["Equilibrado", ""] : r > .6 ? ["Favorável", "good"] : ["Muito favorável", "good"];
+  let diff = r >= 1.6 ? ["Muito difícil", "bad"] : r >= 1.15 ? ["Difícil", "warn"] : r > .85 ? ["Equilibrado", ""] : r > .6 ? ["Favorável", "good"] : ["Muito favorável", "good"];
   const d = fromIso(f.day), days = d ? Math.round((d - gameDay()) / 864e5) : null;
-  return { f, home, opp, oppUid, r, diff, d, days, comp: f.comp || "", friendly: isFriendly(f.comp) };
+  const nx = S.status.next || {}, dN = daysToMatch(nx), isNext = opp === nx.opponent && (dN == null || days == null || Math.abs(days - dN) <= 1);
+  let repDiff = null;
+  if (isNext && fmEven() && diff[0] !== "Equilibrado") { repDiff = diff; diff = ["Equilibrado", ""]; }
+  return { f, home, opp, oppUid, r, diff, repDiff, d, days, comp: f.comp || "", friendly: isFriendly(f.comp) };
 }
 function calendarTips(fx) {
   const T = [], real = fx.filter(x => !x.friendly);
@@ -34,7 +39,7 @@ function calendarTips(fx) {
   const firstReal = real[0], friendlies = fx.filter(x => x.friendly && (!firstReal || x.d < firstReal.d));
   if (firstReal && friendlies.length) {
     const sq = friendlyMinutes() || squadPrepared().filter(p => p.injured !== "True" && p.sharp != null && p.sharp < 70);
-    T.push(["note", `Temporada começa em ${fmtD(firstReal.f.day).slice(0, 5)}`, `Contra o ${firstReal.opp} (${firstReal.comp}). ${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} antes${sq.length ? `: o plano do próximo põe ${sq.slice(0, 4).map(p => shortName(p.name)).join(", ")}` : ""}.`]);
+    T.push(["note", `Temporada começa em ${fmtD(firstReal.f.day).slice(0, 5)}`, `Contra o ${firstReal.opp} (${firstReal.comp}). ${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} antes${sq.length ? `: o plano do próximo põe ${sq.slice(0, 3).map(p => shortName(p.name)).join(", ")}${sq.length > 3 ? ` e mais ${sq.length - 3}` : ""}` : ""}.`]);
   }
   return T;
 }
@@ -46,7 +51,7 @@ function calendarCard() {
       <span class="cal-o">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(compPt(x.comp))}</small></span></span>
       <span class="why ${x.diff[1] === "good" ? "pro" : x.diff[1] === "bad" ? "con" : x.diff[1] === "warn" ? "con" : ""}">${x.diff[0]}</span></div>`).join("");
   const tips = calendarTips(fx);
-  return `<div class="card-plain cal"><div class="xi-top"><h2 class="card-title">Próximos jogos</h2><span class="muted">dificuldade pela reputação, com o mando</span></div>
+  return `<div class="card-plain cal"><div class="xi-top"><h2 class="card-title">Próximos jogos</h2><span class="muted">dificuldade pela reputação, com o mando${fx.some(x => x.repDiff) ? "; o próximo, pelo que o FM diz dos elencos" : ""}</span></div>
     ${rows}
     ${tips.length ? `<div class="cal-tips">${tips.map(([k, t, d]) => `<div class="al ${k === "bad" ? "bad" : k === "warn" ? "warn" : ""}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join("")}</div>` : ""}</div>`;
 }
@@ -131,7 +136,7 @@ function postMatch(m) {
       ? (xa != null && xa < 1 ? ["good", `A defesa segurou: xG deles ${x2(xa)}.`] : ["warn", `Mesmo mais fechado, eles criaram xG ${x2(xa)}.`])
       : [dx >= 0 ? "good" : "warn", `xG ${x2(xf)} × ${x2(xa)}, posse ${poss ?? "–"}%.`];
   const lessons = [];
-  for (const r of extra) if (r.rating != null && r.rating >= 7.2) lessons.push(`${shortName(r.name)} começou fora do plano e teve ${nf(r.rating, 1)}: bom sinal para as próximas escolhas.`);
+  for (const r of extra) if (r.rating != null && r.rating >= 7.2) lessons.push(`${shortName(r.name)} começou fora do plano e teve ${r1(r.rating)}: bom sinal para as próximas escolhas.`);
   for (const x of kept) { const v = rate(x.uid); if (v != null && v < 6.4) lessons.push(`${shortName(x.name)} teve ${nf(v, 1)}: observe no próximo jogo ou dê a vaga a outro.`); }
   for (const h of thr) if (h.v[1] === "bad") lessons.push(`${shortName(h.t.name)} decidiu (${[h.g ? `${h.g} gol${h.g > 1 ? "s" : ""}` : "", h.a ? `${h.a} assistência${h.a > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}). No próximo confronto, marcação individual nele.`);
   if (subsAppl.length && !subsDone.length) lessons.push(`${subsAppl.length === 1 ? "A troca sugerida não foi feita" : `Nenhuma das ${subsAppl.length} trocas sugeridas foi feita`}: confira a condição de quem jogou 90 minutos.`);
@@ -211,8 +216,8 @@ function pageMinutes() {
   const rows = sq.map(r => `<div class="mn-r">
       <span class="ft-p">${face(r.p, "sm")}<span><button class="linklike" data-open="${r.p.idx}">${esc(r.p.name)}</button><small>${esc((PROFILES[r.p.group] || {}).short || "")} · ${r.p.age || "–"} anos</small></span></span>
       <span class="mn-bar"><i style="width:${Math.round(100 * Math.min(1, r.share))}%"></i></span>
-      <span class="mn-n"><b>${nint(r.est)}'</b><small>${r.st + r.on} jogo${r.st + r.on === 1 ? "" : "s"} lido${r.st + r.on === 1 ? "" : "s"} · ${r.st} tit.</small></span>
-      <span class="mn-n"><b>${r.avg != null ? nf(r.avg, 1) : "–"}</b><small>nota média</small></span>
+      <span class="mn-n"><b>${nint(r.est)}'</b><small>jogou ${r.st + r.on} de ${D.N} · ${r.st} tit.</small></span>
+      <span class="mn-n"><b>${r.avg != null ? r1(r.avg) : "–"}</b><small>nota média</small></span>
       <span class="mn-v"><span class="why ${r.v[1] === "good" ? "pro" : r.v[1] === "bad" || r.v[1] === "warn" ? "con" : ""}">${r.v[0]}</span>${r.v[2] ? `<small>${esc(r.v[2])}</small>` : ""}</span></div>`).join("");
   return head + elTabs() + `<div class="fin-grid top"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
       <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos (jogos lidos)</span><span>Nota do FM</span><span>Situação</span></div>${rows}
@@ -284,7 +289,7 @@ function shareSpec(kind) {
       blocks.push({ title: "Para o próximo jogo", lines: R.lessons.slice(0, 4) });
     } else if (R) blocks.push({ title: R.verdict[0], lines: [R.verdict[2]] });
     const best = ((m.sides[mine] || {}).lu || []).filter(r => r.rating != null).sort((a, b) => b.rating - a.rating).slice(0, 3);
-    if (best.length) blocks.push({ title: "Melhores notas", lines: best.map(r => `${shortName(r.name)}: ${nf(r.rating, 1)}`) });
+    if (best.length) blocks.push({ title: "Melhores notas", lines: best.map(r => `${shortName(r.name)}: ${r1(r.rating)}`) });
     return { name: "pos-jogo", spec: { kicker: `${m.comp || "Partida"} · ${m.day ? fmtD(m.day) : ""}`, title: `${nm(m, "home")} ${m.homeScore ?? "–"} × ${m.awayScore ?? "–"} ${nm(m, "away")}`,
       stats: [["xG", `${x2(m[mine + "Xg"])} × ${x2(m[opp + "Xg"])}`], ["Chutes", `${m[mine + "Shots"] ?? "–"} × ${m[opp + "Shots"] ?? "–"}`], ["Posse", `${m[mine + "Poss"] ?? "–"}%`]], blocks } };
   }

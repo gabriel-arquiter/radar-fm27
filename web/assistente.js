@@ -120,7 +120,7 @@ function matchdayCard(nx, A) {
 function alertsCard() {
   const sq = squadPrepared(); if (!sq.length) return "";
   const nx = S.status.next || {}, days = daysToMatch(nx), L = [];
-  for (const p of sq.filter(p => p.injured === "True")) L.push(["bad", `${p.name} lesionado`, `${p.injury ? p.injury + ", " : ""}${p.injDays ? `volta em ${p.injDays} dia${p.injDays == 1 ? "" : "s"}` : "sem previsão"}.`, "#condicao"]);
+  for (const p of sq.filter(p => p.injured === "True" && fitOf(p, days).st !== "back")) L.push(["bad", `${p.name} lesionado`, `${p.injury ? p.injury + ", " : ""}${p.injDays ? `volta em ${p.injDays} dia${p.injDays == 1 ? "" : "s"}` : "sem previsão"}.`, "#condicao"]);
   if (days != null && days <= 3) for (const p of sq.filter(p => ["rest", "tired"].includes(fitOf(p, days).st))) L.push(["warn", `${p.name} com condição ${Math.round(p.cond)}%`, `Jogo em ${days} dia${days === 1 ? "" : "s"}: veja quem entra no lugar.`, "#condicao"]);
   for (const p of sq.filter(p => p.end && p.end <= plusMonths(gameDay(), 6))) L.push(["warn", `Contrato de ${p.name} nos últimos 6 meses`, `Termina em ${p.contractEnd}: outros clubes já podem oferecer pré-contrato.`, "#financas"]);
   // atributos que caíram na última foto
@@ -196,8 +196,8 @@ function pageMarket() {
   const heirs = successionList(xi).map(h => {
     const t = reinforcements(h.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
     return `<div class="tip"><b>${esc(h.p.name)} · ${esc(SLOT_NAME[h.g] || "")} (${h.p.age} anos)</b>
-      <p>No elenco: ${h.inH ? `<button class="link" data-open="${h.inH.idx}">${esc(h.inH.name)}</button>, ${h.inH.age} anos, nível ${lvText(h.inH._lv[h.g])} na vaga` : "ninguém mais novo serve na vaga"}.
-      De fora: ${t ? `<button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}` : "ninguém no orçamento hoje"}.</p></div>`;
+      <p>No elenco: ${h.inH ? `<button class="link" data-open="${h.inH.idx}">${esc(h.inH.name)}</button>, ${h.inH.age} anos, nível ${lvText(lvAt(h.inH, h.g))} na vaga${esc(heirGap(h))}` : esc(heirNone(h))}.
+      De fora: ${t ? `<button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}${weakLeague(t) ? " (liga fraca: desconte 10 a 20%)" : ""}` : "ninguém no orçamento hoje"}.</p></div>`;
   }).join("") + (endSoon.length ? `<div class="tip"><b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));
@@ -214,13 +214,15 @@ function pageMarket() {
 function youthCard(sq) {
   const young = sq.filter(p => (p.age || 99) <= 23);
   if (!young.length) return "";
+  const fmSet = (S.tactic || {}).tactic ? startersOf(sq, null) : new Set();
   const rows = young.map(p => {
     const g = p.group, lv = p._lv[g] ?? 0;
     const st = sq.filter(q => q !== p && q.group === g).sort((a, b) => (b._lv[g] ?? 0) - (a._lv[g] ?? 0))[0];
     const gap = st ? (st._lv[g] ?? 0) - lv : -99, w = weakestKey(p, g), e = histOf(p), r = ratingsOf(p.uid);
     const avgR = r.length ? r.reduce((a, x) => a + x.rating, 0) / r.length : null;
     let plan;
-    if (gap <= 0.3) plan = `Já briga pela vaga${st ? ` com ${shortName(st.name)}` : ""}: dê sequência como titular.`;
+    if (fmSet.has(p)) plan = "Já é titular na sua tática: dê sequência.";
+    else if (gap <= 0.3) plan = `Já briga pela vaga${st ? ` com ${shortName(st.name)}` : ""}: dê sequência como titular.`;
     else if (gap <= 1.5) plan = `Perto do titular (${lvText(gap)} abaixo): minutos saindo do banco e em amistosos.`;
     else if ((p.age || 99) <= 21) plan = "Longe do titular: empréstimo para jogar como titular numa divisão parecida.";
     else plan = "Pouca margem para virar titular: avalie vender ou emprestar.";

@@ -320,6 +320,18 @@ function piSuggest(d, p, g) {
 
 function tacticInsights(t) {
   const P = (t.players || []).filter(x => x.ip && x.oop), out = [];
+  // a ação depende da velocidade do ataque deles: o Radar decide com o que sabe, ou pede o relatório
+  const speedCall = (goFit, holders, nm) => {
+    const base = { where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} seguram a posição atrás.` };
+    if (!goFit.length) return { ...base, act: null };
+    const opp = S.opp || [], oN = esc(((S.status || {}).next || {}).opponent || "adversário"), k = opp.filter(known).length;
+    const tira = `tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}`;
+    if (!opp.length) return { ...base, act: `Se o adversário for rápido na frente: ${tira}` };
+    if (k / opp.length < .6) return { act: `Peça o relatório do ${oN} antes de decidir: se o ataque deles for rápido, ${tira}`, where: "Recrutamento → Adversário", why: `${base.why} Os olheiros conhecem ${k} de ${opp.length} jogadores deles: sem a velocidade do ataque, não dá para saber se a defesa fica exposta.` };
+    const opA = sectorAvg(opp, sectorOf("atk"), "Pace"), myD = sectorAvg(squadPrepared(), sectorOf("def"), "Pace");
+    if (opA != null && myD != null && opA - myD >= 1.5) return { ...base, act: tira[0].toUpperCase() + tira.slice(1), why: `${base.why} Os atacantes do ${oN} são mais rápidos que a sua defesa (${nf(opA, 1)} × ${nf(myD, 1)} de velocidade).` };
+    return { ...base, act: null };
+  };
   const nm = x => esc(shortName(x.player)), list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a.join("");
   const field = P.filter(x => x.ip.slot !== "GK");
   // 1) Quem segura atrás quando o time tem a bola (resto defensivo)
@@ -331,7 +343,7 @@ function tacticInsights(t) {
   const weakHolder = holders.find(x => tatFitIdx(x.ip.fit) >= 0 && tatFitIdx(x.ip.fit) <= 1);
   // quem tem a instrução "Chegar Ainda Mais Longe" (não só quem sobe pela função), sem lesionados, alas primeiro
   const goFit = goers.filter(x => !injuredX(x) && has(instrOf(x.ip), /chegar ainda mais longe/i)).sort((a, b) => (slotGroup(b.ip.slot) === "LAT") - (slotGroup(a.ip.slot) === "LAT"));
-  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} seguram a posição atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Se o adversário for rápido na frente: tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} seguram a posição atrás.` });
+  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} seguram a posição atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, ...speedCall(goFit, holders, nm) });
   else out.push({ k: "ok", t: `Resto defensivo com ${holders.length}`, d: `${list(holders.map(nm))} ficam atrás da bola quando o time ataca.` });
   // 2) Largura e quem ataca por dentro
   const wide = field.filter(x => has(x.ip.traits, /aberto/i)), inside = field.filter(x => has(x.ip.traits, /interior/i));
