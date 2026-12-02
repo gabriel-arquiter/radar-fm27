@@ -1095,6 +1095,18 @@ a.ans { color: inherit; text-decoration: none; transition: transform .15s ease, 
 label.td-c { cursor: pointer; } label.td-c input { accent-color: var(--blue); width: 16px; height: 16px; margin: 0; }
 .td-from { color: var(--ink-3); text-decoration: line-through; } label.td-c.off { opacity: .5; } label.td-c.off b { text-decoration: line-through; }
 .tr-apply.confirm { background: var(--caution-cream, #fff4dc); border-radius: 14px; padding: 12px 14px; border-top: 0; }
+/* Seções recolhíveis */
+.fold { margin-top: 16px; background: var(--card); border-radius: 20px; box-shadow: var(--shadow); }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 12px; padding: 16px 20px; font-size: 17px; font-weight: 600; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(-45deg); transition: transform .2s; flex: none; align-self: center; }
+.fold[open] > summary::before { transform: rotate(45deg); }
+.fold > summary small { font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.fold > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 20px; }
+.fold-b { padding: 0 16px 16px; } .fold-b > .card-plain { box-shadow: none; padding: 0; }
+.pp text.pp-l { font-size: 1.9px; font-weight: 600; fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, .55); stroke-width: .5px; }
+.lv-last { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; text-decoration: none; color: inherit; max-width: 560px; }
+.lv-last small { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); } .lv-last b { font-size: 20px; } .lv-last .btn { align-self: flex-start; margin-top: 6px; }
 /* Responsivo */
 @media (max-width: 1360px) {
   .depths { grid-template-columns: repeat(2, minmax(0, 1fr)); }

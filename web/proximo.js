@@ -14,6 +14,13 @@ function groupTabs(page = S.page) {
   return `<nav class="subtabs" aria-label="${esc(NAV_GROUPS[g].label)}">${NAV_GROUPS[g].tabs.map(([k, l]) => `<a href="#${k}" class="${page === k ? "on" : ""}"${page === k ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 }
 
+// Seção recolhível: lembra se você abriu (o render refaz a tela a cada atualização)
+function foldSec(key, title, html, sub = "") {
+  if (!html) return "";
+  const open = (S.folds || {})[key];
+  return `<details class="fold" data-fold="${key}"${open ? " open" : ""}><summary><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}</summary><div class="fold-b">${html}</div></details>`;
+}
+
 // Faixa de respostas: 1 a 4 linhas grandes, cada uma um verbo, nomes e o motivo curto
 function answerStrip(items) {
   const list = items.filter(Boolean); if (!list.length) return "";
@@ -46,18 +53,28 @@ function pageNext() {
   const toRest = far ? [] : [...new Set([...tired, ...rest])];
   const tips = (S.opp || []).length ? rivalTips(sq, S.opp || [], nx) : [];
   const known = (S.opp || []).filter(p => attr(p, "Pace") != null || attr(p, "Passing") != null).length;
-  const ready = list.filter(p => F.get(p).st === "ok" || (far && F.get(p).st === "rec")).length;
+  const ready = list.filter(p => ["ok", "back"].includes(F.get(p).st) || (far && F.get(p).st === "rec")).length;
+  // pré-temporada: mais de 3 semanas sem jogo oficial; a pergunta deixa de ser "quem poupar" e vira "quantos amistosos"
+  const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo);
+  const firstReal = fx.find(x => !x.friendly), friendlies = fx.filter(x => x.friendly && (!firstReal || x.d < firstReal.d));
+  const pre = days != null && days > 21;
+  const rusty = sq.filter(p => p.sharp != null && p.sharp >= 0 && p.sharp < 70 && !["out", "hol"].includes(F.get(p).st)).sort((a, b) => a.sharp - b.sharp);
+  const fromD = firstReal && firstReal.d ? new Date(firstReal.d - 42 * 864e5) : null;
+  const preAns = { k: "Pré-temporada", tone: friendlies.length >= 4 ? "ok" : "warn",
+    v: friendlies.length ? `${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} marcado${friendlies.length === 1 ? "" : "s"}` : "Marque amistosos",
+    why: `Faltam ${days} dias para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `Quatro a seis amistosos nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
   const ans = answerStrip([
     { k: "Escale", tone: swaps.length ? "warn" : "ok", v: swaps.length ? swaps.map(s => `${nm(s.p)} fora${s.sub ? ` → ${nm(s.sub.q)}` : ""}`).join(" · ") : `${fromFM ? "Sua tática no FM" : "O time ideal"}: ${ready} de ${list.length} prontos`, why: swaps.length ? swaps.map(s => `${esc(shortName(s.p.name))}: ${s.why}${s.sub ? `; ${esc(shortName(s.sub.q.name))} tem nível ${lvText(s.sub.lv)} na posição` : ""}`).join(" · ") : (fromFM ? esc(t.name || "") : "Leia a tática em Time → Tática para usar os seus 11.") },
-    { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${rest.includes(p) ? " · jogou todas" : ""}`; }).join(" · ") : far ? `Faltam ${days} dias: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
+    pre ? preAns : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${rest.includes(p) ? " · jogou todas" : ""}`; }).join(" · ") : far ? `Faltam ${days} dias: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
     { k: `Contra o ${nx.opponent}`, tone: "nt", v: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][0]) : known < 5 ? "Mande observar o adversário" : "Jogo equilibrado", why: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][1]) : `Seus olheiros conhecem ${known} de ${(S.opp || []).length || "?"} jogadores deles. Peça um relatório (Recrutamento → Adversário) antes do jogo.` },
   ]);
   const when = [nx.competition, nx.where, nx.when].filter(Boolean).join(" · ");
   // os 11 com o estado de cada um
   const xiCard = `<div class="card-plain"><div class="xi-top"><h2 class="card-title">${fromFM ? "Seus 11 no FM" : "Time ideal pelos atributos"}</h2><span class="muted">${fromFM ? `tática lida em ${esc(t.readAt || "")}` : "leia a tática em Time para usar a sua"}</span></div>
     <div class="nx-xi">${list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)).map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="nx-p" data-open="${p.idx}">${face(p, "sm")}<span class="nx-t"><b>${esc(shortName(p.name))}</b><small>${esc((PROFILES[p.group] || {}).short || "")}${f.cond != null ? ` · ${Math.round(f.cond)}%` : ""}</small></span><span class="nx-st" style="--c:${st[1]}">${esc(st[0])}</span></button>`; }).join("")}</div></div>`;
-  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `<p class="note">Sem leitura do adversário ainda.</p>`}
+  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter(x => !/^Mande observar/.test(x[0])).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `<p class="note">${known < 5 ? "Sem atributos deles ainda: peça o relatório do adversário e esta lista se preenche." : "Sem leitura do adversário ainda."}</p>`}
     <a class="btn" href="#adversario">Ver o adversário em detalhe<svg><use href="#i-arrow"/></svg></a></div>`;
   const nextCards = `<div class="home-grid astart">${xiCard}${tipsCard}</div>`;
-  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + nextCards;
+  const cal = calendarCard();
+  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + nextCards + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
 }

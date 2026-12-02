@@ -522,6 +522,7 @@ function render() {
   else v.innerHTML = pageList(S.page);
   // páginas de um grupo sem abas próprias (Adversário, Partidas, Data Hub, Finanças): as abas do grupo entram depois do título
   if (groupOfPage(S.page) && !v.querySelector(".subtabs")) { const h = v.querySelector(".hero"); if (h) h.insertAdjacentHTML("afterend", groupTabs()); }
+  if (!S._foldHook) { S._foldHook = 1; document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-fold]")) { S.folds = S.folds || {}; S.folds[d.dataset.fold] = d.open; } }, true); }
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
   requestAnimationFrame(declutter);
   renderSheet();
@@ -558,7 +559,7 @@ function pageHome() {
         <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span><span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
           <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros no Moneyball.");
     body = `<div class="home-grid">${findCard}${rivalCard(nx)}</div>
-      ${tableCard() ? `<div class="home-grid astart" style="margin-top:16px">${calendarCard()}${tableCard()}</div>` : calendarCard() ? `<div style="margin-top:16px">${calendarCard()}</div>` : ""}
+      ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
       ${homeTeam()}
       <h2 class="section-title">Melhor de cada posição que cabe no seu orçamento</h2>
       <div class="profile-tiles">${GROUP_ORDER.map(g => {
@@ -585,7 +586,7 @@ function rivalCard(nx, link = true) {
   if (!nx || !nx.opponent) return `<div class="big rival"><div class="title">Próximo jogo</div><p>Aparece aqui assim que o Radar ler o calendário do seu time.</p></div>`;
   const a = +nx.myRep || 0, b = +nx.opponentRep || 0, mx = Math.max(a, b, 1);
   const tag = link ? "a" : "div";
-  return `<${tag} class="big rival"${link ? ' href="#adversario"' : ""}>
+  return `<${tag} class="big rival"${link ? ' href="#proximo"' : ""}>
     ${link ? `<span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>` : ""}
     ${myClubUid() || oppClubUid() ? `<div class="crests">${[myClubUid(), oppClubUid()].filter(Boolean).map(u => `<span class="cr">${crest(u, "md")}</span>`).join("")}</div>` : ""}
     <div class="title">${esc(nx.team || "Seu time")} <span class="vs">x</span> ${esc(nx.opponent)}</div>
@@ -773,8 +774,7 @@ function pageRival() {
       <div class="chips">${known(p) ? keyAttrs.map(([k, l]) => p["a" + k] && p["a" + k] !== "-" ? `<span class="chip${isRange(p, k) ? " range" : ""}">${l} <b>${esc(String(p["a" + k]).replace("-", "–"))}</b></span>` : "").join("") : r.sc ? "" : `<span class="chip">sem dados</span>`}</div>
     </div>`; }).join("");
   return `${head}
-    <div class="home-grid astart">${rivalCard(nx, false)}${planCard}</div>
-    <div style="margin-top:16px">${matchdayCard(nx, A)}</div>
+    <div class="home-grid astart">${planCard}${matchdayCard(nx, A)}</div>
     <div class="fin-grid b astart" style="margin-top:16px">
       <div class="card-plain"><h2 class="card-title">Quem parar</h2><div class="tps">${threats}</div></div>
       <div class="card-plain"><h2 class="card-title">Onde atacar</h2><div class="tps">${weak}</div></div></div>
@@ -785,7 +785,6 @@ function pageRival() {
     ${oppCards ? `<div class="opps">${oppCards}</div>` : ""}
     ${blind.length ? `<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Peça um relatório do adversário (Recrutamento) para ver os atributos.</p>` : ""}
     ${!oppCards && !blind.length ? stateCard("Elenco ainda não lido", "O Radar lê o elenco do adversário logo depois do seu.") : ""}
-    ${calendarCard() ? `<div style="margin-top:16px">${calendarCard()}</div>` : ""}
     ${leagueXray()}`;
 }
 

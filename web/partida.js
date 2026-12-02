@@ -102,12 +102,15 @@ function positionsMap(sd, v = false) {
   const ai = new Map((sd.ai || []).filter(r => r.x != null).map(r => [r.uid, r])), ao = new Map((sd.ao || []).filter(r => r.x != null).map(r => [r.uid, r]));
   const uids = [...new Set([...ai.keys(), ...ao.keys()])];
   if (!uids.length) return { svg: `<p class="note">Sem posições médias nesta partida.</p>`, txt: "" };
+  // nome embaixo do jogador; se bater em outro nome, vai para cima
+  const placed = [], lab = (x, y, t) => { const w = t.length * .95 + .6, opts = [y + 4.1, y - 2.6, y + 6.6, y - 5.1];
+    const yy = opts.find(v => !placed.some(o => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - v) < 2.2)) ?? opts[0]; placed.push({ x, y: yy, w }); return yy; };
   const g = uids.map(u => {
     const a = ai.get(u), o = ao.get(u), r = a || o;
     return `<g class="pp"><title>${esc(r.name)}${a ? ` · com a bola: ${nf(a.y + 52.5, 0)} m do próprio gol` : ""}${o ? ` · sem a bola: ${nf(o.y + 52.5, 0)} m` : ""}</title>
       ${a && o ? `<line x1="${P(o)[0]}" y1="${P(o)[1]}" x2="${P(a)[0]}" y2="${P(a)[1]}"/>` : ""}
       ${o ? `<circle class="out" cx="${P(o)[0]}" cy="${P(o)[1]}" r="1.9"/>` : ""}
-      ${a ? `<circle class="in" cx="${P(a)[0]}" cy="${P(a)[1]}" r="1.9"/><text x="${P(a)[0]}" y="${P(a)[1] + .7}">${r.num ?? ""}</text>` : ""}</g>`;
+      ${a ? `<circle class="in" cx="${P(a)[0]}" cy="${P(a)[1]}" r="1.9"/><text x="${P(a)[0]}" y="${P(a)[1] + .7}">${r.num ?? ""}</text><text class="pp-l" x="${P(a)[0]}" y="${lab(P(a)[0], P(a)[1], shortName(r.name))}">${esc(shortName(r.name))}</text>` : ""}</g>`;
   }).join("");
   // bloco: média dos jogadores de linha (sem o goleiro, o mais recuado)
   const outfield = m => [...m.values()].sort((a, b) => a.y - b.y).slice(1);
@@ -321,8 +324,7 @@ function pageMatches() {
     ${ins.map(([k, t, d]) => `<div class="tip alert ${k === "warn" ? "" : "renew"}"><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}</div>` : "";
   return `${head}${views}${pick}${header}<div class="pm-wrap">${postMatchCard(m)}</div>
     <div class="fin-grid"><div class="stack">${stats}${insCard}</div>${ratingsCard(m, mine)}</div>
-    <div class="fin-grid b">${net}${posCard}</div>
-    <div style="margin-top:16px">${shots}</div>`;
+    ${foldSec("pt-maps", "Mapas da partida", `<div class="fin-grid b">${net}${posCard}</div><div style="margin-top:16px">${shots}</div>`, "rede de passes, posição média e chutes por zona")}`;
 }
 
 // Seletor de partidas: setas, lista agrupada por competição e a forma recente. Mesmo tamanho com 2 ou 200 jogos.

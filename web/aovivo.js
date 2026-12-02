@@ -180,11 +180,19 @@ function liveTable(M, list) {
     <tbody>${rows.map(p => `<tr class="${p.onPitch ? "" : "off"}"><td class="lv-n">${p.sq ? `<button class="md-p" data-open="${p.sq.idx}">${face(p.sq, "xs")}<span>${lvName(p)}</span></button>` : `<span>${lvName(p)}</span>`}${p.yellow ? `<i class="lvcard y"></i>` : ""}${p.red ? `<i class="lvcard r"></i>` : ""}${p.injury ? `<i class="inj">+</i>` : ""}${p.cameOn ? `<small class="lv-in">▲${p.cameOn}'</small>` : ""}${p.wentOff ? `<small class="lv-out">▼${p.wentOff}'</small>` : ""}</td>${LV_COLS.map(([k]) => cell(p, k)).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
+// Sem jogo agora: o último jogo lido, com o link para a análise
+function lvLastMatch() {
+  const m = (S.matches || []).filter(x => x.sides && x.mine)[0]; if (!m) return "";
+  const me = m.mine, op = me === "home" ? "away" : "home", a = m[me + "Score"], b = m[op + "Score"];
+  const res = a > b ? "Vitória" : a < b ? "Derrota" : "Empate";
+  return `<a class="card-plain lv-last" href="#partidas"><small>Último jogo</small><b>${res} ${a}×${b} contra o ${esc(me === "home" ? m.away : m.home)}</b><span class="muted">${[m.comp, m.day ? fmtD(m.day) : ""].filter(Boolean).map(esc).join(" · ")} · xG ${nf(m[me + "Xg"] || 0, 2)} × ${nf(m[op + "Xg"] || 0, 2)}</span><span class="btn">Ver a análise<svg><use href="#i-arrow"/></svg></span></a>`;
+}
 function pageLive() {
   const L = S.live || {};
   if (!S.live && S.status && S.status.live) { getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
   if (!L.live && !L.ended && L.matchStatePeriod !== "FullTime") return `<section class="hero"><div>${hero("aovivo", "Durante a partida no FM, esta tela vira o seu banco de reservas: quem está por cima, quem vai cansar e quando, e as decisões do momento.")}</div></section>
-    ${stateCard("Nenhum jogo agora", "Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos.")}`;
+    ${stateCard("Nenhum jogo agora", "Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos.")}
+    ${lvLastMatch()}`;
   const M = liveModel(L), hUid = L["homeTeam.UniqueId"], aUid = L["awayTeam.UniqueId"];
   const top = M.w10.myXg - M.w10.opXg, mood = M.hist.length < 3 || M.ft ? "" : top >= 0.15 ? `<span class="lv-mood me">Últimos 10': você por cima</span>` : top <= -0.15 ? `<span class="lv-mood op">Últimos 10': eles por cima</span>` : `<span class="lv-mood">Últimos 10': equilibrado</span>`;
   const bar = `<div class="card-plain lv-bar">

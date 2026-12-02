@@ -270,11 +270,15 @@ function pageHub() {
     </div>`;
   } else {
     const ok = d => d && teamsOf(d.key).length >= 6;
-    const dd = divs.find(x => x.key === h.tdiv && ok(x)) || divs.find(x => x.key === myDivKey && ok(x)) || divs.find(ok) || divs[0];
+    // sem dados da sua divisão: a liga com o nível de salários mais perto do seu
+    const myW = S.squad.map(p => p.wage || 0).filter(Boolean).sort((a, b) => b - a).slice(0, 15), myRep = myW.length ? myW.reduce((a, b) => a + b, 0) / myW.length : 0;
+    // (o país pela nacionalidade engana: uma liga pequena com muitos estrangeiros vira "do seu país"); só ligas com 16+ times
+    const near = divs.filter(d => ok(d) && teamsOf(d.key).length >= 16 && d.rep > 0).map(d => ({ d, s: myRep ? Math.abs(Math.log(d.rep / myRep)) : 0 })).sort((a, b) => a.s - b.s)[0];
+    const dd = divs.find(x => x.key === h.tdiv && ok(x)) || divs.find(x => x.key === myDivKey && ok(x)) || (near && near.d) || divs[0];
     const teams = dd ? teamsOf(dd.key) : [];
     pool = teams; h._tdiv = dd && dd.key;
     medX = median(teams.map(t => t[kx])); medY = median(teams.map(t => t[ky]));
-    title = `${dd ? dd.label : "Divisão"} · ${teams.length} times${dd && dd.key !== myDivKey ? " (a sua divisão ainda não tem dados suficientes)" : ""}`;
+    title = `${dd ? dd.label + (dd.country && !dd.label.includes(dd.country) ? ` (${dd.country})` : "") : "Divisão"} · ${teams.length} times${dd && dd.key !== myDivKey ? " (nível de salários parecido com o seu; a sua divisão ainda não tem dados)" : ""}`;
     pts = teams.map(t => ({ x: t[kx], y: t[ky], img: t.clubUid ? `/img/club/${t.clubUid}` : "", ini: initials(t.name), label: t.name, short: t.name, sub: `${t.n} jogadores · cerca de ${t.games} jogos`, hl: t.mine ? 1 : 0 }));
     const rank = k => teams.slice().sort((a, b) => minv(k) ? a[k] - b[k] : b[k] - a[k]);
     sideHtml = `<div class="hub-side">

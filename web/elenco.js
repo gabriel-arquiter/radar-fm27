@@ -231,13 +231,22 @@ function pageSquad() {
     <p class="note">Número = nível na posição, de 1 a 20, pelos atributos-chave dela. Improvisar perde pontos. Toque num jogador para ver os detalhes.${outNow.length ? ` <b class="out-note">Fora: ${outNow.map(p => `${esc(p.name)} (${p.injured === "True" ? `lesionado${p.injDays ? `, ${p.injDays} dias` : ""}` : "férias"})`).join(", ")}.</b>` : ""}</p>
   </div>`;
   const nKnown = sq.filter(p => p._lv[p.group] != null).length;
-  return `<section class="hero"><div>${hero("elenco", `Escalação e profundidade calculadas pelos atributos de ${nKnown} jogadores do seu save.`)}</div>${kp}</section>
-    ${elTabs()}<div style="margin-bottom:16px">${tacticCard()}</div><div class="xi-grid">${pitchCard}${weakCard}</div>
-    <div style="margin-top:16px">${rolesCard(xi, fname)}</div>
-    <h2 class="section-title">Profundidade por posição</h2>
-    <div class="depths">${GROUP_ORDER.map(g => depthCard(g, sq, xiSet)).join("")}</div>
-    <h2 class="section-title">Todos os jogadores</h2>
-    <div class="cards">${sq.map(p => playerCard(p, null, { noHide: true, squad: true })).join("")}</div>`;
+  const T = (S.tactic || {}).tactic, tXI = T && (T.players || []).length >= 9;
+  // profundidade: posição com menos de 2 jogadores de nível perto do titular
+  const slotsOf = g => FORMATIONS[fname].filter(s => s[0] === g).length;
+  const thin = GROUP_ORDER.filter(g => slotsOf(g) && sq.filter(p => p.injured !== "True" && (p.group === g || (roleLevel(p, g) ?? 0) >= avg * .9)).length < slotsOf(g) + 1);
+  const ans = answerStrip([
+    { k: "Reforce", tone: w0 ? "warn" : "ok", v: w0 ? `${esc(SLOT_NAME[w0.g])}${w0.side ? (w0.side === "E" ? " pela esquerda" : " pela direita") : ""}` : "Nenhuma vaga fraca",
+      why: w0 ? (!w0.p ? "Ninguém do elenco joga nessa vaga." : `${esc(shortName(w0.p.name))} tem nível ${lvText(w0.r.v)}, contra ${lvText(avg)} da média do time.${reinf[0] ? ` Melhor opção no orçamento: ${esc(reinf[0].name)} (nota ${Math.round(reinf[0].score)}).` : ""}`) : "Nenhuma vaga fica muito abaixo da média do time." },
+    { k: "Nível do time", tone: "nt", v: `${lvText(avg)} de 20`, why: `Média do time ideal no ${fname}. ${sq.length} jogadores, ${nf(ages.reduce((a, b) => a + b, 0) / (ages.length || 1), 1)} anos de média.` },
+    { k: "Elenco curto", tone: thin.length ? "warn" : "ok", v: thin.length ? thin.map(g => esc((PROFILES[g] || {}).short || g)).join(", ") : "Nenhuma posição",
+      why: thin.length ? "Pouca gente para revezar nessas posições: uma lesão e alguém joga improvisado. Veja a profundidade abaixo." : "Toda posição tem reserva." },
+  ]);
+  return `<section class="hero"><div>${hero("elenco", `${nKnown} jogadores lidos do seu save${tXI ? ` · tática ${esc(T.name || "")}` : ""}`)}</div></section>
+    ${elTabs()}${ans}<div style="margin-bottom:16px">${tacticCard()}</div><div class="xi-grid">${pitchCard}${weakCard}</div>
+    ${foldSec("el-depth", "Profundidade por posição", `<div class="depths">${GROUP_ORDER.map(g => depthCard(g, sq, xiSet)).join("")}</div>`, "quem joga e quem está atrás em cada posição")}
+    ${foldSec("el-roles", "Funções que os atributos pedem", rolesCard(xi, fname), "para o time ideal, independente da sua tática")}
+    ${foldSec("el-all", `Todos os jogadores (${sq.length})`, `<div class="cards">${sq.map(p => playerCard(p, null, { noHide: true, squad: true })).join("")}</div>`)}`;
 }
 
 // ---------- Treino da semana ----------
@@ -580,9 +589,9 @@ function homeTeam() {
 // jogos nos últimos 14 dias e risco de lesão (0 baixo, 1 médio, 2 alto, 3 muito alto).
 const FIT_ST = {
   out: ["Lesionado", "var(--red)"], rest: ["Poupe", "var(--red)"], tired: ["Atenção à condição", "var(--amber)"], rec: ["Recuperando", "var(--blue)"],
-  risk: ["Risco de lesão", "var(--amber)"], sharp: ["Precisa de minutos", "var(--amber)"], hol: ["De férias", "var(--ink-3)"], ok: ["Pronto", "var(--green)"],
+  risk: ["Risco de lesão", "var(--amber)"], sharp: ["Precisa de minutos", "var(--amber)"], hol: ["De férias", "var(--ink-3)"], ok: ["Pronto", "var(--green)"], back: ["Volta a tempo", "var(--blue)"],
 };
-const FIT_ORDER = ["out", "rest", "tired", "risk", "rec", "sharp", "hol", "ok"];
+const FIT_ORDER = ["out", "rest", "tired", "risk", "rec", "sharp", "hol", "back", "ok"];
 const RISK_TXT = ["Baixo", "Médio", "Alto", "Muito alto"];
 const condColor = v => v == null ? "var(--line-2)" : v >= 95 ? "var(--green)" : v >= 90 ? "var(--lime)" : v >= 80 ? "var(--amber)" : "var(--red)";
 const sharpColor = v => v == null ? "var(--line-2)" : v >= 85 ? "var(--green)" : v >= 70 ? "var(--lime)" : v >= 55 ? "var(--amber)" : "var(--red)";
@@ -599,6 +608,8 @@ function fitOf(p, days) {
   const near = days != null && days <= 3;
   // longe do jogo (mais de uma semana), condição de 65% para cima volta sozinha: conta como pronto
   const far = days == null || days > 7;
+  // lesão ou férias que acabam antes do jogo (com 3 dias de folga): volta a tempo
+  if (days != null && days > 7 && ((f.out && p.injDays && +p.injDays < days - 3) || (f.hol && !f.out))) { f.st = "back"; return f; }
   f.st = f.out ? "out" : f.hol ? "hol" : far && f.cond != null && f.cond >= 65 ? (f.risk >= 2 ? "risk" : f.sharp != null && f.sharp < 70 ? "sharp" : "ok")
     : f.cond != null && f.cond < 80 ? (near ? "rest" : "rec") : f.cond != null && f.cond < 90 ? (near ? "tired" : "rec")
     : f.risk >= 2 ? "risk" : f.sharp != null && f.sharp < 70 ? "sharp" : f.risk >= 1 ? "risk" : "ok";
