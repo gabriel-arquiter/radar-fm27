@@ -174,6 +174,8 @@ const hasFull = r => ((r.ProgressivePassesPer90 || 0) + (r.PressuresCompletedPer
 
 // ---------- Estado ----------
 const saved = JSON.parse(localStorage.getItem("radar.v2") || "{}");
+// última aplicação de treino (para o "Desfazer" depois de recarregar); só vale para o mesmo clube
+const savedUndo = (() => { try { return JSON.parse(localStorage.getItem("radar.trainUndo") || "null"); } catch { return null; } })();
 const S = {
   players: [], byIdx: new Map(), squad: [], status: {}, loadedAt: -1, online: false, everOnline: false,
   page: "inicio", view: saved.view || "cards", sort: "score", pageNo: 0,
@@ -672,8 +674,8 @@ function pageList(page) {
   }
   const tabs = `<nav class="subtabs" aria-label="Moneyball">${MB_TABS.map(([k, l]) => `<a href="#${k}" class="${S.page === k ? "on" : ""}">${l}${k === "observados" && S.watch.size ? `<span class="dotcount">${S.watch.size}</span>` : ""}</a>`).join("")}
     <span class="spacer"></span>
-    <label class="pill search"><svg><use href="#i-search"/></svg><input type="search" id="fSearch" data-f="q" value="${esc(S.f.q)}" placeholder="Buscar jogador ou clube (Ctrl+K)"></label></nav>`;
-  return `<section class="hero"><div>${hero(page)}</div>${page === "observados" ? "" : kp}</section>${tabs}${page === "observados" ? "" : filterBar(page)}${toolbar}${results}`;
+    <label class="pill search"><svg><use href="#i-search"/></svg><input type="search" id="fSearch" data-f="q" value="${esc(S.f.q)}" placeholder="Filtrar por jogador ou clube"></label></nav>`;
+  return `<section class="hero"><div>${hero(page)}</div>${page === "observados" ? "" : kp}</section>${tabs}${page === "observados" ? "" : filterBar(page)}${toolbar}${results}${GLOSS}`;
 }
 
 // ---------- Adversário ----------
@@ -778,7 +780,7 @@ function pageRival() {
       <div class="chips">${known(p) ? keyAttrs.map(([k, l]) => p["a" + k] && p["a" + k] !== "-" ? `<span class="chip${isRange(p, k) ? " range" : ""}">${l} <b>${esc(String(p["a" + k]).replace("-", "–"))}</b></span>` : "").join("") : r.sc ? "" : `<span class="chip">sem dados</span>`}</div>
     </div>`; }).join("");
   return `${head}
-    <div class="home-grid astart">${planCard}${matchdayCard(nx, A)}</div>
+    ${planCard}<div style="margin-top:16px">${matchdayCard(nx, A)}</div>
     <div class="fin-grid b astart" style="margin-top:16px">
       <div class="card-plain"><h2 class="card-title">Quem parar</h2><div class="tps">${threats}</div></div>
       <div class="card-plain"><h2 class="card-title">Onde atacar</h2><div class="tps">${weak}</div></div></div>
@@ -1004,8 +1006,9 @@ function init() {
     const card = t.closest(".pc, tr[data-idx]");
     if (card && card.dataset.idx) { S.sel = +card.dataset.idx; render(); }
   });
+  gSearchInit();
   document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("fSearch")?.focus(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("gSearch").focus(); $("gSearch").select(); return; }
     if (e.key === "Escape" && S.sel != null) { S.sel = null; render(); return; }
     if (e.target.matches("input, select")) return;
     if (e.key === "Enter" && e.target.closest(".pc")) { S.sel = +e.target.closest(".pc").dataset.idx; render(); }

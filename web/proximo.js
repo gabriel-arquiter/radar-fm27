@@ -81,3 +81,34 @@ function pageNext() {
   const cal = calendarCard();
   return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + nextCards + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
 }
+
+// ---------- Busca global (topo, Ctrl+K): seu elenco primeiro, depois a base inteira ----------
+function gSearchFind(q) {
+  const k = fold(q.trim()); if (k.length < 2) return [];
+  const sq = squadPrepared(), mineUid = new Set(sq.map(p => p.uid).filter(Boolean));
+  const hit = p => fold(p.name).includes(k);
+  const a = sq.filter(hit).map(p => ({ p, mine: true }));
+  const b = (S.players || []).filter(p => !mineUid.has(p.uid) && (hit(p) || fold(p.club).includes(k))).sort((x, y) => (y.minutes || 0) - (x.minutes || 0)).slice(0, 12 - Math.min(a.length, 6)).map(p => ({ p, mine: false }));
+  return [...a.slice(0, 6), ...b];
+}
+function gSearchInit() {
+  const inp = $("gSearch"), box = $("gRes"); let sel = 0, res = [];
+  const close = () => { box.hidden = true; inp.setAttribute("aria-expanded", "false"); };
+  const draw = () => {
+    res = gSearchFind(inp.value);
+    if (!inp.value.trim()) { close(); return; }
+    box.innerHTML = res.length ? res.map((r, i) => { const p = r.p; return `<button role="option" class="g-it${i === sel ? " on" : ""}" aria-selected="${i === sel}" data-open="${p.idx}" data-gi="${i}">${face(p, "xs")}<span><b>${esc(p.name)}</b><small>${r.mine ? "Seu elenco" : esc(p.club || "Sem clube")} · ${esc(posShort(p.pos) || "")}${p.age ? ` · ${p.age} anos` : ""}</small></span></button>`; }).join("")
+      : `<p class="g-none">${fold(inp.value.trim()).length < 2 ? "Digite pelo menos 2 letras." : `Ninguém com "${esc(inp.value.trim())}" no elenco nem na base.`}</p>`;
+    box.hidden = false; inp.setAttribute("aria-expanded", "true");
+  };
+  inp.addEventListener("input", () => { sel = 0; draw(); });
+  inp.addEventListener("focus", () => { if (inp.value.trim()) draw(); });
+  inp.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!res.length) return; sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + res.length) % res.length; draw(); }
+    else if (e.key === "Enter" && res[sel]) { e.preventDefault(); S.sel = res[sel].p.idx; close(); inp.blur(); renderSheet(); }
+    else if (e.key === "Escape") { close(); inp.blur(); }
+  });
+  box.addEventListener("mousedown", e => e.preventDefault());   // não perde o foco antes do clique
+  box.addEventListener("click", () => { close(); inp.blur(); });  // o clique em [data-open] abre o jogador (handler global)
+  inp.addEventListener("blur", () => setTimeout(close, 120));
+}

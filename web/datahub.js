@@ -1,4 +1,6 @@
 // "1 dia" / "3 dias"
+// Nota (0 a 100) e nível (1 a 20) são escalas diferentes; siglas de estatística em português
+const GLOSS = `<p class="note gloss"><b>Nota</b> (0 a 100): quanto o jogador rende em estatística comparado com quem joga a mesma posição; 80 = melhor que 80% deles. <b>Nível</b> (1 a 20): a média dos atributos-chave da posição, na escala do FM. <b>xG</b>: gols esperados pelas chances; <b>npxG</b>: o mesmo sem pênaltis; <b>xA</b>: assistências esperadas (o xG das chances que ele criou); <b>/90</b>: por 90 minutos jogados.</p>`;
 const nDias = n => `${n} dia${n == 1 ? "" : "s"}`;
 // Radar FM27 · Data Hub: gráficos de dispersão interativos (jogadores e times), no estilo do Data Hub do FM.
 "use strict";
@@ -311,7 +313,7 @@ function pageHub() {
         <div class="legend"><span><i style="background:var(--blue)"></i>seu elenco</span><span><i style="background:var(--amber)"></i>observados</span>${minv(kx) || minv(ky) ? `<span class="muted">eixo invertido onde menor é melhor: o bom fica sempre em cima e à direita</span>` : ""}</div></div>
         ${chart}</div>
       ${sideHtml}
-    </div>`;
+    </div>${GLOSS}`;
 }
 
 // Gráficos com poucos pontos: afasta rostos que se cobrem (em pixels) e põe cada nome à direita ou à esquerda,

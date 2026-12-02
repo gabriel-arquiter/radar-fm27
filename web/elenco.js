@@ -309,7 +309,7 @@ function trainingDiff(plan) {
         <button class="btn primary" data-train-go${chosen.length ? "" : " disabled"}>Sim, trocar</button><button class="btn" data-train-cancel>Cancelar</button></div>`
       : `<div class="tr-apply"><button class="btn primary" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" || !chosen.length ? " disabled" : ""}>Aplicar ${chosen.length} no FM</button>
       <span class="muted">Desmarque o que não quiser. Deixe o FM aberto em Treino → Visão Geral; o Radar troca pelos botões do próprio jogo.</span></div>`) : ""}
-    ${S.trainUndo && S.trainUndo.length && !(S.trainRun && S.trainRun.state === "aplicando") ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Volta as sessões para o que estavam antes.</span></div>` : ""}
+    ${S.trainUndo && S.trainUndo.length && !(S.trainRun && S.trainRun.state === "aplicando") ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Aplicada em ${esc(S.trainUndoAt || "")}: ${[...new Set(S.trainUndo.map(c => fmtD(c.date).slice(0, 5)))].join(", ")}. Volta essas sessões para o que estavam antes.</span></div>` : ""}
     <div class="tr-run">${trainRunHtml()}</div>
     <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
 }
@@ -335,7 +335,12 @@ async function applyTraining(undo = false) {
     const st = await getJson("/api/train/status").catch(() => null);
     if (!st || (st.id === st0.id && st.state !== "aplicando")) continue;   // ainda não começou
     S.trainRun = st; show();
-    if (st.state !== "aplicando") { S.trainUndo = undo ? null : list.filter(c => c.from && !/^[–-]$/.test(c.from)); if (st.cal) S.trainCal = st.cal; render(); break; }
+    if (st.state !== "aplicando") {
+      S.trainUndo = undo ? null : list.filter(c => c.from && !/^[–-]$/.test(c.from));
+      S.trainUndoAt = undo ? null : new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      // guardado no navegador: o "Desfazer" continua lá depois de recarregar a página
+      if (S.trainUndo && S.trainUndo.length) localStorage.setItem("radar.trainUndo", JSON.stringify({ at: S.trainUndoAt, club: S.status.club, list: S.trainUndo })); else localStorage.removeItem("radar.trainUndo");
+      if (st.cal) S.trainCal = st.cal; render(); break; }
   }
   if (S.trainRun.state === "aplicando") { S.trainRun = { ...S.trainRun, state: "erro", log: ["O FM não respondeu a tempo. Confira o calendário no jogo."] }; show(); }
 }
@@ -431,6 +436,8 @@ function sessionPill(s) {
 }
 
 function pageTraining() {
+  // "Desfazer" guardado de antes de recarregar a página (só do mesmo clube)
+  if (!S._undoLoaded && S.status.club) { S._undoLoaded = 1; if (savedUndo && savedUndo.club === S.status.club && !S.trainUndo) { S.trainUndo = savedUndo.list; S.trainUndoAt = savedUndo.at; } }
   const sq = squadPrepared(), nx = S.status.next || {};
   if (!sq.length) return `<section class="hero"><div>${hero("treino", "")}</div></section>${noDataState()}`;
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
