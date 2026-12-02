@@ -35,6 +35,24 @@ function liveTips(L) {
   };
   const subTxt = p => { const s = subFor(p); return s ? ` Quem entra: <b>${esc(shortName(s.b.name))}</b> (nível ${lvText(s.lv)} na posição, condição ${Math.round(s.b.cond ?? 100)}%).` : " Não há reserva da mesma posição no banco."; };
   const used = me.filter(p => p.cameOn).length;
+  // fim de jogo: no lugar das dicas do momento, o resumo e o que fazer depois
+  if (period === "FullTime" || L.ended) {
+    const mx = lvSum(me, "xg"), ox = lvSum(them, "xg"), ms = lvSum(me, "shots"), mot = lvSum(me, "sot"), os = lvSum(them, "shots");
+    const played = me.filter(p => p.onPitch || p.wentOff).filter(p => p.rating), rated = played.slice().sort((a, b) => b.rating - a.rating);
+    const scorers = me.filter(p => p.goals > 0).map(p => `${nm(p)}${p.goals > 1 ? ` (${p.goals})` : ""}`);
+    const res = diff > 0 ? "Vitória" : diff < 0 ? "Derrota" : "Empate";
+    const gk = them.find(p => p.g === "GOL") || them[0];
+    const why = ms && mot / ms >= 0.4 ? `pontaria houve (${mot} no alvo em ${ms} finalizações): parou no goleiro deles${gk && gk.rating ? `, ${nm(gk)} (nota ${nf(gk.rating, 1)})` : ""}` : `faltou pontaria (${mot} no alvo em ${ms} finalizações)`;
+    const luck = diff < 0 && mx > ox + 0.3 ? `Você criou mais (xG ${nf(mx, 2)} × ${nf(ox, 2)}) e perdeu: ${why}. O plano de jogo funcionou.` : diff > 0 && ox > mx + 0.3 ? `Vitória com o adversário criando mais (xG ${nf(ox, 2)} × ${nf(mx, 2)}): ajuste a defesa antes do próximo jogo.` : `xG ${nf(mx, 2)} × ${nf(ox, 2)}, finalizações ${ms} × ${os}: o placar acompanhou o que cada time criou.`;
+    out.push({ k: diff > 0 ? "ok" : diff < 0 ? "risk" : "nt", t: `${res}: ${gf ?? 0}×${ga ?? 0}`, d: `${luck}${scorers.length ? ` Gols: ${scorers.join(", ")}.` : ""}` });
+    if (rated.length) out.push({ k: "nt", t: `Melhor: ${nm(rated[0])} (${nf(rated[0].rating, 1)})`, d: `Abaixo: ${rated.slice(-3).reverse().map(p => `${nm(p)} (${nf(p.rating, 1)})`).join(", ")}.` });
+    const tiredEnd = me.filter(p => (p.onPitch || p.wentOff) && (p.cond ?? 100) < 70).sort((a, b) => a.cond - b.cond);
+    if (tiredEnd.length) out.push({ k: "warn", t: `${tiredEnd.length} terminaram abaixo de 70%`, d: `${tiredEnd.map(p => `${nm(p)} ${Math.round(p.cond)}%`).join(", ")}. Amanhã é dia de Recuperação: o Radar já monta isso na aba Treino.` });
+    const booked = me.filter(p => p.yellow || p.red);
+    if (booked.length) out.push({ k: "nt", t: `Cartões: ${booked.length}`, d: `${booked.map(p => `${nm(p)}${p.red ? " (vermelho)" : ""}`).join(", ")}. Em jogo oficial, confira suspensões antes da próxima escalação.` });
+    out.push({ k: "nt", t: "Análise completa em Partidas", d: "Mapa de finalizações, rede de passes e posições médias ficam na aba Partidas assim que você sair da partida no FM." });
+    return out;
+  }
   // lesão
   for (const p of pitch) if (p.injury) out.push({ k: "risk", t: `${nm(p)} se machucou`, d: `Tire agora para não agravar a lesão.${subTxt(p)}` });
   // condição física
@@ -89,7 +107,7 @@ function pageLive() {
     <div class="lv-team r">${aUid ? crest(aUid) : ""}<b>${esc(L.matchAwayTeamName || "")}</b></div>
     <div class="lv-stats">${stat("xG", lvSum(H, "xg"), lvSum(A, "xg"), v => nf(v, 2))}${stat("Finalizações", lvSum(H, "shots"), lvSum(A, "shots"))}${stat("No alvo", lvSum(H, "sot"), lvSum(A, "sot"))}${stat("Passes decisivos", lvSum(H, "kp"), lvSum(A, "kp"))}${stat("Desarmes", lvSum(H, "tackles"), lvSum(A, "tackles"))}</div></div>`;
   const tips = liveTips(L);
-  const tipsHtml = `<div class="card-plain lv-tips"><h2 class="card-title">O que fazer agora</h2>${tips.length ? tips.map(i => `<div class="ti ${i.k}"><b>${i.t}</b><p>${i.d}</p></div>`).join("") : `<div class="ti ok"><b>Tudo sob controle</b><p>Ninguém cansado, sem cartões perigosos e o jogo equilibrado. O Radar avisa aqui quando algo mudar.</p></div>`}</div>`;
+  const tipsHtml = `<div class="card-plain lv-tips"><h2 class="card-title">${L.matchStatePeriod === "FullTime" || L.ended ? "Resumo do jogo" : "O que fazer agora"}</h2>${tips.length ? tips.map(i => `<div class="ti ${i.k}"><b>${i.t}</b><p>${i.d}</p></div>`).join("") : `<div class="ti ok"><b>Tudo sob controle</b><p>Ninguém cansado, sem cartões perigosos e o jogo equilibrado. O Radar avisa aqui quando algo mudar.</p></div>`}</div>`;
   const row = (p, mine) => `<div class="lv-r${p.onPitch ? "" : " bench"}">
       <span class="lv-n">${p.sq ? `<button class="md-p" data-open="${p.sq.idx}">${face(p.sq, "xs")}<span>${esc(shortName(p.name))}</span></button>` : `<span class="md-p"><span>${esc(shortName(p.name))}</span></span>`}
         ${p.yellow ? `<i class="lvcard y" title="Amarelo"></i>` : ""}${p.red ? `<i class="lvcard r" title="Vermelho"></i>` : ""}${p.injury ? `<i class="inj" title="Lesionado">+</i>` : ""}${p.cameOn ? `<small class="lv-in">▲ entrou ${p.cameOn}'</small>` : ""}${p.wentOff ? `<small class="lv-out">▼ saiu ${p.wentOff}'</small>` : ""}</span>

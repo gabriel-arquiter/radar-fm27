@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **02/12/2026** · **v1.8.3** 🏁 Ao vivo no apito final: as dicas de jogo dão lugar ao resumo (resultado contra o xG, se faltou pontaria ou se parou no goleiro, quem fez os gols, melhor e piores, quem terminou abaixo de 70% e os cartões).
 - **02/12/2026** · **v1.8.2** 🔁 Ao vivo com substituições: quem entrou aparece em campo com "▲ entrou 45'" e quem saiu vai para baixo, apagado, com "▼ saiu 45'" (pela vaga do time em campo que o FM guarda). O reserva sugerido nas trocas só considera quem ainda não jogou.
 - **02/12/2026** · **v1.8.1** ⏸️ Ao vivo no intervalo: resumo do 1º tempo (placar, xG, finalizações, tom da preleção, melhor e piores em campo, quem chega mais gasto ao 2º tempo), aviso de amarelo também para meias e atacantes, e o cansaço dos defensores adversários volta a aparecer (a posição deles vem do texto da posição).
 - **02/12/2026** · **v1.8.0** 🔴 **Ao vivo:** durante a partida, a nova aba Ao vivo atualiza a cada 2 segundos com placar, tempo, xG, finalizações e, para cada jogador dos dois times, condição, nota, cartões, lesão e o comentário de desempenho do FM. "O que fazer agora" avisa lesão, cansaço (com o reserva certo do banco pelo nível na posição), defensor amarelado, jogador mal no jogo, o que mudar pelo placar e pelo tempo, quem é o perigo do adversário e qual defensor deles está cansado ou amarelado para você atacar.
