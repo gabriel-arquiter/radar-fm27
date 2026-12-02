@@ -187,7 +187,7 @@ const S = {
   page: "inicio", view: saved.view || "cards", sort: "score", pageNo: 0,
   sel: null, animSel: null, ref: null, formation: saved.formation || "4-3-3", tab: "h2h", list: [], listKey: "",
   watch: new Set(saved.watch || []), hidden: new Set(saved.hidden || []),
-  f: Object.assign({ profile: "CA", min: 900, ageMin: 16, ageMax: 33, wage: "", div: "", nation: "", full: true, hideMine: true, real: true, q: "" }, saved.f || {}),
+  f: Object.assign({ profile: "CA", min: 900, ageMin: 16, ageMax: 33, wage: "", div: "", nation: "", full: true, hideMine: true, real: true, home: true, q: "" }, saved.f || {}),
 };
 const persist = () => localStorage.setItem("radar.v2", JSON.stringify({ view: S.view, formation: S.formation, hub: S.hub, watch: [...S.watch], hidden: [...S.hidden], f: { ...S.f, q: "" } }));
 const keyOf = p => p.uid || p.idx;
@@ -387,6 +387,12 @@ function warmGroups() {
   };
   setTimeout(step, 0);
 }
+// País do seu elenco (o mais comum entre os seus jogadores): contratar de lá não ocupa vaga de estrangeiro
+function homeNation() {
+  const c = {}; for (const p of S.squad || []) if (p.nation) c[p.nation] = (c[p.nation] || 0) + 1;
+  return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+}
+const fromHome = p => { const h = homeNation(); return !h || p.nation === h; };
 // Teto realista de salário: o maior salário do seu elenco (o mesmo teto do Plano de mercado e do Time)
 function realCap() { const top = Math.max(0, ...(S.squad || []).map(p => p.wage || 0)); return top > 0 ? top : 0; }
 function listFor(page, f = S.f, sort = S.sort) {
@@ -402,6 +408,7 @@ function listFor(page, f = S.f, sort = S.sort) {
     (!q || (p.name || "").toLowerCase().includes(q) || (p.club || "").toLowerCase().includes(q)));
   // "Cabe no orçamento" (padrão): salário até o maior do seu elenco; a lista mundial fica no botão "Referência mundial"
   if (f.real !== false && page !== "observados") { const cap = realCap(); if (cap) list = list.filter(p => (p.wage || 0) <= cap); }
+  if (f.home !== false && page !== "observados" && !nat) list = list.filter(fromHome);
   if (page === "contratos") list = list.filter(p => p.end && p.end <= contractCutoff());
   if (page === "jovens") list = list.filter(p => (p.age ?? 99) <= 21);
   if (page === "observados") list = list.filter(p => S.watch.has(keyOf(p)));
@@ -570,7 +577,7 @@ function pageHome() {
           <div><div class="title">${esc(find.name)}</div><p>${esc(find.club || "Sem clube")} · ${esc(find.division || "")}. Índice ${Math.round(find.score)} de 100 ${find.wage > 0 ? `com salário de ${money(find.wage)}` : "sem salário informado no jogo"}.</p></div>
           ${ring(find.score, 116)}
         </div>
-        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span>${reinf0 ? `<span class="chip">até 30 anos, salário até ${money(capW)}</span>` : ""}${weakLeague(find) ? `<span class="chip">liga fraca: desconte 10 a 20%</span>` : ""}<span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
+        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span>${reinf0 ? `<span class="chip">até 30 anos, salário até ${money(capW)}${S.f.home !== false && homeNation() ? `, só do ${esc(homeNation())}` : ""}</span>` : ""}${weakLeague(find) ? `<span class="chip">liga fraca: desconte 10 a 20%</span>` : ""}${find.nation && !fromHome(find) ? `<span class="chip">estrangeiro</span>` : ""}<span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
           <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros em Mercado → Ranking.");
     body = `<div class="home-grid">${rivalCard(nx)}${findCard}</div>
       ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
@@ -630,6 +637,7 @@ function filterBar(page) {
     <span class="seg real-seg" role="group" aria-label="Quem mostrar"><button data-real="1" class="${f.real !== false ? "on" : ""}" aria-pressed="${f.real !== false}">Cabe no orçamento${realCap() ? ` · até ${money(realCap())}` : ""}</button><button data-real="0" class="${f.real === false ? "on" : ""}" aria-pressed="${f.real === false}">Referência mundial</button></span>
     <button class="chip-toggle" data-toggle="full" aria-pressed="${f.full}">Estatística completa</button>
     <button class="chip-toggle" data-toggle="hideMine" aria-pressed="${f.hideMine}">Sem o meu clube</button>
+    ${homeNation() ? `<button class="chip-toggle" data-toggle="home" aria-pressed="${f.home !== false}" title="Sem vaga de estrangeiro e sem adaptação a outro país. Desligue para ver o mundo todo.">Só do ${esc(homeNation() === "Brasil" ? "Brasil" : homeNation())}</button>` : ""}
   </div>`;
 }
 

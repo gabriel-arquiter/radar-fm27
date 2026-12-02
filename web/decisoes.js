@@ -137,6 +137,11 @@ function todoItems() {
   }
   // treino, adversário, atributos, observados, partida nova (os avisos que já existiam)
   const tr = (S.status.training || {}).week;
+  {
+    const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo), first = fx.find(x => !x.friendly);
+    const dd = first && first.d ? Math.round((first.d - gameDay()) / 864e5) : null, nF = fx.filter(x => x.friendly && first && x.d < first.d).length;
+    if (dd != null && dd > 7 && dd <= 56 && nF < 4) add("amistosos", "warn", "Pré-temporada", `Marque mais ${4 - nF} amistoso${4 - nF === 1 ? "" : "s"} antes da estreia`, `A estreia é em ${nDias(dd)} (${fmtD(first.f.day).slice(0, 5)}, ${first.opp}) e há ${nF} amistoso${nF === 1 ? "" : "s"} marcado${nF === 1 ? "" : "s"}. De quatro a seis nas seis semanas antes dão ritmo ao time.`, "Portal → Calendário", "#proximo");
+  }
   if (tr && tr.length >= 28) { const n = trainingSwapCount(); if (n) add("treino", "note", "Treino", `Ajuste o treino da semana: ${n} troca${n === 1 ? "" : "s"}`, "A semana no FM está diferente do plano do Radar para este jogo.", "Treino → Visão Geral, ou o botão Aplicar no Radar", "#treino"); }
   if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5)
     add("relatorio", "warn", "Adversário", `Veja o relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece ${(S.opp || []).filter(known).length} de ${(S.opp || []).length} jogadores deles.`, "Tácticas → Adversário → Ver Relatório da equipa", "#adversario");

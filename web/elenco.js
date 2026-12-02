@@ -175,7 +175,7 @@ function weakSlots(xi) {
 
 function reinforcements(g, cap) {
   if (!S.players.length) return [];
-  return scoreGroup(g, 900, true).filter(p => !p.mine && (p.age ?? 99) <= 30 && (p.wage ?? 0) > 0 && p.wage <= cap && p.score >= 60)
+  return scoreGroup(g, 900, true).filter(p => !p.mine && (p.age ?? 99) <= 30 && (p.wage ?? 0) > 0 && p.wage <= cap && p.score >= 60 && (S.f.home === false || fromHome(p)))
     .sort((a, b) => b.cb - a.cb || b.score - a.score).slice(0, 3);
 }
 

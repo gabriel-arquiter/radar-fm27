@@ -40,6 +40,9 @@ function scoutReport(p) {
     R.fit.push(`Seu titular hoje: ${st.name} (${st.age} anos, nível ${lvText(st._lv[g])} pelos atributos)${same.length === 1 ? ", e ele é o único da posição" : ""}.`);
     if (st.age >= 32) R.fit.push(`${st.name} tem ${st.age} anos: ${p.name} serviria também como sucessor.`);
   }
+  // de fora do país: vaga de estrangeiro e adaptação
+  const hn = homeNation();
+  if (hn && p.nation && p.nation !== hn && !p.mine) { R.fit.push(`É de ${p.nation}: ocupa vaga de estrangeiro na inscrição e precisa se adaptar ao país, o que costuma custar rendimento nos primeiros meses.`); R.tag.push(["con", "estrangeiro"]); }
   // custo
   const maxW = Math.max(...sq.map(q => q.wage || 0), 0);
   if (!(p.wage > 0)) R.fit.push("Sem salário registrado (amador ou base): contrato barato, mas confirme se aceita ser profissional.");
@@ -82,24 +85,25 @@ function scoutBlock(p) {
 // Junta tudo o que o Radar sabe do rival: estatística da temporada (base), atributos que o olheiro já viu,
 // estilo do time contra a liga, confrontos já jogados, reputação e a condição do seu elenco.
 const ATK_G = ["CA", "PON", "MEI"], DEF_G = ["GOL", "ZAG", "LAT", "VOL"];
-// instrução de adversário sugerida pela maior força do jogador (nomes das Instruções do adversário do FM)
+// instrução de adversário sugerida pela maior força do jogador. Nomes do FM27 (Tácticas → Adversário):
+// Marcação Apertada, Fazer Pressão, Desarme e Forçar Para
 const THREAT_PLAN = {
-  NonPenaltyExpectedGoalsPer90: ["finaliza muito de dentro da área", "Marcação: apertada. Não deixe ele receber de frente na área."],
-  ShotsPer90: ["chuta muito", "Gatilho de pressão: sempre. Feche o chute assim que ele dominar."],
-  GoalsPer90: ["faz gols", "Marcação: apertada perto da área."],
-  ExpectedGoalsPerShot: ["escolhe bem o chute", "Marcação: apertada. Ele só chuta em boa posição."],
-  ExpectedAssistsPer90: ["cria chances de gol", "Gatilho de pressão: sempre. Tire o tempo de passe dele."],
-  ChancesCreatedPer90: ["cria muitas jogadas", "Gatilho de pressão: sempre. Tire o tempo de passe dele."],
-  KeyPassesPer90: ["dá o último passe", "Gatilho de pressão: sempre, e feche a linha de passe para o centroavante."],
-  DribblesMadePer90: ["dribla muito", "Desarme: suave (não mergulhe no 1x1) e dobre a marcação pelo lado dele."],
-  CrossesCompletedPer90: ["cruza bem", "Gatilho de pressão: sempre no lado dele, para bloquear o cruzamento."],
+  NonPenaltyExpectedGoalsPer90: ["finaliza muito de dentro da área", "Marcação Apertada: Marcar sempre apertadamente. Não deixe ele receber de frente na área."],
+  ShotsPer90: ["chuta muito", "Fazer Pressão: Pressionar sempre. Feche o chute assim que ele dominar."],
+  GoalsPer90: ["faz gols", "Marcação Apertada: Marcar sempre apertadamente."],
+  ExpectedGoalsPerShot: ["escolhe bem o chute", "Marcação Apertada: Marcar sempre apertadamente. Ele só chuta em boa posição."],
+  ExpectedAssistsPer90: ["cria chances de gol", "Fazer Pressão: Pressionar sempre. Tire o tempo de passe dele."],
+  ChancesCreatedPer90: ["cria muitas jogadas", "Fazer Pressão: Pressionar sempre. Tire o tempo de passe dele."],
+  KeyPassesPer90: ["dá o último passe", "Fazer Pressão: Pressionar sempre, e feche a linha de passe para o centroavante."],
+  DribblesMadePer90: ["dribla muito", "Desarme: Ir com calma no desarme (não mergulhe no 1x1) e dobre a marcação pelo lado dele."],
+  CrossesCompletedPer90: ["cruza bem", "Fazer Pressão: Pressionar sempre, para bloquear o cruzamento."],
   ProgressivePassesPer90: ["leva a bola para a frente", "Pressione a saída por esse lado para cortar a progressão."],
   HeadersCompletedPer90: ["ganha no alto", "Nas bolas paradas, deixe seu zagueiro mais alto com ele."],
   PressuresCompletedPer90: ["pressiona muito", "Saia jogando mais rápido ou mais direto por esse setor."],
 };
 const WEAK_PLAN = {
   HeaderCompletionPercentage: ["perde no alto", "Cruzamentos e escanteios na direção dele."],
-  PossessionLostPer90: ["perde muitas bolas", "Gatilho de pressão: sempre. Pressione quando ele tiver a bola."],
+  PossessionLostPer90: ["perde muitas bolas", "Fazer Pressão: Pressionar sempre. Pressione quando ele tiver a bola."],
   TackleCompletionPercentage: ["erra desarmes", "Jogue no 1x1 contra ele: seus pontas devem partir para cima."],
   PassCompletionPercentage: ["erra passes", "Pressione a saída de bola dele."],
   ExpectedGoalsPreventedPer90: ["sofre mais gols do que deveria", "Chute de fora da área e no rebote: o goleiro deles falha acima do normal."],
@@ -143,10 +147,10 @@ function oppAnalysis(nx, opp) {
     if (team && teams.length >= 6) {
       const rel = k => { const md = median(teams.map(t => t[k])); return md ? team[k] / md - 1 : 0; };
       const STY = [
-        ["CrossesCompletedPer90", .2, "Cruza muito", "Zagueiros fortes no alto e laterais fechando o cruzamento (Gatilho de pressão nos alas deles)."],
+        ["CrossesCompletedPer90", .2, "Cruza muito", "Zagueiros fortes no alto e laterais fechando o cruzamento (Tácticas → Adversário: Pressionar sempre nos alas deles)."],
         ["PressuresCompletedPer90", .15, "Pressiona alto", "Saída mais direta ou pelo goleiro em passe longo; evite tocar curto perto da sua área."],
         ["PossessionLostPer90", .15, "Perde muitas bolas", "Pressione alto: o time deles erra sob pressão."],
-        ["DribblesMadePer90", .2, "Joga no drible", "Desarme suave e cobertura dobrada pelos lados."],
+        ["DribblesMadePer90", .2, "Joga no drible", "Tácticas → Adversário: Ir com calma no desarme nos dribladores e cobertura dobrada pelos lados."],
         ["NonPenaltyExpectedGoalsPer90", .15, "Cria muito perigo", "Bloco mais baixo e compacto; não dê espaço entre as linhas."],
         ["HeadersCompletedPer90", .15, "Forte no jogo aéreo", "Evite cruzamentos altos; jogue com a bola no chão e escanteios curtos."],
         ["ProgressivePassesPer90", .15, "Avança rápido com passes", "Pressione o volante deles e feche o meio."],
