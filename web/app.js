@@ -67,7 +67,7 @@ const PAGES = {
   aovivo: { thin: "Jogo", bold: "ao vivo" },
   proximo: { thin: "Próximo", bold: "jogo" },
   mercado: { thin: "Plano de", bold: "mercado" },
-  financas: { thin: "Suas", bold: "finanças" },
+  financas: { thin: "Folha e", bold: "contratos" },
   datahub: { thin: "Data", bold: "Hub" },
 };
 const MB_TABS = [["mercado", "Plano de mercado"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
@@ -146,7 +146,8 @@ const contractCutoff = () => plusMonths(gameDay(), 6);
 const fmtDate = d => `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 const pctColor = p => p >= 80 ? "var(--green)" : p >= 60 ? "var(--lime)" : p >= 40 ? "var(--amber)" : "var(--red)";
 const posShort = pos => (pos || "").split(",")[0].trim();
-const initials = n => String(n || "?").trim().split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+const POS_SIGLA = new Set(["CA", "MC", "GOL", "LAT", "ZAG", "VOL", "MEI", "PON"]);
+const initials = n => { const w = String(n || "?").trim().split(/\s+/).filter(Boolean), s = w.map(x => x[0]).slice(0, 2).join("").toUpperCase(); return POS_SIGLA.has(s) ? (w[w.length - 1] || "?").slice(0, 2) : s; };
 // Rosto do facepack e escudo do clube, servidos pelo Radar a partir da pasta de gráficos do FM.
 const face = (p, cls = "") => `<span class="face ${cls}"><span class="ini">${esc(initials(p.name))}</span>${p.uid ? `<img src="/img/face/${p.uid}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
 const crest = (uid, cls = "") => uid ? `<img class="crest ${cls}" src="/img/club/${uid}" alt="" loading="lazy" onerror="this.remove()">` : "";
@@ -470,7 +471,7 @@ const KPI_INFO = [
   [/^Três maiores/, "Quanto da folha vai para os 3 mais bem pagos. Acima de 50%, a folha está concentrada: perder um deles pesa muito."],
   [/^Condição média/, "Condição física do FM, de 0 a 100%. Abaixo de 90% o jogador rende menos e se machuca mais."],
   [/^Ritmo de jogo/, "Ritmo de jogo do FM. Sobe jogando (amistosos, time B), não treinando. Abaixo de 70% o jogador rende menos."],
-  [/^Indisponíveis/, "Lesionados ou de férias neste momento."],
+  [/^Fora do jogo/, "Lesionados ou de férias que não voltam até o próximo jogo. Quem volta antes aparece como \"Volta a tempo\"."],
   [/^Registrando desde/, "Primeiro dia em que o Radar guardou os atributos do elenco. Cada dia de jogo vira uma foto nova."],
   [/^Atributos que/, "Quantas mudanças de atributo houve no elenco atual desde a primeira foto."],
   [/^Jogos$/, "Partidas do seu time lidas pelo Radar, com vitórias, empates e derrotas."],
@@ -737,7 +738,7 @@ function pageRival() {
   // o que falta para a análise ficar completa
   const gaps = [];
   if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `${A.statN === 1 ? "Só 1" : A.statN ? `Só ${A.statN}` : "Nenhum"} de ${opp.length} jogadores ${A.statN === 1 ? "tem" : "têm"} estatística na base. Use o botão de reler a base (a seta circular no topo) depois de algumas rodadas.`);
-  if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Olheiros → Relatório do adversário (ou Observar o time) antes do jogo.`);
+  if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Recrutamento → Adversário (relatório do próximo jogo) antes da partida.`);
   const planCard = `<div class="card-plain tips gp"><h2 class="card-title">Plano de jogo</h2>
     ${plan.map(([k, t, d]) => `<div class="tip gp-i"><small>${esc(k)}</small><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}
     ${gaps.length ? `<div class="gp-gap"><b>Para a análise ficar mais precisa</b>${gaps.map(g => `<p>${esc(g)}</p>`).join("")}</div>` : ""}</div>`;

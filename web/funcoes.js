@@ -329,7 +329,7 @@ function tacticInsights(t) {
   const weakHolder = holders.find(x => tatFitIdx(x.ip.fit) >= 0 && tatFitIdx(x.ip.fit) <= 1);
   // quem tem a instrução "Chegar Ainda Mais Longe" (não só quem sobe pela função), sem lesionados, alas primeiro
   const goFit = goers.filter(x => !injuredX(x) && has(instrOf(x.ip), /chegar ainda mais longe/i)).sort((a, b) => (slotGroup(b.ip.slot) === "LAT") - (slotGroup(a.ip.slot) === "LAT"));
-  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} ficam atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} ficam atrás.` });
+  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} seguram a posição atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} seguram a posição atrás.` });
   else out.push({ k: "ok", t: `Resto defensivo com ${holders.length}`, d: `${list(holders.map(nm))} ficam atrás da bola quando o time ataca.` });
   // 2) Largura e quem ataca por dentro
   const wide = field.filter(x => has(x.ip.traits, /aberto/i)), inside = field.filter(x => has(x.ip.traits, /interior/i));
@@ -344,7 +344,7 @@ function tacticInsights(t) {
   const high = P.filter(x => has(x.oop.traits, /defesa alta|contra-ataque/i));
   if (high.length >= 2) {
     const exposed = P.filter(x => slotGroup(x.oop.slot) === "LAT" && (attr(squadByName(x.player) || {}, "Positioning") ?? 20) < 11);
-    out.push({ k: exposed.length ? "warn" : "nt", t: `Sem a bola, ${high.length} ficam na frente para o contra-ataque`, d: `${list(high.map(nm))} não voltam para marcar. ${exposed.length ? `Os laterais ${list(exposed.map(x => `${nm(x)} (posicionamento ${attr(squadByName(x.player), "Positioning")})`))} ficam no um contra um com o ala deles.` : "Os laterais seguram bem o corredor."}` });
+    out.push({ k: exposed.length ? "warn" : "nt", t: `Sem a bola, ${high.length} não voltam para marcar`, d: `${list(high.map(nm))} não voltam para marcar. ${exposed.length ? `Os laterais ${list(exposed.map(x => `${nm(x)} (posicionamento ${attr(squadByName(x.player), "Positioning")})`))} ficam no um contra um com o ala deles.` : "Os laterais seguram bem o corredor."}` });
   }
   // 5) Função em que o FM acha o jogador fraco
   for (const x of P) for (const k of ["ip", "oop"]) {

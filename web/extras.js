@@ -180,7 +180,8 @@ function minutesData() {
     const share = N ? est / (90 * N) : 0, fit = fitOf(p, days);
     const lastTwo = ms.slice(0, 2).every(m => ((m.sides[m.mine] || {}).lu || []).some(x => x.uid === p.uid && !(x.ev || []).includes(6)));
     let v;
-    if (p.injured === "True") v = ["Lesionado", "", "Fora: volta pela aba Condição."];
+    if (p.injured === "True" && fit.st === "back") v = ["Volta a tempo", "", `Lesão curta${p.injDays ? ` (${nDias(+p.injDays)})` : ""}: volta antes do jogo.`];
+    else if (p.injured === "True") v = ["Lesionado", "", `Fora${p.injDays ? ` por ${nDias(+p.injDays)}` : ""}: veja quem entra em Condição.`];
     // poupar só com jogo perto (até 10 dias): na pré-temporada, jogar os amistosos seguidos é o normal
     // amistoso não vale ponto: poupar só quem está cansado; idade e carga contam só antes de jogo oficial
     else if (N >= 2 && lastTwo && days != null && days <= 10 && (fit.st === "rest" || fit.st === "tired" || (official && ((p.age || 0) >= 32 || (p.load || 0) >= 2)))) v = ["Poupar", "bad", `Titular nos 2 últimos jogos (${st} de ${N})${(p.age || 0) >= 32 ? `, ${p.age} anos` : ""}${p.cond != null ? `, condição ${Math.round(p.cond)}%` : ""}: descanse num jogo mais fácil.`, (p.age || 0) >= 32 && !["rest", "tired"].includes(fit.st) ? `${p.age} anos, titular nos 2 últimos` : `condição ${p.cond != null ? Math.round(p.cond) + "%" : "baixa"}`];

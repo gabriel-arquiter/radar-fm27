@@ -121,7 +121,7 @@ function alertsCard() {
   if (lastM && lastM.day && S.hist && dayDiff(lastM.day, S.hist.today) <= 2) L.push(["note", "Partida nova analisada", `${lastM.home} ${lastM.homeScore}×${lastM.awayScore} ${lastM.away}: notas, xG e o que a partida diz.`, "#partidas"]);
   if (!L.length) return `<section class="answers"><div class="ans ok"><span class="ans-k">Hoje</span><b class="ans-v">Tudo em ordem</b><span class="ans-w">Nenhum alerta: lesões, contratos, treino e adversário estão em dia.</span></div></section>`;
   const ord = { bad: 0, warn: 1, note: 2 }, tone = { bad: "risk", warn: "warn", note: "nt" };
-  const where = { "#condicao": "Condição", "#financas": "Contratos", "#evolucao": "Evolução", "#mercado": "Mercado", "#adversario": "Adversário", "#treino": "Treino", "#partidas": "Partidas" };
+  const where = { "#condicao": "Condição", "#financas": "Folha e contratos", "#evolucao": "Evolução", "#mercado": "Mercado", "#adversario": "Adversário", "#treino": "Treino", "#partidas": "Partidas" };
   L.sort((a, b) => ord[a[0]] - ord[b[0]]);
   // os 4 mais importantes em destaque, clicáveis; o resto numa lista curta
   const top = L.slice(0, 4), rest = L.slice(4, 10);
@@ -180,11 +180,12 @@ function pageMarket() {
   // sucessores: titulares veteranos ou com contrato no último ano
   // um substituto diferente para cada titular (o mesmo nome não serve para duas vagas)
   const usedHeir = new Set();
-  const heirs = xi.filter(s => s.p && ((s.p.age || 0) >= 32 || (s.p.end && s.p.end <= plusMonths(gameDay(), 12)))).slice(0, 4).map(s => {
+  const endSoon = xi.filter(s => s.p && (s.p.age || 0) < 32 && s.p.end && s.p.end <= plusMonths(gameDay(), 12)).map(s => s.p);
+  const heirs = xi.filter(s => s.p && (s.p.age || 0) >= 32).slice(0, 4).map(s => {
     const t = reinforcements(s.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
-    return `<div class="tip"><b>${esc(s.p.name)} · ${esc(SLOT_NAME[s.g] || "")} (${s.p.age} anos${s.p.end ? `, contrato até ${esc(s.p.contractEnd)}` : ""})</b>
+    return `<div class="tip"><b>${esc(s.p.name)} · ${esc(SLOT_NAME[s.g] || "")} (${s.p.age} anos)</b>
       <p>${t ? `Substituto pronto: <button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}.` : "Sem substituto no orçamento hoje."}</p></div>`;
-  }).join("");
+  }).join("") + (endSoon.length ? `<div class="tip"><b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));
   const wcard = `<div class="card-plain tips"><h2 class="card-title">Seus observados</h2>

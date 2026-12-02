@@ -202,7 +202,7 @@ function lvLastMatch() {
 }
 function pageLive() {
   const L = S.live || {};
-  if (!S.live && S.status && S.status.live) { getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
+  if (!S.live && ((S.status && S.status.live) || !S._liveTried)) { S._liveTried = 1; getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
   if (!L.live && !L.ended && L.matchStatePeriod !== "FullTime") return `<section class="hero"><div>${hero("aovivo", "Durante a partida no FM, esta tela vira o seu banco de reservas: quem está por cima, quem vai cansar e quando, e as decisões do momento.")}</div></section>
     ${stateCard("Nenhum jogo agora", "Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos.")}
     ${lvLastMatch()}`;

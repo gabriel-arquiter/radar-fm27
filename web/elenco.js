@@ -731,12 +731,12 @@ function pageFitness() {
   const xi = bestXI(sq, fname), xiSet = startersOf(sq, xi);
   const days = daysToMatch(nx);
   const F = new Map(sq.map(p => [p, fitOf(p, days)])), all = [...F.values()];
-  const out = sq.filter(p => F.get(p).out || F.get(p).hol);
+  const out = sq.filter(p => ["out", "hol"].includes(F.get(p).st)), backs = sq.filter(p => F.get(p).st === "back");
   const ac = avgOf(all, "cond"), as = avgOf(all, "sharp"), lowS = all.filter(f => f.sharp != null && f.sharp < 70).length;
   const kp = `<div class="kpis">
     ${kpi("Condição média", `${Math.round(ac)}<sup>%</sup>`, "100% = totalmente descansado")}
     ${kpi("Ritmo de jogo médio", `${Math.round(as)}<sup>%</sup>`, lowS ? `${lowS} abaixo de 70%` : "todos acima de 70%")}
-    ${kpi("Indisponíveis", out.length, out.length ? out.map(p => esc(shortName(p.name))).join(", ") : "ninguém lesionado")}
+    ${kpi("Fora do jogo", out.length, out.length ? out.map(p => esc(shortName(p.name))).join(", ") : backs.length ? `ninguém; volta a tempo: ${backs.map(p => esc(shortName(p.name))).join(", ")}` : "ninguém lesionado")}
   </div>`;
   const tips = fitnessTips(sq, xi, F, nx);
   const tipCard = `<div class="card-plain tips fit-tips"><h2 class="card-title">${nx.opponent ? `Para o jogo contra o ${esc(nx.opponent)}` : "Para o próximo jogo"}</h2>
@@ -899,7 +899,7 @@ function matchBlock(p) {
   if (!r.length) return "";
   const avg = r.reduce((a, x) => a + x.rating, 0) / r.length;
   return `<h3 class="sub-title">Notas nos jogos lidos pelo Radar <small class="muted">(inclui amistosos; nota do FM, de 1 a 10)</small></h3>
-    <div class="unit"><span>Média em ${r.length} jogo${r.length === 1 ? "" : "s"}</span>${spark(r.map(x => x.rating), 120, 28, rtColor(avg))}<b>${rt1(avg)}</b></div>
+    <div class="unit"><span>Média em ${r.length} jogo${r.length === 1 ? "" : "s"} com nota</span>${spark(r.map(x => x.rating), 120, 28, rtColor(avg))}<b>${rt1(avg)}</b></div>
     <div class="rt-list">${r.slice(-6).reverse().map(x => `<span><small>${fmtD(x.day).slice(0, 5)} · ${esc(x.opp || "")}</small><i style="--c:${rtColor(x.rating)}">${rt1(x.rating)}</i>${x.goals ? `<b class="ev-g">${"●".repeat(x.goals)}</b>` : ""}</span>`).join("")}</div>`;
 }
 
@@ -911,7 +911,7 @@ function ratingsTimeline(sq) {
   rows.sort((a, b) => b.avg - a.avg);
   return `<div class="card-plain"><h2 class="card-title">Notas nos jogos</h2>
     <div class="ev">${rows.map(({ p, r, avg }) => `<button class="ev-r three" data-open="${p.idx}">
-      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${r.length} jogo${r.length === 1 ? "" : "s"}</small></span></span>
+      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${r.length} jogo${r.length === 1 ? "" : "s"} com nota</small></span></span>
       ${spark(r.map(x => x.rating), 110, 30, rtColor(avg))}<span class="lvchip" style="--c:${rtColor(avg)}">${rt1(avg)}</span></button>`).join("")}</div>
     <p class="note">Média das notas do FM em cada partida lida pelo Radar; a linha mostra a sequência.</p></div>`;
 }
