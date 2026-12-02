@@ -200,7 +200,9 @@ public class Engine
         if (current == null && HumanClub != "" && ++dateCheck % 60 == 0)
         {
             var d = fm.Text("game.CurrentGameDate");   // "GameDate { Data1 = ... }": muda todo dia
-            if (d != "") { if (dayKey != "" && d != dayKey) SquadRequested = true; dayKey = d; SetDay(d); }
+            // a data do jogo traz a hora também (byte de baixo): o elenco só é relido quando muda o DIA
+            var day = DecodeDay(d)?.ToString("yyyy-MM-dd") ?? d;
+            if (d != "") { if (dayKey != "" && day != dayKey) SquadRequested = true; dayKey = day; SetDay(d); }
             var fx = fm.Text(MatchReader.L + ".FixtureDate");
             var fk = fx + "|" + fm.Text(MatchReader.L + ".Result");
             if (fx.Contains("Data1") && fk != lastFixtureKey && matchIt == null)

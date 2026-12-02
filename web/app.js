@@ -261,6 +261,13 @@ async function loadSquad() {
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
 }
 
+// "01/12 20:48" (hora da última leitura da base) → "hoje, 20:48", "ontem, 20:48" ou "30/11, 20:48"
+function baseWhen(t) {
+  const m = /^(\d{2})\/(\d{2}) (\d{2}:\d{2})$/.exec(t || ""); if (!m) return t;
+  const now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  const same = d => +m[1] === d.getDate() && +m[2] === d.getMonth() + 1;
+  return `${same(now) ? "hoje" : same(y) ? "ontem" : m[1] + "/" + m[2]}, ${m[3]}`;
+}
 function renderLive() {
   const st = S.status, live = $("live");
   const scanning = S.online && st.phase && st.phase !== "pronto" && !/aguardando|elenco lido|incompleta|^erro|partida/.test(st.phase);
@@ -268,8 +275,9 @@ function renderLive() {
   let t;
   if (!S.online) t = S.everOnline ? "jogo desconectado" : "procurando o FM27";
   else if (scanning) t = /\((\d+)\/(\d+)\)/.test(st.phase) ? `${/completando/.test(st.phase) ? "completando clubes" : "lendo estatísticas"} ${+RegExp.$2 ? Math.round(100 * RegExp.$1 / RegExp.$2) : 0}%` : "lendo a base…";
-  else t = st.lastScanEnd ? `${st.source === "do disco" ? "salvo" : "ao vivo"} · ${st.lastScanEnd}` : "ao vivo";
+  else t = st.lastScanEnd ? `${st.source === "do disco" ? "salvo" : "ao vivo"} · base de ${baseWhen(st.lastScanEnd)}` : "ao vivo";
   $("liveText").textContent = t;
+  $("live").title = st.lastScanEnd ? `Base de jogadores (estatísticas da temporada) lida do FM em ${st.lastScanEnd}${st.seconds ? `, em ${Math.round(st.seconds / 60)} min` : ""}. Elenco, adversário, calendário e partidas atualizam sozinhos a cada dia do jogo.` : "";
   $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
   $("who").title = st.club ? `${st.club}${st.manager ? ` · técnico: ${st.manager}` : ""}` : "";
   $("btnScan").disabled = !S.online || scanning;

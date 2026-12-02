@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.2.4** 🔁 O elenco é relido uma vez por dia de jogo (antes, a cada hora de jogo), o que alivia o FM. O topo mostra "base de hoje, 20:48" em vez de só o horário. A releitura completa da base caiu para ~5 minutos.
 - **01/12/2026** · **v1.2.3** 🏋️ **Treino:** Recuperação só no dia seguinte a um jogo (regra do FM). O plano usa os jogos e amistosos marcados de verdade, e a pré-temporada segue a semana (sábado leve, domingo de folga).
 - **01/12/2026** · **v1.2.2** 🏷️ O log do BepInEx mostra a versão certa do plugin (vem do arquivo `VERSION`).
 - **01/12/2026** · **v1.2.1** 🔒 **Segurança:** só a página do Radar lê os dados do seu save (outros sites abertos no navegador não conseguem), proteção contra DNS rebinding, rotas de diagnóstico desligadas na instalação normal e atualizações assinadas: o app só aplica pacotes com a assinatura de quem publica o Radar.
