@@ -324,23 +324,34 @@ function weekPlan(mode, tat, prep, cup, days) {
   // os próximos 7 dias a partir de hoje (data do jogo), com a contagem até a partida
   const base = gameDay(), WD = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   const lab = (i, tag) => { const d = new Date(base); d.setDate(d.getDate() + i); return `${i === 0 ? "Hoje" : WD[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}${tag ? " · " + tag : ""}`; };
-  if (mode === "pre") return [
-    ["Conditioning", T1, "Team Bonding"], ["Heavy Conditioning", "Possession Ball Work", "Recovery"], [T2, "Conditioning", "Individual Development"],
-    ["Light Conditioning", T1, "Team Bonding"], ["Attacking Ball Work", "Defensive Ball Work", "Rest"], ["Rest", "Friendly", "Rest"], ["Recovery", "Rest", "Rest"],
-  ].map((ss, i) => [lab(i), ss]);
+  // Jogos de verdade na semana (amistosos e oficiais marcados no FM) e a última partida jogada, em dias a partir de hoje.
+  const dayOf = iso => { const [y, m, dd] = String(iso || "").split("-").map(Number); return y ? Math.round((new Date(y, m - 1, dd) - base) / 864e5) : null; };
+  const games = new Map();
+  for (const f of (S.league || {}).fixtures || []) { const k = dayOf(f.day); if (k != null) games.set(k, /amig/i.test(f.comp || "") ? "Amistoso" : "Jogo"); }
+  if (mode === "match" && days != null && !games.has(days)) games.set(days, "Jogo");
+  for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k < 0) games.set(k, "Jogo"); }
   const out = [];
   for (let i = 0; i < 7; i++) {
-    const d = days - i;
-    let ss, tag;
-    if (d === 0) { ss = ["Rest", "Match", "Rest"]; tag = "Jogo"; }
-    else if (d === 1) { ss = [P3, cup ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
-    else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", "Recovery"]; tag = "D-2"; }
-    else if (d === 3) { ss = [P1, "Defensive Ball Work", "Team Bonding"]; tag = "D-3"; }
-    else if (d === 4) { ss = [T2, "Possession Ball Work", "Light Conditioning"]; tag = "D-4"; }
-    else if (d > 4) { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Recovery"]; tag = `D-${d}`; }
-    else if (d === -1) { ss = ["Recovery", "Rest", "Rest"]; tag = "D+1"; }
-    else { ss = ["Conditioning", T1, "Individual Development"]; tag = `D+${-d}`; }
-    out.push([lab(i, tag), ss]);
+    let ss, tag = "";
+    if (mode === "pre") {
+      // grade por dia da semana (segunda a domingo): carga no começo, sábado leve, domingo de folga
+      const dd = new Date(base); dd.setDate(dd.getDate() + i);
+      ss = [["Conditioning", T1, "Team Bonding"], ["Heavy Conditioning", "Possession Ball Work", "Rest"], [T2, "Conditioning", "Individual Development"],
+        ["Light Conditioning", T1, "Team Bonding"], ["Attacking Ball Work", "Defensive Ball Work", "Individual Development"], ["Light Conditioning", "Possession Ball Work", "Rest"], ["Rest", "Rest", "Rest"]][(dd.getDay() + 6) % 7];
+    } else {
+      const d = days - i;
+      if (d === 1) { ss = [P3, cup ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
+      else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", "Rest"]; tag = "D-2"; }
+      else if (d === 3) { ss = [P1, "Defensive Ball Work", "Team Bonding"]; tag = "D-3"; }
+      else if (d === 4) { ss = [T2, "Possession Ball Work", "Light Conditioning"]; tag = "D-4"; }
+      else if (d > 4) { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
+      else { ss = ["Conditioning", T1, "Individual Development"]; tag = d < 0 ? `D+${-d}` : ""; }
+    }
+    // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)
+    if (games.has(i)) { ss = ["Rest", "Match", "Rest"]; tag = games.get(i); }
+    else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" ? "Rest" : "Individual Development"]; tag = tag ? tag + " · após o jogo" : "após o jogo"; }
+    else ss = ss.map(x => x === "Recovery" ? "Rest" : x);
+    out.push([lab(i, mode === "pre" && !games.has(i) && !games.has(i - 1) ? "" : tag), ss]);
   }
   return out;
 }
@@ -368,7 +379,7 @@ function pageTraining() {
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "pre"
-    ? `${days != null ? `Próximo jogo oficial em ${days} dias` : "Sem jogo marcado"}: semana de pré-temporada, com base física, entrosamento e um amistoso no sábado.`
+    ? `${days != null ? `Próximo jogo oficial em ${days} dias` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days, days == null ? "sem data" : days === 1 ? "dia" : "dias")}
