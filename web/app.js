@@ -965,6 +965,7 @@ function init() {
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
     if (t.closest("[data-train-apply]")) { applyTraining(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    const lvs = t.closest("[data-lvsort]"); if (lvs) { const k = lvs.dataset.lvsort; S.lvDir = S.lvSort === k ? -(S.lvDir || -1) : -1; S.lvSort = k; render(); return; }
     const tph = t.closest("[data-tph]"); if (tph) { switchPhase(tph.dataset.tph, "tph"); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }
     const ms_ = t.closest("[data-mt-side]"); if (ms_) { mtState().side = ms_.dataset.mtSide; render(); return; }

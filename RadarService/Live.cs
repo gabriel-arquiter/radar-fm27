@@ -30,6 +30,10 @@ public class LiveReader
     static readonly string[] TeamF = { "MatchTitle", "MatchHomeScore", "MatchAwayScore", "MatchTime", "MatchStatePeriod", "MatchHomeTeamName", "MatchAwayTeamName",
         "IsHomeTeamHuman", "IsManaging", "MatchIsLive", "HomePossession", "AwayPossession", "HomeShots", "AwayShots", "HomeShotsOnTarget", "AwayShotsOnTarget",
         "HomeExpectedGoals", "AwayExpectedGoals", "HomeCorners", "AwayCorners", "HomeFouls", "AwayFouls", "HomeTeam.UniqueId", "AwayTeam.UniqueId", "Competition.Name" };
+    // campos ainda não mapeados: guardados em texto bruto ("raw") para mapear na próxima partida
+    static readonly string[] RawF = { "XgValue", "MatchMomentum", "MatchDugoutEventCount", "MatchDugoutTimelineEvent0", "MatchDugoutTimelineEvent1", "MatchDugoutTimelineEvent2",
+        "MatchLastFiveMinutesPossession", "MatchLatestScores", "HomeEventInfos", "AwayEventInfos", "Incidents", "MatchAnalysisFeedback", "Tactic.SubsRemaining", "Tactic.MentalityString",
+        "Tactic.FormationName", "MatchCurrentTimeSlice", "MatchInjuryTime", "AddedTime", "MatchHighlightCommentary" };
     static readonly string[] StatF = { "Player.Name", "Player.UniqueId", "TotalRating", "Goals", "Assists", "ShotAttempts", "ShotsOnTarget", "ExpectedGoals", "KeyPasses",
         "PassCompletionPercentage", "PassAttempts", "TackleCompleted", "Interceptions", "PossessionLost", "PossessionWon", "DistanceRan", "Sprints", "PressuresCompleted",
         "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition", "PlayerTeamSelectionIndex", "IncidentType", "MatchTime" };
@@ -48,7 +52,7 @@ public class LiveReader
             if (during) { Stop(); during = false; if (Result != null) { var r = new Dictionary<string, object>(Result) { ["live"] = false, ["ended"] = true }; Result = r; Rev++; } }
             return;
         }
-        if (!during) { during = true; watching = false; nodesSw.Restart(); foreach (var f in TeamF) B("match." + f); }
+        if (!during) { during = true; watching = false; nodesSw.Restart(); hist.Clear(); lastMin = -1; foreach (var f in TeamF) B("match." + f); foreach (var f in RawF) B("match." + f); }
         // listas de jogadores: refeitas a cada 20 s (substituições mudam quem está em campo)
         if (!watching || nodesSw.ElapsedMilliseconds > 20000) { if (SetNodes()) { watching = true; nodesSw.Restart(); } }
         try { Snapshot(); } catch { }
@@ -86,6 +90,7 @@ public class LiveReader
         return true;
     }
     readonly Dictionary<string, int> hCount = new();
+    readonly List<object> hist = new(); int lastMin = -1;
 
     void Snapshot()
     {
@@ -134,6 +139,24 @@ public class LiveReader
             return l;
         }
         r["home"] = Team("lh"); r["away"] = Team("la");
+        var raw = new Dictionary<string, object>();
+        foreach (var f in RawF) { var t = fm.Text("match." + f); if (!string.IsNullOrEmpty(t) && t != "(null)") raw[f] = t.Length > 1500 ? t.Substring(0, 1500) : t; }
+        r["raw"] = raw;
+        // histórico minuto a minuto (para tendência, ritmo de cansaço e quem está por cima)
+        int min = 0; var mt = r["matchTime"] as string; if (mt != null) { var c = mt.IndexOf(':'); if (c > 0) int.TryParse(mt.Substring(0, c), out min); }
+        if (min != lastMin)
+        {
+            lastMin = min;
+            double Sum(List<object> l, string k) => l.Sum(o => o is Dictionary<string, object> d && d.TryGetValue(k, out var v) && v is double x ? x : 0);
+            var h = (List<object>)r["home"]; var a = (List<object>)r["away"];
+            var pl = new Dictionary<string, object>();
+            foreach (var o in h.Concat(a)) if (o is Dictionary<string, object> d && d.TryGetValue("uid", out var u) && u is double uid)
+                pl[((long)uid).ToString()] = new object[] { d.GetValueOrDefault("rating"), d.GetValueOrDefault("cond"), d.GetValueOrDefault("tsi") };
+            hist.Add(new Dictionary<string, object> { ["m"] = min, ["hs"] = r.GetValueOrDefault("matchHomeScore"), ["as"] = r.GetValueOrDefault("matchAwayScore"),
+                ["hxg"] = Math.Round(Sum(h, "xg"), 3), ["axg"] = Math.Round(Sum(a, "xg"), 3), ["hsh"] = Sum(h, "shots"), ["ash"] = Sum(a, "shots"), ["hsot"] = Sum(h, "sot"), ["asot"] = Sum(a, "sot"), ["p"] = pl });
+            if (hist.Count > 200) hist.RemoveAt(0);
+        }
+        r["hist"] = hist.ToList();
         Result = r; Rev++;
     }
 

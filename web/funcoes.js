@@ -275,6 +275,47 @@ const piTitle = t => { const s = String(t || "").toLowerCase(); return s.charAt(
 const piSet = d => ((d && d.pi) || []).filter(x => x.v && !PI_DEFAULT.test(x.v));
 // tudo o que o jogador recebe de instrução numa fase (painel completo; se não houver, o resumo da ficha da função)
 const instrOf = d => d ? [...new Set([...(d.instructions || []), ...piSet(d).map(x => `${piTitle(x.t)}: ${x.v}`)])] : [];
+// Instruções individuais que valem a pena, pelos atributos do jogador. Só nas peças que a função deixa livres
+// (sem cadeado) e só quando a escolha atual é diferente. Cada regra: título da peça no FM, condição, sugestão e motivo.
+function piSuggest(d, p, g) {
+  if (!d || !d.pi || !p) return [];
+  const A = k => attr(p, k) ?? 0, L = k => `${ATTR_PT[k] || k} ${attr(p, k) ?? "?"}`;
+  const field = g !== "GOL", wide = ["LAT", "PON"].includes(g), att = ["MEI", "PON", "CA", "MC"].includes(g), def = ["ZAG", "LAT", "VOL"].includes(g);
+  // [peça do FM, () => [sugestão, já-está-assim, motivo, impacto] ou falso]; impacto = distância do atributo ao limite
+  const mn = (...ks) => Math.min(...ks.map(A));
+  const R = [
+    [/frequ[eê]ncia da finta/i, () => field && A("Dribbling") >= 13 && (A("Flair") >= 12 || A("Agility") >= 13) && ["Fintar mais", /mais/i, `${L("Dribbling")}, ${L("Flair")}`, A("Dribbling") - 12]
+      || ["MEI", "PON", "CA", "LAT"].includes(g) && A("Dribbling") <= 8 && ["Fintar menos", /menos/i, L("Dribbling"), 9 - A("Dribbling")]],
+    [/^remates$/i, () => ["MC", "MEI", "PON", "VOL"].includes(g) && A("LongShots") >= 13 && ["Rematar mais (de fora da área)", /mais/i, L("LongShots"), A("LongShots") - 12]
+      || ["MC", "MEI", "PON"].includes(g) && A("LongShots") <= 8 && ["Rematar menos de fora", /menos/i, L("LongShots"), 9 - A("LongShots")]],
+    [/risco do passe/i, () => field && A("Vision") >= 13 && A("Passing") >= 13 && ["Correr mais riscos", /mais/i, `${L("Vision")}, ${L("Passing")}`, mn("Vision", "Passing") - 12]
+      || field && (A("Passing") <= 9 || A("Decisions") <= 8) && ["Correr menos riscos", /menos/i, `${L("Passing")}, ${L("Decisions")}`, Math.max(10 - A("Passing"), 9 - A("Decisions"))]],
+    [/estrat[eé]gia de passe/i, () => field && A("Passing") <= 9 && ["Passes mais curtos", /curt/i, L("Passing"), 10 - A("Passing")]
+      || field && A("Passing") >= 14 && A("Vision") >= 13 && ["Passes mais directos", /direct/i, `${L("Passing")}, ${L("Vision")}`, mn("Passing", "Vision") - 12]],
+    [/desmarca/i, () => att && A("Movement") >= 13 && A("Pace") >= 13 && A("Stamina") >= 12 && ["Fazer mais arrancadas", /mais/i, `${L("Movement")}, ${L("Pace")}, ${L("Stamina")}`, mn("Movement", "Pace") - 12]
+      || field && (A("Stamina") <= 9 || A("WorkRate") <= 8) && ["Fazer menos corridas", /menos/i, `${L("Stamina")}, ${L("WorkRate")}`, Math.max(10 - A("Stamina"), 9 - A("WorkRate"))]],
+    [/segura a bola/i, () => g === "CA" && A("Strength") >= 14 && A("Composure") >= 12 && ["Sim (segurar a bola)", /sim/i, `${L("Strength")}, ${L("Composure")}`, A("Strength") - 13]],
+    [/cruzamento desde|estrat[eé]gia de cruzamento/i, () => wide && A("Crossing") >= 13 && ["Cruzar mais", /mais|cedo|linha/i, L("Crossing"), A("Crossing") - 12]
+      || wide && A("Crossing") <= 8 && ["Cruzar menos", /menos/i, L("Crossing"), 9 - A("Crossing")]],
+    [/liberdade de movimento/i, () => ["MEI", "PON", "CA"].includes(g) && A("Flair") >= 13 && A("Decisions") >= 12 && ["Mais liberdade de movimento", /liberd|desloc|vague/i, `${L("Flair")}, ${L("Decisions")}`, A("Flair") - 12]],
+    [/largura ofensiva/i, () => wide && A("Crossing") >= 13 && A("Pace") >= 13 && ["Mais largo", /larg|abert/i, `${L("Crossing")}, ${L("Pace")}`, mn("Crossing", "Pace") - 12]],
+    [/iniciar press/i, () => field && A("WorkRate") >= 13 && A("Stamina") >= 13 && ["Com maior frequência", /maior|mais/i, `${L("WorkRate")}, ${L("Stamina")}`, mn("WorkRate", "Stamina") - 12]
+      || field && (A("WorkRate") <= 8 || A("Stamina") <= 8) && ["Com menor frequência", /menor|menos/i, `${L("WorkRate")}, ${L("Stamina")}`, Math.max(9 - A("WorkRate"), 9 - A("Stamina"))]],
+    [/^marca[çc][aã]o$/i, () => def && A("Marking") >= 13 && A("Strength") >= 12 && ["Marcação mais apertada", /apert/i, `${L("Marking")}, ${L("Strength")}`, A("Marking") - 12]],
+    [/^desarme$/i, () => def && A("Tackling") >= 14 && A("Aggression") >= 12 && ["Desarmes mais fortes", /dur|fort|agress/i, `${L("Tackling")}, ${L("Aggression")}`, A("Tackling") - 13]
+      || field && A("Tackling") <= 10 && A("Aggression") >= 14 && ["Desarmes mais contidos", /contid|menos|suav/i, `${L("Tackling")} com ${L("Aggression")}: risco de cartão`, A("Aggression") - 13]],
+  ];
+  const out = [];
+  for (const tile of d.pi) {
+    if (tile.lock) continue;
+    const r = R.find(x => x[0].test(tile.t)); if (!r) continue;
+    const want = r[1](); if (!want) continue;
+    if (want[1].test(tile.v || "")) continue;   // já está assim
+    out.push({ t: piTitle(tile.t), now: tile.v, want: want[0], why: want[2], score: want[3] || 1 });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
 function tacticInsights(t) {
   const P = (t.players || []).filter(x => x.ip && x.oop), out = [];
   const nm = x => esc(shortName(x.player)), list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a.join("");
@@ -325,6 +366,11 @@ function tacticInsights(t) {
     const rows = [...hits.values()].map(h => `<span class="ti-row"><b>${nm(h.x)}</b> · ${h.names.map(esc).join(", ")} → ${h.low.map(([a, v]) => `${esc(ATTR_PT[a] || a)} ${v}`).join(", ")}${!h.pi ? "" : h.lock ? ` <em>(vem da função ${esc(h.x[h.k].role)}: se pesar, troque a função)</em>` : " <em>(instrução sua: dá para tirar)</em>"}</span>`);
     out.push({ k: "warn", t: `Instruções que pedem mais do que o jogador tem (${hits.size})`, d: rows.join("") });
   }
+  // 6b) Instruções individuais que valem a pena (pelos atributos, nas peças livres da função)
+  const sug = [];
+  for (const x of P) { const p = squadByName(x.player); for (const k of ["ip", "oop"]) for (const s of piSuggest(x[k], p, slotGroup(x[k].slot))) sug.push({ x, k, s }); }
+  sug.sort((a, b) => b.s.score - a.s.score);
+  if (sug.length) out.push({ k: "ok", t: `Instruções individuais que valem a pena (${Math.min(sug.length, 8)} mais fortes)`, d: sug.slice(0, 8).map(({ x, s }) => `<span class="ti-row"><b>${nm(x)}</b> · ${esc(s.t)}: <b>${esc(s.want)}</b> <em>(${esc(s.why)}; hoje: ${esc(s.now)})</em></span>`).join("") + (sug.length > 8 ? `<span class="ti-row"><em>Outras ${sug.length - 8} menores nos cartões dos jogadores abaixo.</em></span>` : "") });
   // 7) Atributo-chave muito baixo na função (o FM lista os atributos-chave de cada função)
   const lows = [];
   for (const x of P) for (const k of ["ip", "oop"]) for (const a of x[k].keyAttrs || []) if (a.value && a.value <= 7 && !lows.some(l => l[0] === x && l[2].name === a.name)) lows.push([x, k, a]);
@@ -350,17 +396,25 @@ function tacticCard() {
   const cards = (t.players || []).slice().sort((a, b) => (b.ip ? b.ip.y : 0) - (a.ip ? a.ip.y : 0)).map(x => {
     const p = squadByName(x.player);
     const line = (d, lab) => d && d.role ? `<div class="tp-l"><small>${lab}</small><span><i class="fitdot" style="background:${tatFitColor(d.fit)}"></i><b>${esc(d.role)}</b></span><em>${esc(d.fit || "")} · ${esc(slotLabel(d.slot))}</em></div>` : "";
+    // instruções: as que você escolheu (destaque) e as que a função já fixa (texto discreto), por fase
     const instrBlock = (d, lab) => {
       if (!d) return "";
-      if (d.pi) { const set = piSet(d); return set.length ? `<div class="tp-pi"><small>${lab}</small>${set.map(i => `<span class="chip${i.lock ? " lk" : ""}" title="${esc(piTitle(i.t))}${i.lock ? " (definido pela função)" : ""}"><em>${esc(piTitle(i.t))}</em> ${esc(i.v)}</span>`).join("")}</div>` : ""; }
-      return (d.instructions || []).length ? `<div class="tp-pi"><small>${lab}</small>${d.instructions.map(i => `<span class="chip">${esc(i)}</span>`).join("")}</div>` : "";
+      if (d.pi) {
+        const set = piSet(d), own = set.filter(i => !i.lock), role = set.filter(i => i.lock);
+        if (!set.length) return "";
+        return `<div class="tp-pi"><small>${lab}</small>${own.map(i => `<span class="pi-own"><em>${esc(piTitle(i.t))}</em> ${esc(i.v)}</span>`).join("")}${role.length ? `<span class="pi-role">Da função: ${role.map(i => esc(String(i.v).replace(/\.$/, ""))).join(" · ")}</span>` : ""}</div>`;
+      }
+      return (d.instructions || []).length ? `<div class="tp-pi"><small>${lab}</small>${d.instructions.map(i => `<span class="pi-own">${esc(i)}</span>`).join("")}</div>` : "";
     };
     const instrHtml = instrBlock(x.ip, "Com bola") + instrBlock(x.oop, "Sem bola");
+    const sugs = [...piSuggest(x.ip, p, slotGroup(x.ip && x.ip.slot)).map(s => ({ ...s, ph: "com bola" })), ...piSuggest(x.oop, p, slotGroup(x.oop && x.oop.slot)).map(s => ({ ...s, ph: "sem bola" }))].sort((a, b) => b.score - a.score).slice(0, 2);
+    const sugHtml = sugs.length ? `<div class="tp-sug"><small>Sugestão do Radar</small>${sugs.map(s => `<div class="sug"><b>${esc(s.t)} → ${esc(s.want)}</b><span>${esc(s.why)} · hoje: ${esc(s.now)} · ${s.ph}</span></div>`).join("")}</div>` : "";
     const weak = [...(x.ip && x.ip.keyAttrs || []), ...(x.oop && x.oop.keyAttrs || [])].filter((a, i, arr) => arr.findIndex(b => b.name === a.name) === i && a.value && a.value <= 9).sort((a, b) => a.value - b.value).slice(0, 3);
     return `<div class="tp">
       <div class="tp-h">${p ? `<button class="md-p" data-open="${p.idx}">${face(p, "sm")}<span>${esc(x.player)}</span></button>` : `<span class="md-p"><span>${esc(x.player)}</span></span>`}</div>
       ${line(x.ip, "Com bola")}${line(x.oop, "Sem bola")}
       ${instrHtml || `<div class="tp-i"><span class="muted">sem instruções fora do padrão</span></div>`}
+      ${sugHtml}
       ${weak.length ? `<div class="tp-w">Fraco na função: ${weak.map(a => `${esc(a.name)} <b>${a.value}</b>`).join(" · ")}</div>` : ""}</div>`;
   }).join("");
   return `<div class="card-plain tat">
