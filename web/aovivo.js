@@ -16,7 +16,7 @@ function livePerson(uid, mine) {
 function liveSides(L) {
   const homeMine = L.isHomeTeamHuman !== false;
   const me = homeMine ? L.home || [] : L.away || [], them = homeMine ? L.away || [] : L.home || [];
-  const enrich = (l, mine) => l.map(p => { const sq = livePerson(p.uid, mine); return { ...p, sq, g: sq ? sq.group : null, onPitch: p.sub === false && !p.subbedOff || (p.sub && p.on > 0 && !p.subbedOff) }; });
+  const enrich = (l, mine) => l.map(p => { const sq = livePerson(p.uid, mine); return { ...p, sq, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch: p.sub === false && !p.subbedOff || (p.sub && p.on > 0 && !p.subbedOff) }; });
   return { homeMine, me: enrich(me, true), them: enrich(them, false) };
 }
 
@@ -43,11 +43,18 @@ function liveTips(L) {
   }
   // cartão amarelo em quem faz falta / defende
   for (const p of pitch) if (p.yellow && !p.red && ["ZAG", "LAT", "VOL"].includes(p.g)) out.push({ k: "warn", t: `${nm(p)} tem amarelo`, d: `Defensor amarelado corre risco de expulsão: peça desarmes menos duros (instrução individual) ou troque no intervalo.${subTxt(p)}` });
+  for (const p of pitch) if (p.yellow && !p.red && !["ZAG", "LAT", "VOL"].includes(p.g)) out.push({ k: "nt", t: `${nm(p)} tem amarelo`, d: "Menos risco que um defensor, mas evite que ele pressione com falta: se estiver cansado no 2º tempo, é o primeiro a sair." });
   // jogo ruim
   if (min >= 30) for (const p of pitch) if (p.rating && p.rating < 6.3) out.push({ k: "warn", t: `${nm(p)} mal no jogo (nota ${nf(p.rating, 1)})`, d: `${esc(p.perf || "")} ${min >= 55 ? "Já vale trocar." : "Se não melhorar até o intervalo, troque."}` });
   // placar e tempo
   const myXg = lvSum(me, "xg"), opXg = lvSum(them, "xg");
-  if (period === "HalfTime") out.push({ k: "nt", t: "Intervalo: preleção", d: diff > 0 ? "Vencendo: peça concentração ('Não relaxem'), sem euforia." : diff < 0 ? (myXg >= opXg ? "Perdendo mas criando mais: incentive ('Acredito em vocês')." : "Perdendo e criando menos: cobre mais ('Exijo mais') e ajuste a tática.") : "Empate: incentive e corrija o que o painel mostra abaixo." });
+  if (period === "HalfTime") {
+    const rated = pitch.filter(p => p.rating).sort((a, b) => b.rating - a.rating), best = rated[0], worst = rated.slice(-2).reverse().filter(p => p.rating < 6.75);
+    const low = pitch.slice().sort((a, b) => (a.cond ?? 100) - (b.cond ?? 100)).slice(0, 2);
+    const myS = lvSum(me, "shots"), opS = lvSum(them, "shots");
+    const talk = diff > 0 ? "Tom de cobrança leve: peça concentração para não relaxar." : diff < 0 ? (myXg >= opXg ? "Tom de incentivo: o time cria mais e o gol vem." : "Tom de cobrança: o adversário está melhor, peça mais.") : myXg > opXg + 0.2 ? "Tom de incentivo: o empate está barato para eles, o time está melhor." : opXg > myXg + 0.2 ? "Tom de cobrança: eles criaram mais, peça mais intensidade." : "Tom calmo: jogo parelho, mantenha o plano.";
+    out.push({ k: "nt", t: `Intervalo: ${gf ?? 0}×${ga ?? 0}, xG ${nf(myXg, 2)} × ${nf(opXg, 2)}`, d: `Finalizações ${myS} × ${opS}. Preleção: ${talk}${best ? ` Melhor em campo: ${nm(best)} (${nf(best.rating, 1)}).` : ""}${worst.length ? ` Abaixo: ${worst.map(p => `${nm(p)} (${nf(p.rating, 1)}${p.yellow ? ", amarelado" : ""})`).join(", ")}.` : ""} Mais gastos para o 2º tempo: ${low.map(p => `${nm(p)} ${Math.round(p.cond)}%`).join(", ")}.` });
+  }
   if (diff < 0 && min >= 60) out.push({ k: "warn", t: `Perdendo aos ${min}'`, d: `Suba a mentalidade e troque um defensivo por um atacante${bench.some(b => b.g === "CA" || b.g === "PON") ? ` (no banco: ${bench.filter(b => b.g === "CA" || b.g === "PON").map(nm).join(", ")})` : ""}.` });
   if (diff === 1 && min >= 75) out.push({ k: "nt", t: `Segurando o ${gf}x${ga} aos ${min}'`, d: "Mentalidade mais cautelosa, mais tempo de posse e troque atacantes cansados por jogadores de marcação." });
   if (opXg - myXg >= 0.6 && min >= 20) out.push({ k: "warn", t: `Adversário criando mais (xG ${nf(opXg, 2)} × ${nf(myXg, 2)})`, d: "Baixe a linha de pressão ou reforce o meio com um volante; confira quem deles mais finaliza abaixo." });
@@ -55,9 +62,9 @@ function liveTips(L) {
   // adversário: quem é perigoso e onde atacar
   const danger = them.filter(p => p.onPitch).sort((a, b) => ((b.xg || 0) * 3 + (b.kp || 0) + (b.rating || 0) / 3) - ((a.xg || 0) * 3 + (a.kp || 0) + (a.rating || 0) / 3))[0];
   if (danger && min >= 15 && ((danger.xg || 0) > 0.2 || (danger.kp || 0) >= 2 || (danger.rating || 0) >= 7.3)) out.push({ k: "nt", t: `Perigo deles: ${nm(danger)}`, d: `Nota ${nf(danger.rating, 1)}, xG ${nf(danger.xg || 0, 2)}, ${danger.kp || 0} passes decisivos. Marcação individual nele (Instruções de Adversário) ou mais pressão.` });
-  const tired = them.filter(p => p.onPitch && (p.cond ?? 100) < 65 && p.sq && ["ZAG", "LAT"].includes(p.sq.group));
-  for (const p of tired.slice(0, 2)) out.push({ k: "ok", t: `${nm(p)} deles está cansado (${Math.round(p.cond)}%)`, d: `${esc(PROFILES[p.sq.group].name)} sem fôlego: ataque por esse lado com drible e velocidade.` });
-  const booked = them.filter(p => p.onPitch && p.yellow && p.sq && ["ZAG", "LAT", "VOL"].includes(p.sq.group));
+  const tired = them.filter(p => p.onPitch && (p.cond ?? 100) < 66 && ["ZAG", "LAT", "VOL"].includes(p.g));
+  for (const p of tired.slice(0, 2)) out.push({ k: "ok", t: `${nm(p)} deles está cansado (${Math.round(p.cond)}%)`, d: `${esc((PROFILES[p.g] || {}).name || "Defensor")} sem fôlego: ataque por esse setor com drible e velocidade, e troque o seu ponta por alguém descansado se precisar.` });
+  const booked = them.filter(p => p.onPitch && p.yellow && ["ZAG", "LAT", "VOL"].includes(p.g));
   for (const p of booked.slice(0, 2)) out.push({ k: "ok", t: `${nm(p)} deles tem amarelo`, d: "Mande o seu jogador mais driblador para cima dele: ele não pode chegar forte." });
   const order = { risk: 0, warn: 1, nt: 2, ok: 3 };
   return out.sort((a, b) => order[a.k] - order[b.k]);
