@@ -33,11 +33,26 @@ function matchdayPlan(nx, A) {
   // banco: goleiro reserva primeiro, depois o melhor de cada setor e os demais por nível
   const lvOf = p => p._lv[p.group] ?? 0;
   const bench = [];
+  const friendly = isFriendly(nx.competition);
   const gk = avail.filter(p => p.group === "GOL").sort((a, b) => lvOf(b) - lvOf(a))[0]; if (gk) bench.push(gk);
-  for (const p of avail.filter(p => p !== gk).sort((a, b) => lvOf(b) - lvOf(a))) if (bench.length < 9) bench.push(p);
+  // amistoso: quem está sem ritmo vai primeiro para o banco (é para ele jogar)
+  const rustyB = friendly ? avail.filter(p => p !== gk && p.group !== "GOL" && p.sharp != null && p.sharp >= 0 && p.sharp < 70).sort((a, b) => a.sharp - b.sharp) : [];
+  for (const p of rustyB) if (bench.length < 9) bench.push(p);
+  for (const p of avail.filter(p => p !== gk && !bench.includes(p)).sort((a, b) => lvOf(b) - lvOf(a))) if (bench.length < 9) bench.push(p);
   // trocas planejadas
   const subs = [];
-  for (const s of xi) {
+  if (friendly) {
+    // amistoso: cada um sem ritmo entra no lugar de um titular da posição que ele joga (o que mais rende nela)
+    const outU = new Set();
+    for (const b of rustyB) {
+      const c = xi.filter(s => s.p && s.g !== "GOL" && !outU.has(s.p)).map(s => ({ s, sv: slotValue(b, [s.g, s.side]) })).filter(x => x.sv).sort((a, z) => z.sv.v - a.sv.v)[0];
+      if (!c) continue;
+      outU.add(c.s.p);
+      subs.push({ out: c.s.p, in: b, min: 60, why: `amistoso, ${shortName(b.name)} precisa de ritmo (${Math.round(b.sharp)}%)`, label: `${shortName(b.name)} sem ritmo (${Math.round(b.sharp)}%): amistoso é para ele jogar` });
+      if (subs.length >= 5) break;
+    }
+  }
+  for (const s of friendly ? [] : xi) {
     if (!s.p) continue;
     const p = s.p, why = [];
     if (p.sharp != null && p.sharp < 75) why.push(`ritmo ${Math.round(p.sharp)}%`);
@@ -76,7 +91,7 @@ function matchdayCard(nx, A) {
   const seg = `<div class="seg" aria-label="Ver como">${[["campo", "Campo"], ["lista", "Lista"]].map(([k, l]) => `<button data-md-view="${k}" class="${view === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const starters = `<div><h3>Titulares</h3>${xi.map(s => `<div class="md-r"><span class="badge-pos xs">${PROFILES[s.g].short}${s.side ? " " + s.side : ""}</span>${pl(s.p)}<b>${lvText(s.r.v)}</b></div>`).join("")}</div>`;
   const bench = `<h3>Banco</h3>${P.bench.map(p => `<div class="md-r"><span class="badge-pos xs">${(PROFILES[p.group] || {}).short || "?"}</span>${pl(p)}<b>${lvText(p._lv[p.group])}</b></div>`).join("") || `<p class="muted">Sem reservas disponíveis.</p>`}`;
-  const extra = `<h3>Trocas planejadas</h3>${P.subs.length ? P.subs.map(x => `<div class="md-sub"><b>${x.min}'</b> sai ${esc(shortName(x.out.name))}, entra ${esc(shortName(x.in.name))}<small>${esc(shortName(x.out.name))}: ${esc(x.why)}</small></div>`).join("") : `<p class="muted">Ninguém precisa sair cedo.</p>`}
+  const extra = `<h3>Trocas planejadas</h3>${P.subs.length ? P.subs.map(x => `<div class="md-sub"><b>${x.min}'</b> sai ${esc(shortName(x.out.name))}, entra ${esc(shortName(x.in.name))}<small>${esc(x.label || `${shortName(x.out.name)}: ${x.why}`)}</small></div>`).join("") : `<p class="muted">Ninguém precisa sair cedo.</p>`}
         ${P.marks.length ? `<h3>Marcações</h3>${P.marks.map(m => `<div class="md-sub">${esc(shortName(m.who.name))} cuida de ${esc(shortName(m.t.r.o.name))}<small>${esc(m.t.plan ? m.t.plan[0] : "")}</small></div>`).join("")}` : ""}
         ${P.duties.length ? `<h3>Bolas paradas</h3>${P.duties.map(([k, d, a]) => `<div class="md-sub">${k}: <b>${esc(shortName(d.p.name))}</b><small>${esc(ATTR_PT[a] || a)} ${nf(attr(d.p, a), 0)}</small></div>`).join("")}` : ""}`;
   const body = view === "campo"

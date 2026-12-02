@@ -327,7 +327,8 @@ function tacticInsights(t) {
   const goers = field.filter(x => has(x.ip.traits, /chega-se mais à frente|avança|ameaça de golo/i) || has(instrOf(x.ip), /chegar ainda mais longe/i));
   const holders = field.filter(x => !goers.includes(x) && (slotGroup(x.ip.slot) === "ZAG" || has(x.ip.traits, /mantém posição|com cuidado|cauteloso|perto do md/i)));
   const weakHolder = holders.find(x => tatFitIdx(x.ip.fit) >= 0 && tatFitIdx(x.ip.fit) <= 1);
-  const goFit = goers.filter(x => !injuredX(x));
+  // quem tem a instrução "Chegar Ainda Mais Longe" (não só quem sobe pela função), sem lesionados, alas primeiro
+  const goFit = goers.filter(x => !injuredX(x) && has(instrOf(x.ip), /chegar ainda mais longe/i)).sort((a, b) => (slotGroup(b.ip.slot) === "LAT") - (slotGroup(a.ip.slot) === "LAT"));
   if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} ficam atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} ficam atrás.` });
   else out.push({ k: "ok", t: `Resto defensivo com ${holders.length}`, d: `${list(holders.map(nm))} ficam atrás da bola quando o time ataca.` });
   // 2) Largura e quem ataca por dentro

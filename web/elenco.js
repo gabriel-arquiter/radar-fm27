@@ -98,7 +98,9 @@ function startersOf(sq, xi) {
 }
 function bestXI(squad, fname, avail = false, penFn = null) {
   const slots = FORMATIONS[fname];
-  const ps = squad.filter(p => p.group && (!avail || (p.injured !== "True" && p.holiday !== "True")));
+  const dNext = avail ? daysToMatch((S.status || {}).next || {}) : null;
+  const ok = p => (p.injured !== "True" && p.holiday !== "True") || fitOf(p, dNext).st === "back";
+  const ps = squad.filter(p => p.group && (!avail || ok(p)));
   for (const p of ps) { p._lv = {}; for (const g of GROUP_ORDER) p._lv[g] = roleLevel(p, g); }
   // empate: prefere o mais novo
   const val = (p, i) => { const r = slotValue(p, slots[i]); return r ? r.v - (p.age || 30) * .002 - (penFn ? penFn(p) : 0) : -99; };
@@ -199,7 +201,7 @@ function pageSquad() {
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
   const xi = bestXI(sq, fname, true), xiSet = startersOf(sq, xi);
   const { avg, list: weak } = weakSlots(xi);
-  const outNow = sq.filter(p => p.injured === "True" || p.holiday === "True");
+  const dN = daysToMatch(st.next || {}), outNow = sq.filter(p => (p.injured === "True" || p.holiday === "True") && fitOf(p, dN).st !== "back");
   const ages = sq.map(p => p.age).filter(Boolean);
   const kp = `<div class="kpis">
     ${kpi("Jogadores", sq.length, st.club ? esc(st.club) : "")}

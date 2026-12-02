@@ -293,7 +293,7 @@ function pageMatches() {
       <span class="mh-score">${m.homeScore ?? "–"}<i>×</i>${m.awayScore ?? "–"}</span>
       <span class="mh-team a"><b>${esc(nm(m, "away"))}</b>${crest(m.awayUid, "lg")}</span></div>
     <div class="mh-g"><span class="h"><span class="mob">${crest(m.homeUid, "xs")}</span>${goalsList(m, "home")}</span><span class="a"><span class="mob">${crest(m.awayUid, "xs")}</span>${goalsList(m, "away")}</span></div>
-    <div class="mh-sub">${[res, m.comp, date].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m.homeXg)} × ${x2(m.awayXg)}</div>
+    <div class="mh-sub">${[res, compPt(m.comp), date].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m.homeXg)} × ${x2(m.awayXg)}</div>
     <div class="mh-c"><span class="h">${cardsLine(m, "home")}</span><span class="a">${cardsLine(m, "away")}</span></div>
     ${m.summary ? `<p class="mh-sum"><small>Leitura do FM sobre as zonas de ação</small>${esc(m.summary.trim().replace(/\s*\n+\s*/g, " "))}</p>` : ""}</div>`;
   const stats = `<div class="card-plain"><h2 class="card-title">Números da partida</h2>
@@ -332,7 +332,7 @@ function matchPicker(ms, cur) {
   const res = x => { const a = x[x.mine + "Score"], b = x[otherSide(x.mine) + "Score"]; return a == null || b == null ? "" : a > b ? "V" : a < b ? "D" : "E"; };
   const label = x => `${x.day ? fmtD(x.day) : ""} · ${x.mine === "away" ? "fora, " : ""}${x.mine === "home" ? x.away : x.home} ${x[x.mine + "Score"] ?? ""}×${x[otherSide(x.mine) + "Score"] ?? ""}`;
   const groups = [];
-  ms.forEach((x, i) => { const c = x.comp || "Outras"; let g = groups.find(g => g[0] === c); if (!g) groups.push(g = [c, []]); g[1].push([x, i]); });
+  ms.forEach((x, i) => { const c = compPt(x.comp) || "Outras"; let g = groups.find(g => g[0] === c); if (!g) groups.push(g = [c, []]); g[1].push([x, i]); });
   const older = Math.min(cur + 1, ms.length - 1), newer = Math.max(cur - 1, 0);
   const form = ms.slice(0, 10).map((x, i) => [x, i]).reverse();
   return `<div class="mt-nav">

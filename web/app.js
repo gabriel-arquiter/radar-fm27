@@ -62,7 +62,7 @@ const PAGES = {
   treino: { thin: "Treino da", bold: "semana" },
   condicao: { thin: "Condição e", bold: "carga" },
   evolucao: { thin: "Evolução do", bold: "elenco" },
-  minutagem: { thin: "Minutagem e", bold: "rodízio" },
+  minutagem: { thin: "Rodízio e", bold: "minutagem" },
   partidas: { thin: "Análise das", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
   proximo: { thin: "Próximo", bold: "jogo" },
@@ -568,7 +568,8 @@ function pageHome() {
     body = `<div class="home-grid">${rivalCard(nx)}${findCard}</div>
       ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
       ${homeTeam()}
-      <h2 class="section-title">Melhor de cada posição que cabe no seu orçamento</h2>
+      <h2 class="section-title">Maior índice de cada posição, com os filtros do Ranking</h2>
+      <p class="note" style="margin:-6px 0 12px">O melhor achado acima usa outro critério: custo-benefício para a sua vaga mais fraca, até 30 anos. Mude idade, salário e minutos em Mercado → Ranking.</p>
       <div class="profile-tiles">${GROUP_ORDER.map(g => {
         // posição ainda não calculada nesta base: aparece depois, sem segurar a tela (warmGroups)
         if (!scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`)) { warmGroups(); return `<div class="tile skel" aria-hidden="true"><span class="t-row"><span class="badge-pos sm">${PROFILES[g].short}</span><span class="t-n">calculando…</span></span><span class="t-s"></span></div>`; }
@@ -735,7 +736,7 @@ function pageRival() {
     </div>` : ""}</section>`;
   // o que falta para a análise ficar completa
   const gaps = [];
-  if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `${A.statN === 1 ? "Só 1" : A.statN ? `Só ${A.statN}` : "Nenhum"} de ${opp.length} jogadores ${A.statN === 1 ? "tem" : "têm"} estatística na base. Use "Reler base" (no topo) depois de algumas rodadas.`);
+  if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `${A.statN === 1 ? "Só 1" : A.statN ? `Só ${A.statN}` : "Nenhum"} de ${opp.length} jogadores ${A.statN === 1 ? "tem" : "têm"} estatística na base. Use o botão de reler a base (a seta circular no topo) depois de algumas rodadas.`);
   if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Olheiros → Relatório do adversário (ou Observar o time) antes do jogo.`);
   const planCard = `<div class="card-plain tips gp"><h2 class="card-title">Plano de jogo</h2>
     ${plan.map(([k, t, d]) => `<div class="tip gp-i"><small>${esc(k)}</small><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}
@@ -849,6 +850,7 @@ function renderSheet() {
         ${p.pcts ? `<p class="note">Índice ${Math.round(p.score)} de 100 contra ${nint(p.poolSize)} ${prof.plural}.</p>${p.cbRaw != null ? `<p class="note">Custo-benefício ${Math.round(p.cb)} de 100: rende ${nf(Math.abs(p.cbRaw), 0)} pontos ${p.cbRaw >= 0 ? "acima" : "abaixo"} da média dos ${prof.plural} da mesma faixa salarial.</p>` : ""}` : `<p class="note">Sem jogos oficiais desta temporada na base: ainda não há índice (amistosos não contam). As notas dos jogos que o Radar leu ficam mais abaixo.</p>`}
         ${(p.minutes || 0) > 0 && p.minutes < 1350 ? `<p class="note warn">Amostra pequena: ${nint(p.minutes)} minutos. Os números ainda podem mudar bastante.</p>` : ""}
       </div>${ring(p.score ?? null, 116)}</div>
+    ${p.mine ? sheetToday(p) : ""}
     <div class="facts">
       <div class="fact"><span>Minutos oficiais</span><b>${nint(p.minutes)}</b></div>
       <div class="fact"><span>Jogos oficiais</span><b>${p.apps ?? "–"}</b></div>
@@ -872,6 +874,16 @@ function renderSheet() {
       </div>${S.tab === "h2h" ? h2h(p, r, why, prof) : S.tab === "radar" ? radar(p, r, prof) : numbers(p, prof)}</div>` : ""}`;
 }
 
+// Ficha: como o jogador do seu elenco está hoje, com a mesma regra da Condição
+function sheetToday(p) {
+  const q = (S.squad || []).find(x => x.uid && x.uid === p.uid); if (!q) return "";
+  const days = daysToMatch((S.status || {}).next || {}), f = fitOf(q, days), st = FIT_ST[f.st] || ["–", "var(--line-2)"];
+  const slot = tacSlotOf(q);
+  return `<div class="sh-today"><span class="ft-s" style="--c:${st[1]}">${esc(st[0])}</span>
+    ${q.injured === "True" ? `<span class="chip">${esc(q.injury || "lesionado")}${q.injDays ? `, ${nDias(+q.injDays)}` : ""}</span>` : ""}
+    ${f.cond != null ? `<span class="chip">condição ${Math.round(f.cond)}%</span>` : ""}${f.sharp != null ? `<span class="chip">ritmo ${Math.round(f.sharp)}%</span>` : ""}
+    ${slot ? `<span class="chip">na sua tática: ${esc((PROFILES[slot] || {}).name || "")}${slot !== q.group ? " (improvisado)" : ""}</span>` : ""}</div>`;
+}
 // Nível do jogador em cada posição (1 a 20) e os atributos mais fortes, para quem tem atributos visíveis.
 function levelsBlock(p) {
   const slot = p.mine ? tacSlotOf(p) : null;
