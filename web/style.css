@@ -998,11 +998,29 @@ div.pitch-v, span.pitch-v { display: none; }
 /* Sua tática no FM */
 .tat .xi-top { align-items: flex-start; }
 .tat .xi-top .muted { display: block; font-size: 13px; margin-top: 2px; }
-.rl-h.tat-h, .rl-r.tat-r { grid-template-columns: minmax(140px, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr); }
-.tat-r .rl-c b { display: block; font-weight: 600; font-size: 13.5px; }
-.tat-r .rl-c small { color: var(--ink-3); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.tat-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 24px; align-items: start; margin-top: 12px; }
+.tat-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.tat-shape { font-size: 14px; color: var(--ink-2); } .tat-shape b { color: var(--ink); font-size: 16px; }
+.tat .xi-pitch { max-width: min(100%, calc(62vh * 105 / 68)); margin: 0 auto; }
+.tat-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); margin: 10px 0 0; }
+.tat-legend .fitdot { margin-left: 6px; } .tat-legend .fitdot:first-child { margin-left: 0; }
+.tat-ins { display: flex; flex-direction: column; gap: 10px; max-height: calc(62vh + 60px); overflow: auto; padding-right: 4px; }
+.tat-ins .sub-title { margin: 0 0 2px; }
+.ti { padding: 12px 14px; border-radius: 14px; background: var(--bg); box-shadow: inset 3px 0 0 var(--line-2); }
+.ti b { display: block; font-size: 14px; line-height: 1.3; } .ti p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ti.risk { box-shadow: inset 3px 0 0 var(--red); } .ti.warn { box-shadow: inset 3px 0 0 var(--amber); } .ti.ok { box-shadow: inset 3px 0 0 var(--green); } .ti.info { box-shadow: inset 3px 0 0 #6b8afd; }
+.tat-pt { margin: 22px 0 10px; }
+.tps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.tp { padding: 14px; border-radius: 16px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
+.tp-h .md-p { font-weight: 600; }
+.tp-l { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.tp-l small { color: var(--ink-3); font-size: 11.5px; grid-row: span 2; }
+.tp-l span { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; } .tp-l em { grid-column: 2; font-style: normal; font-size: 12px; color: var(--ink-3); }
+.tp-i { display: flex; flex-wrap: wrap; gap: 6px; } .tp-i .muted { font-size: 12px; }
+.tp .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--bg-2, #fff); box-shadow: var(--inset); }
+.tp-w { font-size: 12.5px; color: var(--ink-2); } .tp-w b { color: var(--red); }
 .fitdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-@media (max-width: 860px) { .rl-r.tat-r { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; } .rl-r.tat-r > * { grid-area: auto; } }
+@media (max-width: 1100px) { .tat-grid { grid-template-columns: minmax(0, 1fr); } .tat-ins { max-height: none; } }
 /* Responsivo */
 @media (max-width: 1360px) {
   .depths { grid-template-columns: repeat(2, minmax(0, 1fr)); }

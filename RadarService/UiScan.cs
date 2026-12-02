@@ -328,7 +328,7 @@ public static class UiScan
         return r;
     }
 
-    static bool Shown(VisualElement e)
+    public static bool Shown(VisualElement e)
     {
         for (var p = e; p != null; p = p.parent) { try { if (p.resolvedStyle.display == DisplayStyle.None || p.resolvedStyle.visibility == Visibility.Hidden || p.resolvedStyle.opacity < 0.05f) return false; } catch { } }
         return true;
@@ -364,6 +364,59 @@ public static class UiScan
             Go(panels[pi], 0);
         }
         return r;
+    }
+    // Caminhos de dados que a tela usa (propriedades BindingPath dos elementos SI/FM), com contagem: mostra de onde a tela tira cada número
+    static readonly Dictionary<Type, System.Reflection.PropertyInfo[]> PathProps = new();
+    public static Dictionary<string, int> BindingPaths(string filter)
+    {
+        var res = new Dictionary<string, int>(); int seen = 0;
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 90 || seen > 120000) return;
+            seen++;
+            string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+            if (tn.StartsWith("Binding") || tn.StartsWith("SI") || tn.StartsWith("FM") || tn.StartsWith("Bindable"))
+            {
+                var wt = AllTypes.FirstOrDefault(t => t.Name == tn);
+                if (wt != null)
+                {
+                    if (!PathProps.TryGetValue(wt, out var props))
+                        PathProps[wt] = props = wt.GetProperties().Where(p => p.GetIndexParameters().Length == 0 && (p.PropertyType.Name.Contains("BindingPath") || p.PropertyType.Name.Contains("BindingVariable") || p.PropertyType.Name.Contains("List"))).ToArray();
+                    if (props.Length > 0)
+                    {
+                        object typed = null; try { typed = Activator.CreateInstance(wt, e.Pointer); } catch { }
+                        if (typed != null)
+                            foreach (var p in props)
+                            {
+                                object v = null; try { v = p.GetValue(typed); } catch { }
+                                if (v == null) continue;
+                                var items = new List<object>();
+                                if (p.PropertyType.Name.Contains("List")) { try { var lt = v.GetType(); int c = (int)lt.GetProperty("Count").GetValue(v); for (int i = 0; i < c && i < 40; i++) items.Add(lt.GetProperty("Item").GetValue(v, new object[] { i })); } catch { } }
+                                else items.Add(v);
+                                foreach (var it in items)
+                                {
+                                    var s = Show(it);
+                                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s, "path:\"([^\"]+)\""))
+                                    {
+                                        var path = m.Groups[1].Value;
+                                        if (filter != "" && path.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                        res[path] = res.TryGetValue(path, out var n) ? n + 1 : 1;
+                                    }
+                                }
+                            }
+                    }
+                }
+            }
+            int k = 0; try { k = e.hierarchy.childCount; } catch { }
+            for (int i = 0; i < k; i++) { try { Go(e.hierarchy[i], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return res;
+    }
+    public static string ClickPitch(int k)
+    {
+        var l = Pitches(); if (k < 0 || k >= l.Count || l[k].btn == null) return "não há";
+        try { l[k].btn.TryCast<SI.Bindable.SIButton>().SimulateButtonClick(false); return $"clicado {l[k].player} {l[k].abbr}"; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
     }
     public static readonly List<VisualElement> Matched = new();   // elementos achados pelo filtro da última leitura
     // Fecha o painel aberto por cima da tela (o "X"), pelo mesmo evento do botão

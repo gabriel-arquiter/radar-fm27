@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **02/12/2026** · **v1.6.0** 🧠 **Leitura da tática:** além da função exata, o Radar lê as **instruções individuais** de cada jogador, os traços da função e os atributos-chave com o valor dele, e escreve a leitura da tática: quantos ficam atrás quando o time ataca, largura x infiltração, quem ataca a área, quem fica na frente sem a bola, jogador fraco na função (com a alternativa da própria vaga) e instrução que o jogador não tem atributo para cumprir. Novo layout: campo ao lado da leitura e um cartão por jogador.
 - **02/12/2026** · **v1.5.0** 🧩 **Sua tática no FM:** no Elenco, o botão Ler tática do FM abre Tácticas → Esquema Táctico no jogo e lê, nos dois campos do próprio FM (com e sem a bola), onde cada jogador fica, o nome exato da função e a "Capacidade para o Papel" que o FM dá a ele. Mostra quem está numa função em que o FM o acha fraco e qual função da lista da vaga ele faria melhor. Só lê: a tática não é alterada.
 - **02/12/2026** · **v1.4.0** 🏋️ **Aplicar no FM:** na página Treino, um botão troca no FM as sessões da semana pelas que o Radar sugere. Deixe o FM em Treino → Visão Geral: o Radar abre cada sessão, escolhe a categoria e a sessão e confirma, pelos botões do próprio jogo, e no fim confere no calendário o que ficou. Dia de jogo não é mexido.
 - **01/12/2026** · **v1.3.4** 🧯 Removida uma ferramenta de diagnóstico que podia derrubar o FM (o "espião" de telas). O Radar volta a só ler dados, sem nenhum gancho além do relógio do motor.

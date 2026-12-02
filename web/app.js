@@ -784,10 +784,10 @@ function referenceFor(p) {
 }
 
 // Troca de fase com animação: cada jogador desliza da posição antiga para a nova (FLIP).
-function switchPhase(ph) {
+function switchPhase(ph, key = "phase") {
   const before = new Map();
   document.querySelectorAll(".xi-pitch:not(.mini) .xi-dot[data-k]").forEach(d => before.set(d.closest(".xi-pitch").dataset.pk + "|" + d.dataset.k, d.getBoundingClientRect()));
-  S.phase = ph || ""; render();
+  S[key] = ph || ""; render();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   document.querySelectorAll(".xi-pitch:not(.mini) .xi-dot[data-k]").forEach(d => {
     const r0 = before.get(d.closest(".xi-pitch").dataset.pk + "|" + d.dataset.k); if (!r0) return;
@@ -960,7 +960,7 @@ function init() {
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
     if (t.closest("[data-train-apply]")) { applyTraining(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
-    const tph = t.closest("[data-tph]"); if (tph) { S.tph = tph.dataset.tph; render(); return; }
+    const tph = t.closest("[data-tph]"); if (tph) { switchPhase(tph.dataset.tph, "tph"); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }
     const ms_ = t.closest("[data-mt-side]"); if (ms_) { mtState().side = ms_.dataset.mtSide; render(); return; }
     const fm_ = t.closest("[data-formation]"); if (fm_) { S.formation = fm_.dataset.formation; persist(); render(); return; }
