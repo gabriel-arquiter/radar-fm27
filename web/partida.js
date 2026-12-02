@@ -176,7 +176,11 @@ function matchInsights(m, mine, opp) {
   const z = ms.zones || {}, zs = Object.entries(z).filter(([, v]) => v.n), out = zs.filter(([k]) => /^Outside/.test(k)).reduce((a, [, v]) => a + v.n, 0);
   if (ms.ShotAttempts) {
     const big = zs.sort((a, b) => b[1].n - a[1].n)[0];
-    I.push([out / ms.ShotAttempts > .45 ? "warn" : "ok", `${out} de ${ms.ShotAttempts} chutes de fora da área`, big ? `A zona mais usada foi ${ZONE_PT[big[0]].toLowerCase()} (${big[1].n} chutes, xG ${nf(big[1].xg, 2)}).` : ""]);
+    const many = out / ms.ShotAttempts > .45;
+    // titulares do jogo que chutam muito e têm Remates de Longe baixo: candidatos a "Rematar Menos"
+    const lsh = many ? (M.lu || []).map(r => (S.squad || []).find(q => q.uid === r.uid)).filter(q => q && q.group !== "GOL" && attr(q, "LongShots") != null && attr(q, "LongShots") <= 10 && (q.ShotsPer90 || 0) >= 1.5)
+      .sort((a, b) => (b.ShotsPer90 || 0) - (a.ShotsPer90 || 0)).slice(0, 3) : [];
+    I.push([many ? "warn" : "ok", `${out} de ${ms.ShotAttempts} chutes de fora da área`, `${big ? `A zona mais usada foi ${ZONE_PT[big[0]].toLowerCase()} (${big[1].n} chutes, xG ${nf(big[1].xg, 2)}). ` : ""}${lsh.length ? `No FM: Instruções de Jogador → Remates: Rematar Menos para ${lsh.map(q => `${shortName(q.name)} (Remates de Longe ${attr(q, "LongShots")}, ${nf(q.ShotsPer90, 1)} chutes por jogo)`).join(", ")}.` : many ? "Peça mais toques antes de finalizar: chute de fora quase nunca vira gol." : ""}`]);
   }
   const ft = s => ((s.passThirds || {}).FinalThirdPassesCompleted);
   if (ft(M) != null && ft(O) != null) I.push([ft(M) >= ft(O) ? "ok" : "warn", `Passes no terço final: ${ft(M)} × ${ft(O)}`, ft(M) >= ft(O) ? "O time chegou mais vezes perto da área com a bola." : "O adversário trocou mais passes perto da nossa área."]);
@@ -215,8 +219,8 @@ function ratingsCard(m, side) {
     <div class="rt">${lu.map(row).join("")}${nr.map(r => { const p = (S.squad || []).find(q => q.uid === r.uid) || { name: r.name, uid: r.uid };
       return `<div class="rt-r nr">${face(p, "sm")}<span class="rt-n">${esc(r.name)}${evIcons(r.ev)}</span><span class="muted">sem nota (pouco tempo em campo)</span><b>–</b></div>`; }).join("")}</div>
     ${praise.length || crit.length ? `<div class="tips rt-tips">
-      ${praise.length ? `<div class="tip alert renew"><b>Elogie: ${praise.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota ${praise.map(r => r.rating.toFixed(1).replace(".", ",")).join(" e ")}. Um elogio em conversa individual sobe a moral e a confiança.</p></div>` : ""}
-      ${crit.length ? `<div class="tip alert sell"><b>Cobre: ${crit.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota abaixo de 6,5. ${m.comp && /amist|amig/i.test(m.comp) ? "Em amistoso, prefira uma cobrança leve: a moral pesa mais que o resultado." : "Uma cobrança em conversa individual pode reagir; evite com quem já está com moral baixa."}</p></div>` : ""}
+      ${praise.length ? `<div class="tip alert renew"><b>Elogie: ${praise.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota ${praise.map(r => r.rating.toFixed(1).replace(".", ",")).join(" e ")}. Um elogio sobe a moral e a confiança. No FM: ficha do jogador, opção Elogiar.</p></div>` : ""}
+      ${crit.length ? `<div class="tip alert sell"><b>Cobre: ${crit.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota abaixo de 6,5. ${m.comp && /amist|amig/i.test(m.comp) ? "Em amistoso, prefira uma cobrança leve: a moral pesa mais que o resultado." : "Uma cobrança pode reagir; evite com quem já está com moral baixa."} No FM: ficha do jogador, opção Criticar.</p></div>` : ""}
     </div>` : ""}</div>`;
 }
 

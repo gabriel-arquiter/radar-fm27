@@ -459,10 +459,11 @@ function weekPlan(mode, tat, prep, cup, days) {
       else { ss = ["Conditioning", T1, "Individual Development"]; tag = d < 0 ? `D+${-d}` : ""; }
     }
     // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)
+    if (mode === "pre" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
     if (games.has(i)) { ss = ["Rest", "Match", "Rest"]; tag = games.get(i); }
     else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" ? "Rest" : "Individual Development"]; tag = tag ? tag + " · após o jogo" : "após o jogo"; }
     else ss = ss.map(x => x === "Recovery" ? "Rest" : x);
-    out.push([lab(i, mode === "pre" && !games.has(i) && !games.has(i - 1) ? "" : tag), ss]);
+    out.push([lab(i, mode === "pre" && !games.has(i) && !games.has(i - 1) && tag !== "véspera" ? "" : tag), ss]);
   }
   return out;
 }
@@ -485,7 +486,7 @@ function pageTraining() {
   const tat = [...new Set(units.map(u => u.tat))];
   const firstReal = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).find(x => !x.friendly), dReal = firstReal ? firstReal.days : null;
   const days = daysToMatch(nx);
-  const mode = days == null || days > 10 ? "pre" : "match";
+  const mode = days == null || days > 10 || (isFriendly(nx.competition) && dReal != null && dReal > 21) ? "pre" : "match";
   const tips = nx.opponent ? rivalTips(sq, S.opp || [], nx) : [];
   const prep = matchPrepFor(tips, nx);
   const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
@@ -493,7 +494,7 @@ function pageTraining() {
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "pre"
-    ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
+    ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}${dReal != null && dReal > 21 ? ` e estreia oficial em ${nDias(dReal)}` : ""}: semana de pré-temporada, com base física e entrosamento. O amistoso entra como jogo de ritmo, sem preparação específica. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
