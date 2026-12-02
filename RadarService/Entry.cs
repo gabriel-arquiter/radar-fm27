@@ -25,6 +25,8 @@ public static class Entry
         catch { }
 
         // 2) Remove escutas antigas dos testes.
+        // o espião de bindings (removido em 1.3.4) derrubou o FM: desfaz qualquer gancho que tenha sobrado no processo
+        try { new Harmony("radar.spy").UnpatchSelf(); } catch { }
         try { new Harmony("radar.cleanup").Unpatch(AccessTools.Method(typeof(FM.GamePlugin.GameInteropSubsystem), "OpenChannel"), HarmonyPatchType.All, "*"); } catch { }
 
         // 3) Sobe o motor (thread do jogo) e o servidor (thread própria).

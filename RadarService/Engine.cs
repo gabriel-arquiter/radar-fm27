@@ -57,7 +57,6 @@ public class Engine
     public readonly ConcurrentQueue<(string path, int val)> SetQueue = new();
     // diagnóstico: entra em objetos aninhados (dicionário por chave, lista por índice) e guarda o valor como nó
     public readonly ConcurrentQueue<(string path, long[] steps, string node)> DigQueue = new();
-    public (int secs, string filter) SpyRequest;
     public readonly ConcurrentDictionary<string, string> ProbeResults = new();
     readonly List<(string path, int at)> probing = new();               // muda sempre que as linhas mudam (a página recarrega)
     public volatile string Note = "";      // aviso para a página (ex.: leitura incompleta descartada)
@@ -127,7 +126,6 @@ public class Engine
         frame++;
         if (squadRetryAt > 0 && frame >= squadRetryAt) { squadRetryAt = 0; SquadRequested = true; }
         // gravador de caminhos da interface (diagnóstico); o patch é aplicado na thread do jogo
-        if (SpyRequest.secs > 0) { var r = SpyRequest; SpyRequest = (0, ""); Spy.Start(r.secs, r.filter); }
         // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
         while (DigQueue.TryDequeue(out var dg))
         {

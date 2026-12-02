@@ -253,13 +253,6 @@ public class Server
             switch (kv[0]) { case "light": engine.LightBatch = (int)tv; break; case "full": engine.FullBatch = (int)tv; break; case "minwait": engine.MinWait = (int)tv; break; case "stable": engine.StableNeed = (int)tv; break; case "budget": engine.ScanBudgetMs = tv; break; default: return Json(new { ok = false }); }
             return Json(new { ok = true });
         }
-        if (url == "/api/_spylog") return ("200 OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(string.Join('\n', Spy.Log)));
-        if (url.StartsWith("/api/_spy/"))
-        {
-            var parts = url.Substring(10).Split('/');
-            if (int.TryParse(parts[0], out var secs)) { engine.SpyRequest = (secs, parts.Length > 1 ? parts[1] : ""); return Json(new { ok = true }); }
-            return Json(new { ok = false });
-        }
         if (url.StartsWith("/api/_set/"))
         {
             var kv = url.Substring(10); var eq = kv.LastIndexOf('=');

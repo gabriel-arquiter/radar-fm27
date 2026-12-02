@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.3.4** 🧯 Removida uma ferramenta de diagnóstico que podia derrubar o FM (o "espião" de telas). O Radar volta a só ler dados, sem nenhum gancho além do relógio do motor.
 - **01/12/2026** · **v1.3.3** 🔄 Quando um jogo termina ou o próximo adversário muda, o Radar relê elenco, adversário e calendário na hora, e nunca mostra escudo ou dados do adversário anterior.
 - **01/12/2026** · **v1.3.2** 🧭 Campo com/sem bola corrigido: goleiro sempre no centro, ninguém sobreposto (nas 4 formações), só funções que existem para a vaga numa linha de quatro (Central Aberto só com três zagueiros) e "Médio de Cobertura Lateral" reconhecido como função do meio.
 - **01/12/2026** · **v1.3.1** 📐 No campo, cada função fica na sua linha do FM27 (ex.: Médio Área-a-Área na linha do meio defensivo), em vez de deslocar a partir da vaga.
