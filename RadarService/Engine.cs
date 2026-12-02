@@ -263,6 +263,9 @@ public class Engine
             // a data do jogo traz a hora também (byte de baixo): o elenco só é relido quando muda o DIA
             var day = DecodeDay(d)?.ToString("yyyy-MM-dd") ?? d;
             if (d != "") { if (dayKey != "" && day != dayKey) SquadRequested = true; dayKey = day; SetDay(d); }
+            // próximo adversário mudou (acabou um jogo, ou entrou um amistoso no calendário): relê elenco, adversário e calendário já
+            var opp = fm.Text(TeamPath + ".NextMatchOpponent.Name");
+            if (opp != "" && Next.TryGetValue("opponent", out var known) && known != "" && opp != known) SquadRequested = true;
             var fx = fm.Text(MatchReader.L + ".FixtureDate");
             var fk = fx + "|" + fm.Text(MatchReader.L + ".Result");
             if (fx.Contains("Data1") && fk != lastFixtureKey && matchIt == null)
@@ -285,6 +288,7 @@ public class Engine
                     res["mine"] = (res.GetValueOrDefault("home") as string) == HumanClub ? "home" : (res.GetValueOrDefault("away") as string) == HumanClub ? "away" : null;
                     Matches.Add(HumanClub, HumanName, res);
                     MatchRev++;
+                    SquadRequested = true;   // depois do jogo: condição, ritmo, notas e o próximo adversário mudam
                 }
                 matchIt = null; matchJob = null;
                 if (Phase == "lendo a última partida") Phase = "pronto";

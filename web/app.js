@@ -221,7 +221,7 @@ async function loadData() {
     // 1) elenco, adversário, histórico e partidas (pequenos): as telas do time aparecem na hora
     const [squad, opp, hist, matches] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })),
       getJson("/api/history").catch(() => null), getJson("/api/matches").catch(() => [])]);
-    S.opp = opp.players || [];
+    S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
     S.hist = hist;
     S.matches = cleanMatches(matches);
     S.squad = squad.map(p => ({ ...p, group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
@@ -256,7 +256,7 @@ async function loadSquad() {
   // o histórico é gravado logo depois da leitura do elenco
   const [squad, opp, hist] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })), new Promise(r => setTimeout(r, 800)).then(() => getJson("/api/history")).catch(() => S.hist)]);
   S.hist = hist;
-  S.opp = opp.players || [];
+  S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
   S.squad = squad.map(p => ({ ...p, group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
 }
@@ -488,6 +488,7 @@ function noDataState() {
 
 // ---------- Páginas ----------
 function render() {
+  S.opp = oppFor(S.status && S.status.next);   // o próximo jogo pode ter mudado desde a última leitura do adversário
   const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : EL_TABS.some(t => t[0] === S.page) ? "elenco" : S.page;
   document.querySelectorAll(".navpill a").forEach(a => a.classList.toggle("on", a.dataset.page === navPage));
   const v = $("view");
@@ -555,6 +556,13 @@ function pageHome() {
 }
 
 const oppClubUid = () => ((S.opp || []).find(p => p.clubUid) || {}).clubUid;
+// elenco do adversário só vale se for do próximo adversário (entre o fim de um jogo e a releitura, ainda é o do anterior)
+function oppFor(nx) {
+  const list = S.oppRaw || [], name = nx && nx.opponent;
+  if (!name || !list.length) return [];
+  const clubs = list.map(p => p.club).filter(Boolean);
+  return !clubs.length || clubs.filter(c => c === name).length >= clubs.length / 2 ? list : [];
+}
 function rivalCard(nx, link = true) {
   if (!nx || !nx.opponent) return `<div class="big rival"><div class="title">Próximo jogo</div><p>Aparece aqui assim que o Radar ler o calendário do seu time.</p></div>`;
   const a = +nx.myRep || 0, b = +nx.opponentRep || 0, mx = Math.max(a, b, 1);
