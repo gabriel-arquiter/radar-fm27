@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **02/12/2026** · **v1.4.0** 🏋️ **Aplicar no FM:** na página Treino, um botão troca no FM as sessões da semana pelas que o Radar sugere. Deixe o FM em Treino → Visão Geral: o Radar abre cada sessão, escolhe a categoria e a sessão e confirma, pelos botões do próprio jogo, e no fim confere no calendário o que ficou. Dia de jogo não é mexido.
 - **01/12/2026** · **v1.3.4** 🧯 Removida uma ferramenta de diagnóstico que podia derrubar o FM (o "espião" de telas). O Radar volta a só ler dados, sem nenhum gancho além do relógio do motor.
 - **01/12/2026** · **v1.3.3** 🔄 Quando um jogo termina ou o próximo adversário muda, o Radar relê elenco, adversário e calendário na hora, e nunca mostra escudo ou dados do adversário anterior.
 - **01/12/2026** · **v1.3.2** 🧭 Campo com/sem bola corrigido: goleiro sempre no centro, ninguém sobreposto (nas 4 formações), só funções que existem para a vaga numa linha de quatro (Central Aberto só com três zagueiros) e "Médio de Cobertura Lateral" reconhecido como função do meio.
@@ -124,14 +125,15 @@ Toda vez que abre, o app confere se há uma versão nova aqui no GitHub. Se houv
 
 ## 🛡️ É trapaça?
 
-Não. O Radar só **lê** o que o FM já mostra nas telas dele e organiza isso em análise.
+Não. O Radar **lê** o que o FM já mostra nas telas dele e organiza isso em análise. A única coisa que ele faz no jogo é aplicar o treino, e só quando você pede.
 
 | | O Radar |
 |---|---|
 | Atributos de jogadores que o seu olheiro não conhece | ❌ Continuam escondidos, igual no jogo. A tela do adversário mostra quantos o olheiro conhece e pede para mandar observar. |
 | Estatísticas da temporada (gols, npxG, passes, pressões...) | ✅ O FM deixa abertas para qualquer jogador. O Radar compara todos de uma vez. |
 | Condição, ritmo, treino, partidas do seu time | ✅ É o que o FM já te mostra, transformado em recomendação. |
-| Alterar o save, o treino ou a tática | ❌ Nunca. Só leitura. A decisão é sempre sua, dentro do jogo. |
+| Alterar o save ou a tática | ❌ Nunca. |
+| Treino | ✅ Só quando você clica em **Aplicar no FM**: o Radar usa os botões da própria tela de treino do FM, como você faria à mão. Nada é escrito direto nos dados do jogo. |
 | Mandar dados para fora do PC | ❌ Nada sai do seu computador. A página roda em `127.0.0.1` e só ela lê os dados: outros sites abertos no navegador são bloqueados. |
 | Atualização | ✅ O app só confere a versão nova aqui no GitHub e só aplica pacotes assinados por quem publica o Radar. |
 

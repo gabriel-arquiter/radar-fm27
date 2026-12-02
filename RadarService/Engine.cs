@@ -57,6 +57,10 @@ public class Engine
     public readonly ConcurrentQueue<(string path, int val)> SetQueue = new();
     // diagnóstico: entra em objetos aninhados (dicionário por chave, lista por índice) e guarda o valor como nó
     public readonly ConcurrentQueue<(string path, long[] steps, string node)> DigQueue = new();
+    // diagnóstico só de leitura: lista os eventos da tela aberta do FM (UiScan)
+    public volatile string UiScanRequested; public volatile string UiScanResult = "";
+    public volatile int UiClickRequested = -1;
+    public volatile string UiActionRequested;   // "opcoes", "sel:<i>", "confirmar", "cancelar"
     public readonly ConcurrentDictionary<string, string> ProbeResults = new();
     readonly List<(string path, int at)> probing = new();               // muda sempre que as linhas mudam (a página recarrega)
     public volatile string Note = "";      // aviso para a página (ex.: leitura incompleta descartada)
@@ -127,6 +131,19 @@ public class Engine
         if (squadRetryAt > 0 && frame >= squadRetryAt) { squadRetryAt = 0; SquadRequested = true; }
         // gravador de caminhos da interface (diagnóstico); o patch é aplicado na thread do jogo
         // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
+        // aplicar o treino sugerido pelos controles da tela de treino do FM
+        { var was = TrainApply.State; TrainApply.Tick(); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
+        if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
+        if (UiActionRequested != null)
+        {
+            var a = UiActionRequested; UiActionRequested = null;
+            UiScanResult = a == "opcoes" ? UiScan.PickerOptions() : a == "cats" ? UiScan.Categories() : a.StartsWith("cat:") && int.TryParse(a.Substring(4), out var ci) ? UiScan.CategorySelect(ci) : a.StartsWith("sel:") && int.TryParse(a.Substring(4), out var si) ? UiScan.PickerSelect(si)
+                : a == "confirmar" ? UiScan.PickerButton(true) : a == "cancelar" ? UiScan.PickerButton(false)
+                : a == "arvore" ? UiScan.PickerTree() : a.StartsWith("dia:") && int.TryParse(a.Substring(4), out var di) ? UiScan.CardAncestors(di)
+                : a.StartsWith("dado:") && int.TryParse(a.Substring(5), out var dd) ? UiScan.CardData(dd)
+                : a == "calendario" ? UiScan.Calendar() : "ação desconhecida";
+        }
+        if (UiClickRequested >= 0) { var k = UiClickRequested; UiClickRequested = -1; UiScanResult = UiScan.ClickCard(k); }
         while (DigQueue.TryDequeue(out var dg))
         {
             try

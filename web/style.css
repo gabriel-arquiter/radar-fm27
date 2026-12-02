@@ -873,6 +873,13 @@ div.pitch-v, span.pitch-v { display: none; }
 
 /* Treino: FM x sugestão */
 .tdiff { margin-bottom: 16px; }
+.tr-apply { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 0 4px; border-top: 1px solid var(--line); }
+.tr-apply .muted { font-size: 13px; flex: 1 1 260px; }
+.tr-st { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--bg); font-size: 13.5px; }
+.tr-st.on b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent, #2f7d4f); animation: trp 1s ease-in-out infinite alternate; }
+.tr-st.bad b { color: #b3412e; }
+.tr-st ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); }
+@keyframes trp { from { opacity: .3; } to { opacity: 1; } }
 .td-r { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .td-r.same { opacity: .7; }
 .td-d b { display: block; font-size: 14px; } .td-d small { color: var(--ink-3); font-size: 12px; }

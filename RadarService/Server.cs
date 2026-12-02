@@ -105,6 +105,8 @@ public class Server
                         ? Json(new { ok = true, phase = engine.Phase })   // sem nada do save
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
+                // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
+                else if (url.StartsWith("/api/train/apply/") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else res = Route(url);
                 var (status, type, body) = res;
                 // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
@@ -242,6 +244,13 @@ public class Server
             case "/api/ping":
                 return Json(new { ok = true, phase = engine.Phase });
         }
+        if (url == "/api/train/status") return Json(TrainApply.Status());
+        if (url.StartsWith("/api/train/apply/"))
+        {
+            if (TrainApply.State == "aplicando") return Json(new { ok = false, error = "já está aplicando" });
+            TrainApply.Request = url.Substring(17);
+            return Json(new { ok = true });
+        }
         if (url.StartsWith("/api/_") && !Dev) return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
         if (url == "/api/_stop") { Stop(); return Json(new { ok = true }); }
         if (url == "/api/_probe") return Json(engine.ProbeResults);
@@ -260,6 +269,10 @@ public class Server
             return Json(new { ok = false });
         }
         // /api/_dig/<caminho>|<passo,passo,...>|<nó>: passo = chave do dicionário ou índice da lista
+        if (url.StartsWith("/api/_ui/")) { engine.UiScanResult = ""; engine.UiScanRequested = url.Substring(9); return Json(new { ok = true }); }
+        if (url.StartsWith("/api/_uiclick/") && int.TryParse(url.Substring(14), out var ck)) { engine.UiScanResult = ""; engine.UiClickRequested = ck; return Json(new { ok = true }); }
+        if (url.StartsWith("/api/_uiact/")) { engine.UiScanResult = ""; engine.UiActionRequested = url.Substring(12); return Json(new { ok = true }); }
+        if (url == "/api/_ui") return ("200 OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(engine.UiScanResult ?? ""));
         if (url.StartsWith("/api/_dig/"))
         {
             var parts = url.Substring(10).Split('|');

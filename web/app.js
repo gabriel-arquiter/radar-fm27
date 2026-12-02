@@ -222,6 +222,7 @@ async function loadData() {
     const [squad, opp, hist, matches] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })),
       getJson("/api/history").catch(() => null), getJson("/api/matches").catch(() => [])]);
     S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
+    getJson("/api/train/status").then(t => { if (t && t.cal && Object.keys(t.cal).length) { S.trainCal = t.cal; if (S.page === "treino") render(); } }).catch(() => {});
     S.hist = hist;
     S.matches = cleanMatches(matches);
     S.squad = squad.map(p => ({ ...p, group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
@@ -956,6 +957,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
+    if (t.closest("[data-train-apply]")) { applyTraining(); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }
     const ms_ = t.closest("[data-mt-side]"); if (ms_) { mtState().side = ms_.dataset.mtSide; render(); return; }
     const fm_ = t.closest("[data-formation]"); if (fm_) { S.formation = fm_.dataset.formation; persist(); render(); return; }

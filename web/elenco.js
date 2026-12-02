@@ -254,6 +254,8 @@ const FM_NAME = {
   "Line of Engagement": "Linha de pressão", "Pressing Intensity": "Intensidade da pressão", "Pressing Trap": "Armadilha de pressão",
   "Out Of Possession Shape": "Formação sem posse de bola", "Ball Progression": "Progressão com bola", "Defensive Positioning": "Posicionamento defensivo",
   "Corners": "Cantos", "Match": "Jogo", "Friendly": "Jogo",
+  "Team Bonding": "Coesão da equipa", "Press Avoidance": "Evitar fazer pressão", "Final Third": "Terço final", "Defensive Block": "Bloco defensivo",
+  "Defensive Engagement": "Compromisso defensivo", "Free Kicks": "Livres", "Penalties": "Penáltis",
 };
 const fmName = k => FM_NAME[k] || (SESSION[k] || [k])[0];
 const normS = t => fold(t).replace(/[^a-z]/g, "");
@@ -261,20 +263,52 @@ const normS = t => fold(t).replace(/[^a-z]/g, "");
 // Semana do FM (status.training.week: dia + 3 sessões, segunda a domingo) x plano do Radar, dia a dia.
 function trainingDiff(plan) {
   const tr = S.status.training || {}, wk = tr.week || [];
+  S.trainChanges = [];
   if (wk.length < 28) return "";
   const base = gameDay(), dow = (base.getDay() + 6) % 7;   // 0 = segunda
-  const rows = [];
+  const rows = [], iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   for (let i = 0; dow + i < 7 && i < plan.length; i++) {
-    const fmS = wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
-    const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k) })).filter(x => normS(x.from) !== normS(x.to));
+    // o calendário lido na tela de treino vale mais que o resumo da semana (que o FM só atualiza depois)
+    const live = (S.trainCal || {})[iso(i)];
+    const fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
+    const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to));
     rows.push({ label: plan[i][0], fmS, rd, ch });
   }
   const n = rows.reduce((a, r) => a + r.ch.length, 0);
+  // o que dá para o Radar trocar sozinho no FM (dia de jogo fica como está)
+  S.trainChanges = rows.flatMap(r => r.ch).filter(c => !/^jogo$/i.test(c.from) && !/^jogo$/i.test(c.to)).map(c => ({ date: c.date, slot: c.j, name: c.to }));
   return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
       <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
       <div class="td-s">${r.ch.length ? r.ch.map(c => `<span class="td-c"><small>Sessão ${c.j + 1}</small><s>${esc(c.from)}</s><i>→</i><b>${abbrLong(esc(c.to))}</b></span>`).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
-    <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Clique na sessão no Calendário do FM e escolha o nome em negrito. Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
+    ${S.trainChanges.length ? `<div class="tr-apply"><button class="btn primary" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" ? " disabled" : ""}>Aplicar no FM</button>
+      <span class="muted">Deixe o FM aberto em Treino → Visão Geral. O Radar troca as ${S.trainChanges.length} sessões pelos botões do próprio jogo; salve o jogo antes, se quiser poder voltar.</span></div>` : ""}
+    <div class="tr-run">${trainRunHtml()}</div>
+    <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
+}
+function trainRunHtml() {
+  const r = S.trainRun; if (!r) return "";
+  const head = r.state === "aplicando" ? `Aplicando no FM… ${(r.done || 0) + (r.skipped || 0) + (r.failed || 0)} de ${r.total || "?"}`
+    : r.state === "concluído" ? (r.done ? `Pronto: ${r.done} ${r.done === 1 ? "sessão trocada" : "sessões trocadas"} no FM.` : "Nada a trocar: o FM já está com essas sessões.")
+    : r.state === "concluído com falhas" ? `${r.done} trocada${r.done === 1 ? "" : "s"}, ${r.failed} não ${r.failed === 1 ? "foi" : "foram"}.` : (r.log || [])[0] || "Não deu para aplicar.";
+  return `<div class="tr-st ${r.state === "aplicando" ? "on" : r.failed || r.state === "erro" ? "bad" : "ok"}"><b>${esc(head)}</b>${(r.log || []).length ? `<ul>${r.log.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
+}
+async function applyTraining() {
+  const list = S.trainChanges || []; if (!list.length || (S.trainRun && S.trainRun.state === "aplicando")) return;
+  const show = () => { const el = document.querySelector(".tr-run"); if (el) el.innerHTML = trainRunHtml(); const b = document.querySelector("[data-train-apply]"); if (b) b.disabled = S.trainRun.state === "aplicando"; };
+  const st0 = await getJson("/api/train/status").catch(() => ({ id: -1 }));
+  const req = list.map(c => `${c.date}.${c.slot}.${c.name}`).join("|");
+  const r = await fetch("/api/train/apply/" + encodeURIComponent(req), { cache: "no-store", headers: { "X-Radar": "1" } }).then(x => x.json()).catch(() => null);
+  if (!r || !r.ok) { S.trainRun = { state: "erro", log: [r && r.error ? `O Radar ${r.error}.` : "Não consegui falar com o Radar."] }; show(); return; }
+  S.trainRun = { state: "aplicando", total: list.length, done: 0, log: [] }; show();
+  for (const t0 = Date.now(); Date.now() - t0 < 180000;) {
+    await new Promise(res => setTimeout(res, 700));
+    const st = await getJson("/api/train/status").catch(() => null);
+    if (!st || (st.id === st0.id && st.state !== "aplicando")) continue;   // ainda não começou
+    S.trainRun = st; show();
+    if (st.state !== "aplicando") { if (st.cal) { S.trainCal = st.cal; render(); } break; }
+  }
+  if (S.trainRun.state === "aplicando") { S.trainRun = { ...S.trainRun, state: "erro", log: ["O FM não respondeu a tempo. Confira o calendário no jogo."] }; show(); }
 }
 
 const CAT_NAME = { tat: "Entendimento tático", jogo: "Preparação de jogo", dev: "Desenvolvimento", fis: "Físico", rec: "Recuperação", ext: "Extracampo", match: "Jogo" };
