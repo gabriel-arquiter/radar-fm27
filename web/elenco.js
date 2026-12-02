@@ -293,11 +293,12 @@ function trainingDiff(plan) {
   S.trainChanges = [];
   if (wk.length < 28) return "";
   const base = gameDay(), dow = (base.getDay() + 6) % 7;   // 0 = segunda
-  const rows = [], iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const rows = [], fmAt = {}, iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   for (let i = 0; dow + i < 7 && i < plan.length; i++) {
     // o calendário lido na tela de treino vale mais que o resumo da semana (que o FM só atualiza depois)
     const live = (S.trainCal || {})[iso(i)];
     const fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
+    fmS.forEach((s, j) => { if (s) fmAt[`${iso(i)}.${j}`] = s; });
     // dia de jogo não se mexe: a sessão "Jogo" fica fora das trocas (e da contagem)
     const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to) && !/^jogo$/i.test(x.from) && !/^jogo$/i.test(x.to));
     rows.push({ label: plan[i][0], fmS, rd, ch });
@@ -307,6 +308,13 @@ function trainingDiff(plan) {
   S.trainChanges = rows.flatMap(r => r.ch).map(c => ({ date: c.date, slot: c.j, name: c.to, from: c.from, key: `${c.date}.${c.j}` }));
   S.trainOff = S.trainOff || new Set();
   const chosen = S.trainChanges.filter(c => !S.trainOff.has(c.key));
+  if (S.trainUndo && !(S.trainRun && S.trainRun.state === "aplicando")) {
+    const keep = S.trainUndo.filter(c => { const now = fmAt[`${c.date}.${c.slot}`]; return now == null || normS(now) === normS(c.name); });
+    if (keep.length !== S.trainUndo.length) {
+      S.trainUndo = keep.length ? keep : null; if (!keep.length) S.trainUndoAt = null;
+      if (keep.length) localStorage.setItem("radar.trainUndo", JSON.stringify({ at: S.trainUndoAt, club: S.status.club, list: keep })); else localStorage.removeItem("radar.trainUndo");
+    }
+  }
   return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
       <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
@@ -325,7 +333,8 @@ function trainRunHtml() {
   const head = r.state === "aplicando" ? `Aplicando no FM… ${(r.done || 0) + (r.skipped || 0) + (r.failed || 0)} de ${r.total || "?"}`
     : r.state === "concluído" ? (r.done ? `Pronto: ${r.done} ${r.done === 1 ? "sessão trocada" : "sessões trocadas"} no FM.` : "Nada a trocar: o FM já está com essas sessões.")
     : r.state === "concluído com falhas" ? `${r.done} trocada${r.done === 1 ? "" : "s"}, ${r.failed} não ${r.failed === 1 ? "foi" : "foram"}.` : (r.log || [])[0] || "Não deu para aplicar.";
-  return `<div class="tr-st ${r.state === "aplicando" ? "on" : r.failed || r.state === "erro" ? "bad" : "ok"}"><b>${esc(head)}</b>${(r.log || []).length ? `<ul>${r.log.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
+  const items = (r.log || []).slice(["aplicando", "concluído", "concluído com falhas"].includes(r.state) ? 0 : 1);
+  return `<div class="tr-st ${r.state === "aplicando" ? "on" : r.failed || r.state === "erro" ? "bad" : "ok"}"><b>${esc(head)}</b>${items.length ? `<ul>${items.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
 }
 async function applyTraining(undo = false) {
   const list = undo ? (S.trainUndo || []).map(c => ({ ...c, name: c.from, from: c.name })) : (S.trainChanges || []).filter(c => !(S.trainOff || new Set()).has(c.key));
@@ -343,8 +352,14 @@ async function applyTraining(undo = false) {
     if (!st || (st.id === st0.id && st.state !== "aplicando")) continue;   // ainda não começou
     S.trainRun = st; show();
     if (st.state !== "aplicando") {
-      S.trainUndo = undo ? null : list.filter(c => c.from && !/^[–-]$/.test(c.from));
-      S.trainUndoAt = undo ? null : new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      // o que o FM fez com cada sessão, pelo registro: ✓ trocou, = já estava, ✗ não aceitou, – pulou (o ✗ da conferência final vem depois do ✓)
+      const mark = {}, key = c => `${c.date.slice(5)}.${c.slot}`;
+      (st.log || []).forEach(l => { const m = /^([✓✗=–])\s(\d\d)\/(\d\d) sessão (\d)/.exec(l); if (m) mark[`${m[3]}-${m[2]}.${m[4] - 1}`] = m[1]; });
+      if (undo) { S.trainUndo = (S.trainUndo || []).filter(c => !/[✓=]/.test(mark[key(c)] || "")); if (!S.trainUndo.length) S.trainUndo = S.trainUndoAt = null; }
+      else {
+        const did = list.filter(c => mark[key(c)] === "✓" && c.from && !/^[–-]$/.test(c.from));
+        if (did.length) { S.trainUndo = did; S.trainUndoAt = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+      }
       // guardado no navegador: o "Desfazer" continua lá depois de recarregar a página
       if (S.trainUndo && S.trainUndo.length) localStorage.setItem("radar.trainUndo", JSON.stringify({ at: S.trainUndoAt, club: S.status.club, list: S.trainUndo })); else localStorage.removeItem("radar.trainUndo");
       if (st.cal) S.trainCal = st.cal; render(); break; }

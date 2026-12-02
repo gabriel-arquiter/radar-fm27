@@ -5,7 +5,7 @@
 // Grupos de abas: cada item do menu é um momento do jogo
 const NAV_GROUPS = {
   proximo: { label: "Próximo jogo", tabs: [["proximo", "Resumo"], ["adversario", "Adversário"], ["condicao", "Condição"], ["minutagem", "Rodízio"]] },
-  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["evolucao", "Evolução"], ["financas", "Folha e contratos"]] },
+  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["financas", "Folha e contratos"]] },
   analise: { label: "Análise", tabs: [["partidas", "Partidas"], ["datahub", "Data Hub"]] },
 };
 const groupOfPage = page => Object.keys(NAV_GROUPS).find(k => NAV_GROUPS[k].tabs.some(t => t[0] === page)) || null;
@@ -79,7 +79,7 @@ function pageNext() {
   const posTxt = p => { const g = slotOfP.get(p) || p.group, imp = g !== p.group && outOfPos(p.group, g) >= 1; return `${esc(g !== p.group ? `${(PROFILES[p.group] || {}).short || ""} → ${(PROFILES[g] || {}).short || ""}` : (PROFILES[g] || {}).short || "")}${imp ? " · improvisado" : ""}`; };
   const xiCard = `<div class="card-plain"><div class="xi-top"><h2 class="card-title">${fromFM ? "Seus 11 no FM" : "Time ideal pelos atributos"}</h2><span class="muted">${fromFM ? `tática lida ${esc(readWhen(t.readAt))}` : "leia a tática em Time para usar a sua"}</span></div>
     <div class="nx-xi">${list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)).map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="nx-p" data-open="${p.idx}">${face(p, "sm")}<span class="nx-t"><b>${esc(shortName(p.name))}</b><small>${posTxt(p)}${f.cond != null ? ` · ${Math.round(f.cond)}%` : ""}</small></span><span class="nx-st" style="--c:${st[1]}">${esc(st[0])}</span></button>`; }).join("")}</div></div>`;
-  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter((x, i) => !/^Mande observar/.test(x[0]) && !(i === 0 && usedTip)).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `<p class="note">${known < 5 ? "Sem atributos deles ainda: peça o relatório do adversário e esta lista se preenche." : "Sem leitura do adversário ainda."}</p>`}
+  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter((x, i) => !/^Mande observar/.test(x[0]) && !(i === 0 && usedTip)).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `${oppFacts()}<p class="note">${known < 5 ? "Sem atributos deles ainda: peça o relatório do adversário (Recrutamento → Adversário) e as dicas por setor aparecem aqui." : "Sem leitura do adversário ainda."}</p>`}
     <a class="btn" href="#adversario">Ver o adversário em detalhe<svg><use href="#i-arrow"/></svg></a></div>`;
   const nextCards = `<div class="home-grid astart">${xiCard}${tipsCard}</div>`;
   const cal = calendarCard();
@@ -124,4 +124,16 @@ function liveBanner() {
   return `<a class="card-plain live-now" href="#aovivo"><span class="ln-k"><i class="lv-dot on"></i>Jogo rolando · ${esc(L.matchTime || "")}</span>
     <b class="ln-s">${esc(L.matchHomeTeamName || "")} ${L.matchHomeScore ?? 0} × ${L.matchAwayScore ?? 0} ${esc(L.matchAwayTeamName || "")}</b>
     ${first ? `<span class="ln-d">${first.title}</span>` : `<span class="ln-d">Nada a mexer agora</span>`}<span class="btn sm">Abrir o Ao vivo<svg><use href="#i-arrow"/></svg></span></a>`;
+}
+
+// O que já dá para dizer do adversário sem relatório: idade e tamanho do elenco (vêm na lista de jogadores dele)
+function oppFacts() {
+  const op = (S.opp || []).filter(p => p.age), sq = (S.squad || []).filter(p => p.age);
+  if (op.length < 8) return "";
+  const avg = L => L.reduce((a, p) => a + p.age, 0) / L.length, ao = avg(op), am = sq.length ? avg(sq) : null;
+  const u20 = op.filter(p => p.age <= 19).length, o30 = op.filter(p => p.age >= 30).length;
+  const read = ao < 20 ? `Elenco de base: ${u20} de ${op.length} têm 19 anos ou menos. Times assim costumam ter menos força, resistência e experiência: pressione alto e imponha ritmo.`
+    : ao >= 29 ? `Elenco veterano: ${o30} de ${op.length} têm 30 anos ou mais. Jogo de intensidade e transições rápidas tende a cansá-los no segundo tempo.`
+    : `Elenco de idade média ${nf(ao, 1)} anos.`;
+  return `<div class="op-f"><span><small>Jogadores</small><b>${op.length}</b></span><span><small>Idade média</small><b>${nf(ao, 1)}</b>${am != null ? `<small>a sua: ${nf(am, 1)}</small>` : ""}</span><span><small>Até 19 anos</small><b>${u20}</b></span></div><p class="op-r">${esc(read)}</p>`;
 }

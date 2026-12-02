@@ -68,6 +68,7 @@ const PAGES = {
   proximo: { thin: "Próximo", bold: "jogo" },
   mercado: { thin: "Plano de", bold: "mercado" },
   financas: { thin: "Folha e", bold: "contratos" },
+  decisoes: { thin: "Decisões do", bold: "elenco" },
   datahub: { thin: "Data", bold: "Hub" },
 };
 const MB_TABS = [["mercado", "Plano de mercado"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
@@ -529,6 +530,7 @@ function render() {
   else if (S.page === "mercado") v.innerHTML = pageMarket();
   else if (S.page === "minutagem") v.innerHTML = pageMinutes();
   else if (S.page === "financas") v.innerHTML = pageMoney();
+  else if (S.page === "decisoes") v.innerHTML = pageDecisions();
   else if (S.page === "datahub") v.innerHTML = pageHub();
   else v.innerHTML = pageList(S.page);
   // páginas de um grupo sem abas próprias (Adversário, Partidas, Data Hub, Finanças): as abas do grupo entram depois do título
@@ -584,7 +586,7 @@ function pageHome() {
           <span class="t-s"><span>${best ? esc(best.club || "") : ""}${best && weakLeague(best) ? ` <small class="t-w">liga fraca</small>` : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
       }).join("")}</div>`;
   }
-  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${alertsCard()}${body}`;
+  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${(() => { const t = todoCard(), f = formCard(); return t || f ? `<div class="home-top${f ? "" : " one"}">${t}${f}</div>` : ""; })()}${body}`;
 }
 
 const oppClubUid = () => ((S.opp || []).find(p => p.clubUid) || {}).clubUid;
@@ -890,7 +892,8 @@ function sheetToday(p) {
   return `<div class="sh-today"><span class="ft-s" style="--c:${st[1]}">${esc(st[0])}</span>
     ${q.injured === "True" ? `<span class="chip">${esc(q.injury || "lesionado")}${q.injDays ? `, ${nDias(+q.injDays)}` : ""}</span>` : ""}
     ${f.cond != null ? `<span class="chip">condição ${Math.round(f.cond)}%</span>` : ""}${f.sharp != null ? `<span class="chip">ritmo ${Math.round(f.sharp)}%</span>` : ""}
-    ${slot ? `<span class="chip">na sua tática: ${esc((PROFILES[slot] || {}).name || "")}${slot !== q.group ? " (improvisado)" : ""}</span>` : ""}</div>`;
+    ${slot ? `<span class="chip">na sua tática: ${esc((PROFILES[slot] || {}).name || "")}${slot !== q.group ? " (improvisado)" : ""}</span>` : ""}</div>
+    ${(() => { const d = decOf(q); return d ? `<a class="sh-dec" href="#decisoes"><span class="ft-s" style="--c:${DEC[d.k][1]}">${esc(DEC[d.k][0])}</span><span>${esc(d.why)}${DEC[d.k][2] ? ` <small>No FM: ${esc(DEC[d.k][2])}</small>` : ""}</span></a>` : ""; })()}`;
 }
 // jogos do seu time lidos pelo Radar em que o jogador entrou em campo (inclui amistosos; a mesma conta do Rodízio)
 function readGames(p) {
