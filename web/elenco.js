@@ -237,7 +237,7 @@ function pageSquad() {
   const thin = GROUP_ORDER.filter(g => slotsOf(g) && sq.filter(p => p.injured !== "True" && (p.group === g || (roleLevel(p, g) ?? 0) >= avg * .9)).length < slotsOf(g) + 1);
   const ans = answerStrip([
     { k: "Reforce", tone: w0 ? "warn" : "ok", v: w0 ? `${esc(SLOT_NAME[w0.g])}${w0.side ? (w0.side === "E" ? " pela esquerda" : " pela direita") : ""}` : "Nenhuma vaga fraca",
-      why: w0 ? (!w0.p ? "Ninguém do elenco joga nessa vaga." : `${esc(shortName(w0.p.name))} tem nível ${lvText(w0.r.v)}, contra ${lvText(avg)} da média do time.${reinf[0] ? ` Melhor opção no orçamento: ${esc(reinf[0].name)} (nota ${Math.round(reinf[0].score)}).` : ""}`) : "Nenhuma vaga fica muito abaixo da média do time." },
+      why: w0 ? (!w0.p ? "Ninguém do elenco joga nessa vaga." : `${esc(shortName(w0.p.name))} tem nível ${lvText(w0.r.v)}, contra ${lvText(avg)} da média do time.${reinf[0] ? ` Melhor opção no orçamento: ${esc(reinf[0].name)} (índice ${Math.round(reinf[0].score)}).` : ""}`) : "Nenhuma vaga fica muito abaixo da média do time." },
     { k: "Nível do time", tone: "nt", v: `${lvText(avg)} de 20`, why: `Média do time ideal no ${fname}. ${sq.length} jogadores, ${nf(ages.reduce((a, b) => a + b, 0) / (ages.length || 1), 1)} anos de média.` },
     { k: "Elenco curto", tone: thin.length ? "warn" : "ok", v: thin.length ? thin.map(g => esc((PROFILES[g] || {}).short || g)).join(", ") : "Nenhuma posição",
       why: thin.length ? "Pouca gente para revezar nessas posições: uma lesão e alguém joga improvisado. Veja a profundidade abaixo." : "Toda posição tem reserva." },
@@ -584,7 +584,7 @@ function homeTeam() {
     <a class="hcard xi" href="#elenco"><span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>
       <span class="k">Time ideal · ${esc(fname)}</span><b class="v">${lvText(avg)}</b><span class="s">nível médio, de 1 a 20</span>${pitchXI(xi, true)}</a>
     ${card("#elenco", "Onde reforçar", w0 ? esc(SLOT_NAME[w0.g]) : "Equilibrado", w0 ? (w0.p ? `${esc(w0.p.name)} joga ${w0.r.pen >= 1 ? "improvisado" : "abaixo da média"}` : "vaga sem jogador") : "nenhuma vaga muito abaixo",
-      r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · nota ${Math.round(r.score)}</small></span></span>` : "")}
+      r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · índice ${Math.round(r.score)}</small></span></span>` : "")}
     ${card("#treino", days != null && days <= 10 ? "Semana de jogo" : "Pré-temporada", units[0] ? esc(SESSION[units[0].tat][0]) : "–", units[0] ? `${esc(units[0].name)} é o ponto mais fraco (${lvText(units[0].v)})` : "",
       `<span class="hc-tags">${[...new Set(units.slice(0, 2).map(u => u.tat))].map(t => `<span class="chip">${esc(SESSION[t] ? SESSION[t][0] : t)}</span>`).join("")}</span>`)}
     ${card("#financas", `Folha ${moneyAdj()}`, moneyKpi(total * moneyK()), top ? `${esc(top.name)} leva ${Math.round(100 * (top.wage || 0) / (total || 1))}% da folha` : "",

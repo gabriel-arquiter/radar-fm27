@@ -208,7 +208,7 @@ function pageMinutes() {
       <span class="mn-n"><b>${r.avg != null ? nf(r.avg, 1) : "–"}</b><small>nota média</small></span>
       <span class="mn-v"><span class="why ${r.v[1] === "good" ? "pro" : r.v[1] === "bad" || r.v[1] === "warn" ? "con" : ""}">${r.v[0]}</span>${r.v[2] ? `<small>${esc(r.v[2])}</small>` : ""}</span></div>`).join("");
   return head + elTabs() + `<div class="fin-grid top"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
-      <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos</span><span>Nota</span><span>Situação</span></div>${rows}
+      <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos</span><span>Nota do FM</span><span>Situação</span></div>${rows}
       <p class="note">Minutos estimados pelas partidas lidas (titular 90, quem saiu 65, quem entrou 25). Os minutos oficiais do FM entram quando a temporada começar.</p></div>
     <div class="stack">${plan}</div></div>`;
 }

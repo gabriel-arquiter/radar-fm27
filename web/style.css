@@ -1146,6 +1146,7 @@ label.td-c { cursor: pointer; } label.td-c input { accent-color: var(--blue); wi
 .writes-tag { display: inline-block; font-size: 11.5px; font-weight: 650; color: #7a2e0e; background: #fbe8dc; border-radius: 999px; padding: 2px 8px; margin-right: 6px; }
 @media (prefers-reduced-motion: reduce) { .lv-dot.on, .tr-st.on b::before { animation: none !important; } }
 @media (max-width: 700px) { .live-now { grid-template-columns: 1fr; grid-template-areas: "k" "s" "d" "b"; } }
+@media (max-width: 860px) { .navpill { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scroll-padding-inline: 24px; } .navpill a.on { scroll-margin-inline: 40px; } }
 /* Responsivo */
 @media (max-width: 1360px) {
   .depths { grid-template-columns: repeat(2, minmax(0, 1fr)); }

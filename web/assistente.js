@@ -155,7 +155,7 @@ function pageMarket() {
   const heirs = xi.filter(s => s.p && ((s.p.age || 0) >= 32 || (s.p.end && s.p.end <= plusMonths(gameDay(), 12)))).slice(0, 4).map(s => {
     const t = reinforcements(s.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
     return `<div class="tip"><b>${esc(s.p.name)} · ${esc(SLOT_NAME[s.g] || "")} (${s.p.age} anos${s.p.end ? `, contrato até ${esc(s.p.contractEnd)}` : ""})</b>
-      <p>${t ? `Substituto pronto: <button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, nota ${Math.round(t.score)}.` : "Sem substituto no orçamento hoje."}</p></div>`;
+      <p>${t ? `Substituto pronto: <button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}.` : "Sem substituto no orçamento hoje."}</p></div>`;
   }).join("");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));

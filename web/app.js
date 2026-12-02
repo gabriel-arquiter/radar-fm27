@@ -53,17 +53,17 @@ const GROUP_ORDER = ["GOL", "ZAG", "LAT", "VOL", "MC", "MEI", "PON", "CA"];
 
 const PAGES = {
   inicio: { thin: "Hoje no", bold: "Radar" },
-  moneyball: { thin: "Seu", bold: "Moneyball", lead: p => `${p.plural[0].toUpperCase() + p.plural.slice(1)} ranqueados pelo que fizeram na temporada, contra a mesma posição.` },
+  moneyball: { thin: "Ranking", bold: "da posição", lead: p => `${p.plural[0].toUpperCase() + p.plural.slice(1)} ranqueados pelo que fizeram na temporada, contra a mesma posição.` },
   contratos: { thin: "Fim de", bold: "contrato", lead: () => `Contratos que terminam até ${fmtDate(contractCutoff())} (6 meses): dá para oferecer pré-contrato.` },
   jovens: { thin: "Jovens", bold: "promessas", lead: p => `Até 21 anos, avaliados contra todos os ${p.plural}.` },
   observados: { thin: "Seus", bold: "observados", lead: () => "Jogadores que você marcou para acompanhar." },
-  elenco: { thin: "Seu", bold: "elenco" },
+  elenco: { thin: "Seu", bold: "time" },
   adversario: { thin: "Próximo", bold: "adversário" },
   treino: { thin: "Treino da", bold: "semana" },
   condicao: { thin: "Condição e", bold: "carga" },
   evolucao: { thin: "Evolução do", bold: "elenco" },
   minutagem: { thin: "Minutagem e", bold: "rodízio" },
-  partidas: { thin: "Suas", bold: "partidas" },
+  partidas: { thin: "Análise das", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
   proximo: { thin: "Próximo", bold: "jogo" },
   mercado: { thin: "Plano de", bold: "mercado" },
@@ -417,7 +417,7 @@ function playerCard(p, i, opts = {}) {
   const soon = p.end && p.end <= contractCutoff();
   const watched = S.watch.has(keyOf(p));
   const top = prof && p.pcts ? prof.metrics.slice(0, 3).map((m, j) => `<span><b>${fm(m[0], p[m[0]])}</b>${esc(m[1].replace("/90", ""))}</span>`).join("") : "";
-  return `<article class="pc${p.score == null ? " noscore" : ""}${opts.featured ? " featured" : ""}${S.sel === p.idx ? " sel" : ""}" data-idx="${p.idx}" tabindex="0" role="button" aria-label="${esc(p.name)}, nota ${p.score != null ? Math.round(p.score) : "sem jogos"}">
+  return `<article class="pc${p.score == null ? " noscore" : ""}${opts.featured ? " featured" : ""}${S.sel === p.idx ? " sel" : ""}" data-idx="${p.idx}" tabindex="0" role="button" aria-label="${esc(p.name)}, índice ${p.score != null ? Math.round(p.score) : "sem jogos"}">
     ${opts.featured ? `<span class="feat-tag">${esc(opts.featured)}</span>` : ""}
     <div class="pc-head">
       <span class="face-wrap">${face(p)}<span class="badge-pos xs">${esc(prof ? prof.short : posShort(p.pos))}</span></span>
@@ -454,7 +454,7 @@ function hero(page, extraLead) {
 const KPI_INFO = [
   [/^Jogadores lidos/, "Todos os jogadores com minutos na temporada que o Radar leu do seu save. Releia a base pelo botão de atualizar no topo."],
   [/avaliados$|^Avaliados na posição/, "Jogadores da posição com os minutos mínimos do filtro e estatística completa. Só eles entram no ranking."],
-  [/^Notas 85|^Melhor nota/, "Nota Moneyball: média dos percentis do jogador nas métricas da posição, com pesos. 85 = melhor que 85% dos jogadores da posição."],
+  [/^Índice 85|^Melhor índice/, "Índice Radar (0 a 100): média dos percentis do jogador nas métricas da posição, com pesos. 85 = melhor que 85% dos jogadores da posição. Não é a nota do FM (1 a 10)."],
   [/^Passam nos filtros/, "Quantos dos avaliados sobram depois dos filtros de idade, salário, liga, país e contrato."],
   [/^Com estatística/, "Jogadores do rival com 450 minutos ou mais na base. É com eles que o Radar mede quem parar e onde atacar."],
   [/^Atributos conhecidos/, "Quantos o seu olheiro já observou. Sem observação, os atributos aparecem como faixa ou ficam escondidos."],
@@ -543,7 +543,7 @@ function pageHome() {
   const kp = S.players.length ? `<div class="kpis">
       ${kpi("Jogadores lidos do jogo", nint(S.players.length), st.lastScanEnd ? `atualizado ${esc(st.lastScanEnd)}` : "", null)}
       ${kpi("Avaliados no Moneyball", nint(nEval), `todas as posições, ${nint(S.f.min)}+ min`, "#moneyball", `Jogadores de todas as posições com ${nint(S.f.min)} minutos ou mais e estatística completa. Cada um é comparado com quem joga na mesma posição.`)}
-      ${kpi("Notas 85 ou mais", ready ? nint(allScored.filter(p => p.score >= 85).length) : "…", "melhores que 85% da posição", "#moneyball")}
+      ${kpi("Índice 85 ou mais", ready ? nint(allScored.filter(p => p.score >= 85).length) : "…", "melhores que 85% da posição", "#moneyball")}
     </div>` : "";
   let body = "";
   if (!S.players.length) body = noDataState() + homeTeam();
@@ -556,7 +556,7 @@ function pageHome() {
     const prof = PROFILES[fg];
     const findCard = find ? `<div class="big find">
         <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start">
-          <div><div class="title">${esc(find.name)}</div><p>${esc(find.club || "Sem clube")} · ${esc(find.division || "")}. Nota ${Math.round(find.score)} ${find.wage > 0 ? `com salário de ${money(find.wage)}` : "sem salário informado no jogo"}.</p></div>
+          <div><div class="title">${esc(find.name)}</div><p>${esc(find.club || "Sem clube")} · ${esc(find.division || "")}. Índice ${Math.round(find.score)} de 100 ${find.wage > 0 ? `com salário de ${money(find.wage)}` : "sem salário informado no jogo"}.</p></div>
           ${ring(find.score, 116)}
         </div>
         <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span><span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
@@ -635,11 +635,11 @@ function pageList(page) {
   const kp = `<div class="kpis">
     ${kpi("Avaliados na posição", nint(base.length), `com ${nint(S.f.min)}+ minutos`)}
     ${kpi("Passam nos filtros", nint(list.length), page === "contratos" ? `contrato até ${fmtDate(contractCutoff())}` : page === "jovens" ? "até 21 anos" : `de ${nint(base.length)}`)}
-    ${kpi("Melhor nota", best ? Math.round(best.score) : "–", best ? esc(best.name) : "")}
+    ${kpi("Melhor índice", best ? Math.round(best.score) : "–", best ? esc(best.name) : "")}
   </div>`;
   const toolbar = `<div class="filterbar" style="margin-top:-4px">
     <div class="seg" role="tablist" aria-label="Ordenar por">
-      ${[["score", "Nota"], ["cb", "Custo-benefício"], ["age", "Mais jovens"]].map(([k, l]) => `<button data-sort="${k}" class="${S.sort === k ? "on" : ""}">${l}</button>`).join("")}
+      ${[["score", "Índice"], ["cb", "Custo-benefício"], ["age", "Mais jovens"]].map(([k, l]) => `<button data-sort="${k}" class="${S.sort === k ? "on" : ""}">${l}</button>`).join("")}
     </div>
     <div class="seg" aria-label="Visualização">
       <button data-view="cards" class="${S.view === "cards" ? "on" : ""}"><svg><use href="#i-grid"/></svg>Cartões</button>
@@ -663,7 +663,7 @@ function pageList(page) {
     }).join("")}</div>`;
   } else {
     const cols = prof.metrics.slice(0, 5);
-    results = `<div class="tablecard"><table class="grid"><thead><tr><th>#</th><th>Jogador</th><th class="n">Idade</th><th>Clube</th><th class="n">Min.</th><th class="n" title="Nota Moneyball: média dos percentis da posição, de 0 a 100">Nota</th><th class="n" title="Custo-benefício: quanto rende acima de quem ganha parecido (0 a 100)">Custo-benef.</th>
+    results = `<div class="tablecard"><table class="grid"><thead><tr><th>#</th><th>Jogador</th><th class="n">Idade</th><th>Clube</th><th class="n">Min.</th><th class="n" title="Índice Radar: média dos percentis da posição, de 0 a 100">Índice</th><th class="n" title="Custo-benefício: quanto rende acima de quem ganha parecido (0 a 100)">Custo-benef.</th>
       ${cols.map(m => `<th class="n" title="${esc(m[1])} (percentil)">${esc(m[1].replace("/90", ""))} <span class="muted">pct</span></th>`).join("")}<th class="n">Salário/${moneyPer()}</th><th>Contrato</th></tr></thead><tbody>
       ${slice.map((p, j) => `<tr data-idx="${p.idx}"><td class="muted">${S.pageNo * per + j + 1}</td>
         <td><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(posShort(p.pos))} · ${esc(p.nation || "")}</div><div class="whys sm">${scoutTags(p)}</div></td>
@@ -737,7 +737,7 @@ function pageRival() {
     ${plan.map(([k, t, d]) => `<div class="tip gp-i"><small>${esc(k)}</small><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}
     ${gaps.length ? `<div class="gp-gap"><b>Para a análise ficar mais precisa</b>${gaps.map(g => `<p>${esc(g)}</p>`).join("")}</div>` : ""}</div>`;
   const pcard = (r, tagCls, tagTxt, lines, act) => `<div class="tp-card">
-    <div class="pc-head">${face(r.o, "sm")}<div style="min-width:0"><b>${esc(r.o.name)}</b><small>${esc((PROFILES[r.g] || {}).name || posShort(r.o.pos))} · ${r.o.age || "–"} anos${r.sc ? ` · nota ${Math.round(r.sc.score)}` : ""}${r.o.bestRole && !/observa/i.test(r.o.bestRole) ? ` · joga como ${esc(r.o.bestRole)}` : ""}</small></div><span class="why ${tagCls}">${esc(tagTxt)}</span></div>
+    <div class="pc-head">${face(r.o, "sm")}<div style="min-width:0"><b>${esc(r.o.name)}</b><small>${esc((PROFILES[r.g] || {}).name || posShort(r.o.pos))} · ${r.o.age || "–"} anos${r.sc ? ` · índice ${Math.round(r.sc.score)}` : ""}${r.o.bestRole && !/observa/i.test(r.o.bestRole) ? ` · joga como ${esc(r.o.bestRole)}` : ""}</small></div><span class="why ${tagCls}">${esc(tagTxt)}</span></div>
     <ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>${act ? `<p class="tp-act">${esc(act)}</p>` : ""}</div>`;
   const threats = A.threats.length ? A.threats.map(t => pcard(t.r, "con", t.plan[0], [t.best, ...t.also].map(x => `${x.label}: ${fm(x.k, x.v)} (${pctTxt(x.pct)} da posição)`), t.plan[1])).join("") : `<p class="muted">Sem estatística dos atacantes deles na base.</p>`;
   const weak = A.weak.length ? A.weak.map(w => pcard(w.r, "pro", w.plan[0], [w, ...w.more].map(x => `${x.m.label}: ${fm(x.k, x.m.v)} (${pctTxt(x.m.pct)} da posição)`), [w, ...w.more].map(x => x.plan[1]).filter((v, i, a) => a.indexOf(v) === i).join(" "))).join("") : `<p class="muted">Sem estatística dos defensores deles na base.</p>`;
@@ -759,14 +759,14 @@ function pageRival() {
     }).join("");
     const kn = opp.filter(p => sec.groups.includes(groupOf(p.pos)) && known(p)).length;
     return `<div class="card-plain"><div class="vs-head"><span class="vs-plate a">${esc(nx.team || "Seu time")}</span><span class="vs-mid">${esc(sec.name)}</span><span class="vs-plate b">${esc(nx.opponent)}</span></div>
-      ${rows}<p class="note">Atributos (1 a 20) do setor. Do lado deles, ${kn} jogador${kn === 1 ? "" : "es"} com atributos conhecidos.</p></div>`;
+      ${rows}<p class="note">Atributos (1 a 20) do setor. Do lado deles o olheiro conhece ${kn} de ${opp.filter(p => sec.groups.includes(groupOf(p.pos))).length}${rows.includes(">?<") ? `; "?" = menos da metade do setor conhecida, pouco para comparar` : ""}.</p></div>`;
   }).join("");
   const tips = rivalTips(mine, opp, nx).filter(t => t[0] !== "Mande observar");
   // elenco deles com leitura por jogador
   const tagOf = r => {
     const t = A.threats.find(x => x.r === r); if (t) return ["con", t.plan ? t.plan[0] : "perigo"];
     const w = A.weak.find(x => x.r === r); if (w) return ["pro", w.plan[0]];
-    if (r.sc) return ["", `nota ${Math.round(r.sc.score)}`];
+    if (r.sc) return ["", `índice ${Math.round(r.sc.score)}`];
     return null;
   };
   const keyAttrs = [["Pace", "Vel."], ["Finishing", "Fin."], ["Passing", "Pas."], ["Tackling", "Des."], ["Heading", "Cab."]];
@@ -788,9 +788,7 @@ function pageRival() {
     <div class="fin-grid b astart" style="margin-top:16px">${style}${h2h || (tips.length ? `<div class="card-plain tips"><h2 class="card-title">Atributos: onde a diferença aparece</h2>${tips.map(([t, d]) => `<div class="tip"><b>${esc(t)}</b><p>${d}</p></div>`).join("")}</div>` : "")}</div>
     ${opp.filter(known).length >= opp.length * .3 ? `<h2 class="section-title">Setor contra setor</h2>
     <div class="sectors">${sectors}</div>` : `<p class="note" style="margin-top:16px">Setor contra setor aparece quando o olheiro conhecer pelo menos 30% do elenco deles (hoje: ${opp.filter(known).length} de ${opp.length}).</p>`}
-    <h2 class="section-title">Elenco do ${esc(nx.opponent)}</h2>
-    ${oppCards ? `<div class="opps">${oppCards}</div>` : ""}
-    ${blind.length ? `<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Peça um relatório do adversário (Recrutamento) para ver os atributos.</p>` : ""}
+    ${foldSec("adv-el", `Elenco do ${esc(nx.opponent)} (${opp.length})`, (oppCards ? `<div class="opps">${oppCards}</div>` : "") + (blind.length ?`<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Peça um relatório do adversário (Recrutamento) para ver os atributos.</p>` : ""), "atributos por jogador, pelo que o olheiro viu")}
     ${!oppCards && !blind.length ? stateCard("Elenco ainda não lido", "O Radar lê o elenco do adversário logo depois do seu.") : ""}
     ${leagueXray()}`;
 }
@@ -844,7 +842,7 @@ function renderSheet() {
       <button class="round" id="shClose" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
     <div class="sh-top"><div>
         <div class="chips"><span class="chip">${crest(p.clubUid, "xs")}${esc(p.club || "Sem clube")}</span><span class="chip">${esc(p.division || "–")}</span><span class="chip">${p.age ?? "–"} anos</span></div>
-        ${p.pcts ? `<p class="note">Nota ${Math.round(p.score)} de 100 contra ${nint(p.poolSize)} ${prof.plural}.</p>${p.cbRaw != null ? `<p class="note">Custo-benefício ${Math.round(p.cb)} de 100: rende ${nf(Math.abs(p.cbRaw), 0)} pontos ${p.cbRaw >= 0 ? "acima" : "abaixo"} da média dos ${prof.plural} da mesma faixa salarial.</p>` : ""}` : `<p class="note">Sem jogos oficiais desta temporada na base: ainda não há nota (amistosos não contam). As notas dos jogos que o Radar leu ficam mais abaixo.</p>`}
+        ${p.pcts ? `<p class="note">Índice ${Math.round(p.score)} de 100 contra ${nint(p.poolSize)} ${prof.plural}.</p>${p.cbRaw != null ? `<p class="note">Custo-benefício ${Math.round(p.cb)} de 100: rende ${nf(Math.abs(p.cbRaw), 0)} pontos ${p.cbRaw >= 0 ? "acima" : "abaixo"} da média dos ${prof.plural} da mesma faixa salarial.</p>` : ""}` : `<p class="note">Sem jogos oficiais desta temporada na base: ainda não há índice (amistosos não contam). As notas dos jogos que o Radar leu ficam mais abaixo.</p>`}
         ${(p.minutes || 0) > 0 && p.minutes < 1350 ? `<p class="note warn">Amostra pequena: ${nint(p.minutes)} minutos. Os números ainda podem mudar bastante.</p>` : ""}
       </div>${ring(p.score ?? null, 116)}</div>
     <div class="facts">
