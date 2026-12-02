@@ -554,14 +554,19 @@ public class Engine
             // Elencos: só aceita "estável" quando a maior parte dos campos já chegou (jogo ocupado responde devagar).
             bool team = c.Cols == Columns.Team;
             if (team && filled < c.Cols.Length * 0.7 && c.Waited < MaxWaitFrames * 4) return;
-            if ((c.Stable < StableNeed || c.Waited < MinWait) && c.Waited < MaxWaitFrames * (team ? 4 : 1)) return;
+            // Elenco e adversário pedem ~110 campos por jogador e os de dois níveis (Clube→código, Divisão,
+            // Contrato) chegam por último: esperam como antes (30/12). A base usa a espera curta medida no teste.
+            int minW = team ? Math.Max(MinWait, 30) : MinWait, stab = team ? Math.Max(StableNeed, 12) : StableNeed;
+            if ((c.Stable < stab || c.Waited < minW) && c.Waited < MaxWaitFrames * (team ? 4 : 1)) return;
             // Checagem final: o fim de contrato (campo em dois níveis) chega por último.
             // Quem não tem contrato vem como "N/D"; vazio = ainda não chegou.
             if (c.Retries < 3 && c.Cols != Columns.Light)
             {
                 bool missing = c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".FullContract.EndDateShortText"); return v == null || v.IsNull; })
-                    || c.Cols == Columns.Team && c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".Condition"); return v == null || v.IsNull; });
-                if (missing) { c.Retries++; c.Waited = 20; c.Stable = 0; return; }
+                    || team && c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".Condition"); return v == null || v.IsNull; })
+                    || team && c.Indexes.Any(i => { var v = fm.Get(c.N(i) + ".Club.UniqueId"); return v == null || v.IsNull; });
+                // tenta de novo esperando de verdade (antes, com a espera curta, as 3 tentativas passavam em segundos)
+                if (missing) { c.Retries++; c.Waited = Math.Max(0, minW - 20); c.Stable = 0; return; }
             }
             c.Stage = 3; return;
         }
