@@ -64,6 +64,7 @@ const PAGES = {
   evolucao: { thin: "Evolução do", bold: "elenco" },
   minutagem: { thin: "Minutagem e", bold: "rodízio" },
   partidas: { thin: "Suas", bold: "partidas" },
+  aovivo: { thin: "Jogo", bold: "ao vivo" },
   mercado: { thin: "Plano de", bold: "mercado" },
   financas: { thin: "Suas", bold: "finanças" },
   datahub: { thin: "Data", bold: "Hub" },
@@ -200,6 +201,9 @@ async function poll() {
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
     else if (st.squadRev != null && S.squadRev != null && st.squadRev !== S.squadRev) { S.squadRev = st.squadRev; await loadSquad(); }
     // calendário e tabela relidos
+    // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
+    document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
+    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); if (S.page === "aovivo" && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); if (S.page === "elenco") render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
@@ -501,6 +505,7 @@ function render() {
   else if (S.page === "condicao") v.innerHTML = pageFitness();
   else if (S.page === "evolucao") v.innerHTML = pageEvolution();
   else if (S.page === "partidas") v.innerHTML = pageMatches();
+  else if (S.page === "aovivo") v.innerHTML = pageLive();
   else if (S.page === "mercado") v.innerHTML = pageMarket();
   else if (S.page === "minutagem") v.innerHTML = pageMinutes();
   else if (S.page === "financas") v.innerHTML = pageMoney();

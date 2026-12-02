@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+
+namespace RadarFM;
+
+// Partida ao vivo: enquanto o FM está num jogo (game.IsDuringMatch), lê a cada ~2 s o placar, o tempo, as
+// estatísticas dos dois times e, por jogador, condição, nota, moral, linguagem corporal, cartões, lesão e o
+// comentário de desempenho do FM. Só lê caminhos de dados (Bind/Text), como o resto do Radar.
+public class LiveReader
+{
+    const int MatchPlayerKey = 1886157170;   // MatchPlayerReference dentro de cada item de match.MatchPlayers
+    readonly Fm fm;
+    readonly HashSet<string> bound = new();
+    readonly List<string> nodes = new();
+    readonly Stopwatch sw = Stopwatch.StartNew(), nodesSw = new();
+    bool during, watching;
+    public volatile Dictionary<string, object> Result;
+    public volatile int Rev;
+
+    public LiveReader(Fm fm) { this.fm = fm; }
+
+    void B(string p) { if (bound.Add(p)) fm.Bind(p); }
+    double? N(string p) => double.TryParse(fm.Text(p), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 3) : null;
+    string S(string p) { var s = Fm.Clean(fm.Text(p) ?? ""); return s == "" || s == "(null)" ? null : s; }
+    bool? Bo(string p) { var s = fm.Text(p); return s == "True" ? true : s == "False" ? false : null; }
+
+    static readonly string[] TeamF = { "MatchTitle", "MatchHomeScore", "MatchAwayScore", "MatchTime", "MatchStatePeriod", "MatchHomeTeamName", "MatchAwayTeamName",
+        "IsHomeTeamHuman", "IsManaging", "MatchIsLive", "HomePossession", "AwayPossession", "HomeShots", "AwayShots", "HomeShotsOnTarget", "AwayShotsOnTarget",
+        "HomeExpectedGoals", "AwayExpectedGoals", "HomeCorners", "AwayCorners", "HomeFouls", "AwayFouls", "HomeTeam.UniqueId", "AwayTeam.UniqueId", "Competition.Name" };
+    static readonly string[] StatF = { "Player.Name", "Player.UniqueId", "TotalRating", "Goals", "Assists", "ShotAttempts", "ShotsOnTarget", "ExpectedGoals", "KeyPasses",
+        "PassCompletionPercentage", "PassAttempts", "TackleCompleted", "Interceptions", "PossessionLost", "PossessionWon", "DistanceRan", "Sprints", "PressuresCompleted",
+        "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition" };
+    static readonly string[] MpF = { "Condition", "MatchRating", "Morale", "BodyLanguage", "IsSub", "CameOnMinute", "CameOffMinute", "MatchWasSubbedOff", "MatchInjuryType",
+        "Performance", "Sharpness", "IsCaptain", "YellowCardedInMatch", "RedCardedInMatch", "UniqueId" };
+
+    // Chamado a cada passo do motor (thread do jogo)
+    public void Tick()
+    {
+        if (sw.ElapsedMilliseconds < 2000) return;
+        sw.Restart();
+        B("game.IsDuringMatch");
+        bool now = fm.Text("game.IsDuringMatch") == "True";
+        if (!now)
+        {
+            if (during) { Stop(); during = false; if (Result != null) { var r = new Dictionary<string, object>(Result) { ["live"] = false, ["ended"] = true }; Result = r; Rev++; } }
+            return;
+        }
+        if (!during) { during = true; watching = false; nodesSw.Restart(); foreach (var f in TeamF) B("match." + f); }
+        // listas de jogadores: refeitas a cada 20 s (substituições mudam quem está em campo)
+        if (!watching || nodesSw.ElapsedMilliseconds > 20000) { if (SetNodes()) { watching = true; nodesSw.Restart(); } }
+        try { Snapshot(); } catch { }
+    }
+
+    bool SetNodes()
+    {
+        var home = fm.List("match.MatchHomeTeamPlayers"); var away = fm.List("match.MatchAwayTeamPlayers"); var mps = fm.List("match.MatchPlayers");
+        B("match.MatchHomeTeamPlayers"); B("match.MatchAwayTeamPlayers"); B("match.MatchPlayers");
+        if (home == null || away == null) return false;
+        void Stats(Il2CppSystem.Collections.Generic.List<SI.Core.TypedValue> l, string pre)
+        {
+            for (int i = 0; i < l.Count && i < 30; i++) { var n = $"radar.{pre}{i}"; fm.Set(n, l[i]); if (!nodes.Contains(n)) nodes.Add(n); foreach (var f in StatF) B(n + "." + f); }
+            hCount[pre] = Math.Min(l.Count, 30);
+        }
+        Stats(home, "lh"); Stats(away, "la");
+        int m = 0;
+        if (mps != null)
+            for (int i = 0; i < mps.Count && i < 60; i++)
+            {
+                try
+                {
+                    var dr = mps[i].Get()?.TryCast<SI.Bindable.DynamicReference>(); if (dr == null) continue;
+                    var en = dr.GetEnumerator();
+                    while (en.MoveNext())
+                        if (en.Current.Key == MatchPlayerKey && en.Current.Value != null)
+                        {
+                            var n = $"radar.lm{m++}"; fm.Set(n, en.Current.Value); if (!nodes.Contains(n)) nodes.Add(n);
+                            foreach (var f in MpF) B(n + "." + f);
+                        }
+                }
+                catch { }
+            }
+        hCount["lm"] = m;
+        return true;
+    }
+    readonly Dictionary<string, int> hCount = new();
+
+    void Snapshot()
+    {
+        var r = new Dictionary<string, object> { ["live"] = true, ["at"] = DateTime.Now.ToString("HH:mm:ss") };
+        foreach (var f in TeamF)
+        {
+            var p = "match." + f;
+            r[char.ToLowerInvariant(f[0]) + f.Substring(1)] = f.StartsWith("Is") || f == "MatchIsLive" ? Bo(p) : f is "MatchTitle" or "MatchTime" or "MatchStatePeriod" or "MatchHomeTeamName" or "MatchAwayTeamName" or "Competition.Name" ? S(p) : N(p);
+        }
+        // dados de partida por jogador (condição, moral...), pelo id
+        var mp = new Dictionary<long, Dictionary<string, object>>();
+        for (int i = 0; i < hCount.GetValueOrDefault("lm"); i++)
+        {
+            var n = $"radar.lm{i}"; var uid = N(n + ".UniqueId"); if (uid == null) continue;
+            var bl = fm.Text(n + ".BodyLanguage") ?? "";
+            var blm = System.Text.RegularExpressions.Regex.Match(bl, @"1966109272=([^;]+);");
+            mp[(long)uid.Value] = new Dictionary<string, object>
+            {
+                ["cond"] = N(n + ".Condition"), ["rating"] = N(n + ".MatchRating"), ["morale"] = N(n + ".Morale"), ["body"] = blm.Success ? blm.Groups[1].Value.Trim() : null,
+                ["sub"] = Bo(n + ".IsSub"), ["on"] = N(n + ".CameOnMinute"), ["off"] = N(n + ".CameOffMinute"), ["subbedOff"] = Bo(n + ".MatchWasSubbedOff"),
+                ["injury"] = N(n + ".MatchInjuryType"), ["perf"] = S(n + ".Performance"), ["sharp"] = N(n + ".Sharpness"), ["captain"] = Bo(n + ".IsCaptain"),
+                ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"),
+            };
+        }
+        List<object> Team(string pre)
+        {
+            var l = new List<object>();
+            for (int i = 0; i < hCount.GetValueOrDefault(pre); i++)
+            {
+                var n = $"radar.{pre}{i}"; var name = S(n + ".Player.Name"); if (name == null) continue;
+                var uid = N(n + ".Player.UniqueId");
+                var p = new Dictionary<string, object>
+                {
+                    ["name"] = name, ["uid"] = uid, ["rating"] = N(n + ".TotalRating"), ["goals"] = N(n + ".Goals"), ["assists"] = N(n + ".Assists"),
+                    ["shots"] = N(n + ".ShotAttempts"), ["sot"] = N(n + ".ShotsOnTarget"), ["xg"] = N(n + ".ExpectedGoals"), ["kp"] = N(n + ".KeyPasses"),
+                    ["passPct"] = N(n + ".PassCompletionPercentage"), ["passes"] = N(n + ".PassAttempts"), ["tackles"] = N(n + ".TackleCompleted"), ["int"] = N(n + ".Interceptions"),
+                    ["lost"] = N(n + ".PossessionLost"), ["won"] = N(n + ".PossessionWon"), ["dist"] = N(n + ".DistanceRan"), ["sprints"] = N(n + ".Sprints"),
+                    ["press"] = N(n + ".PressuresCompleted"), ["chances"] = N(n + ".ChancesCreated"), ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"),
+                    ["cond"] = N(n + ".Player.Condition"),
+                };
+                if (uid != null && mp.TryGetValue((long)uid.Value, out var m)) foreach (var kv in m) if (kv.Value != null && (!p.ContainsKey(kv.Key) || p[kv.Key] == null || kv.Key is "cond" or "rating")) p[kv.Key] = kv.Value;
+                l.Add(p);
+            }
+            return l;
+        }
+        r["home"] = Team("lh"); r["away"] = Team("la");
+        Result = r; Rev++;
+    }
+
+    void Stop()
+    {
+        foreach (var p in bound) if (p != "game.IsDuringMatch") fm.Unbind(p);
+        bound.RemoveWhere(p => p != "game.IsDuringMatch");
+        foreach (var n in nodes) fm.Remove(n);
+        nodes.Clear(); hCount.Clear(); watching = false;
+    }
+}

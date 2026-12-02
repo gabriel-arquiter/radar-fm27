@@ -298,7 +298,7 @@ function tacticInsights(t) {
   const high = P.filter(x => has(x.oop.traits, /defesa alta|contra-ataque/i));
   if (high.length >= 2) {
     const exposed = P.filter(x => slotGroup(x.oop.slot) === "LAT" && (attr(squadByName(x.player) || {}, "Positioning") ?? 20) < 11);
-    out.push({ k: exposed.length ? "warn" : "info", t: `Sem a bola, ${high.length} ficam na frente para o contra-ataque`, d: `${list(high.map(nm))} não voltam para marcar. ${exposed.length ? `Os laterais ${list(exposed.map(x => `${nm(x)} (posicionamento ${attr(squadByName(x.player), "Positioning")})`))} ficam no um contra um com o ala deles.` : "Os laterais seguram bem o corredor."}` });
+    out.push({ k: exposed.length ? "warn" : "nt", t: `Sem a bola, ${high.length} ficam na frente para o contra-ataque`, d: `${list(high.map(nm))} não voltam para marcar. ${exposed.length ? `Os laterais ${list(exposed.map(x => `${nm(x)} (posicionamento ${attr(squadByName(x.player), "Positioning")})`))} ficam no um contra um com o ala deles.` : "Os laterais seguram bem o corredor."}` });
   }
   // 5) Função em que o FM acha o jogador fraco
   for (const x of P) for (const k of ["ip", "oop"]) {
@@ -332,8 +332,8 @@ function tacticInsights(t) {
   if (lows.length) out.push({ k: "warn", t: "Atributos-chave fracos na função", d: lows.slice(0, 5).map(([x, k, a]) => `${nm(x)}: ${esc(a.name)} ${a.value} (${esc(x[k].role)})`).join(" · ") + "." });
   // 8) Resumo da capacidade
   const all = P.flatMap(x => [x.ip, x.oop]).filter(d => tatFitIdx(d.fit) >= 0), good = all.filter(d => tatFitIdx(d.fit) >= 2).length;
-  if (all.length) out.unshift({ k: good === all.length ? "ok" : "info", t: `${good} de ${all.length} funções com capacidade boa ou melhor`, d: `É a "Capacidade para o Papel" que o FM dá a cada jogador na função escolhida (com e sem bola).` });
-  const order = { risk: 0, warn: 1, info: 2, ok: 3 };
+  if (all.length) out.unshift({ k: good === all.length ? "ok" : "nt", t: `${good} de ${all.length} funções com capacidade boa ou melhor`, d: `É a "Capacidade para o Papel" que o FM dá a cada jogador na função escolhida (com e sem bola).` });
+  const order = { risk: 0, warn: 1, nt: 2, ok: 3 };
   return out.sort((a, b) => order[a.k] - order[b.k]);
 }
 

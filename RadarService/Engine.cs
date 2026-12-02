@@ -51,6 +51,7 @@ public class Engine
     public volatile Dictionary<string, object> League = new();
     public volatile int LeagueRev;
     public volatile int MatchRev;
+    public LiveReader Live;
     string dayKey = "";
     // Sondagem de caminhos (diagnóstico): /api/_probe/<caminho> pede, /api/_probe devolve.
     public readonly ConcurrentQueue<string> ProbeQueue = new();
@@ -133,6 +134,9 @@ public class Engine
         // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
         // aplicar o treino sugerido pelos controles da tela de treino do FM
         TacticRead.Tick(HumanClub, HumanName);
+        // partida ao vivo (só lê enquanto o FM está num jogo)
+        Live ??= new LiveReader(fm);
+        try { Live.Tick(); } catch { }
         { var was = TrainApply.State; TrainApply.Tick(); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
         if (UiActionRequested != null)

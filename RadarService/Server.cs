@@ -218,6 +218,8 @@ public class Server
                     matchRev = engine.MatchRev,
                     leagueRev = engine.LeagueRev,
                     tacticRev = TacticRead.Rev,
+                    liveRev = engine.Live?.Rev ?? 0,
+                    live = engine.Live?.Result is { } lr && lr.TryGetValue("live", out var lvv) && lvv is true,
                     debug = engine.Debug,
                     note = engine.Note,
                 });
@@ -246,6 +248,7 @@ public class Server
                 return Json(new { ok = true, phase = engine.Phase });
         }
         if (url == "/api/train/status") return Json(TrainApply.Status());
+        if (url == "/api/live") { var lv = engine.Live?.Result; return lv != null ? Json(lv) : Json(new { live = false }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
         if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))
