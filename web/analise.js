@@ -55,7 +55,7 @@ function scoutReport(p) {
   else if (p.end <= cut12) R.act.push(`Contrato até ${p.contractEnd}: no último ano o clube costuma aceitar menos. Faça proposta agora ou espere a janela do pré-contrato.`);
   else if ((p.age || 99) <= 21) R.act.push("Contrato longo e jovem: tente empréstimo com opção de compra.");
   else R.act.push(`Contrato longo (${p.contractEnd}): vai exigir transferência. ${p.valueText && !/desconhec/i.test(p.valueText) ? `Valor estimado pelo jogo: ${p.valueText}.` : "O FM ainda não estima o valor dele: peça um relatório de olheiro."}`);
-  if (maxW > 0 && p.wage > maxW * 5) { R.act.length = 0; R.act.push(`Fora do orçamento do seu clube hoje. Use como referência: procure no Moneyball quem tem o mesmo perfil (${(strong[0] || ms[0]).label.replace("/90", "")}) e ganha menos.`); R.tag = R.tag.filter(t => t[1] !== "caro para o seu clube"); R.tag.push(["con", "fora do orçamento"]); }
+  if (maxW > 0 && p.wage > maxW * 5) { R.act.length = 0; R.act.push(`Fora do orçamento do seu clube hoje. Use como referência: procure em Mercado → Ranking quem tem o mesmo perfil (${(strong[0] || ms[0]).label.replace("/90", "")}) e ganha menos.`); R.tag = R.tag.filter(t => t[1] !== "caro para o seu clube"); R.tag.push(["con", "fora do orçamento"]); }
   else R.act.push("Mande um olheiro observar antes de fechar: os números mostram o que ele fez, os atributos dizem se ele aguenta o seu nível.");
   return R;
 }
@@ -180,9 +180,9 @@ function gamePlan(nx, A, mineSq) {
   if (A.weak[0]) P.push(["Onde atacar", `${shortName(A.weak[0].r.o.name)} ${A.weak[0].plan[0]}`, `${A.weak[0].m.label}: ${fm(A.weak[0].k, A.weak[0].m.v)}, pior que ${Math.round(100 - A.weak[0].m.pct)}% da posição. ${A.weak[0].plan[1]}`]);
   if (A.threats[0] && A.threats[0].plan) P.push(["Quem parar", `${shortName(A.threats[0].r.o.name)} ${A.threats[0].plan[0]}`, A.threats[0].plan[1]]);
   // seu elenco: quem não está 100%
-  const days = daysToMatch(nx), out = mineSq.filter(p => p.injured === "True").map(p => shortName(p.name));
+  const days = daysToMatch(nx), out = mineSq.filter(p => p.injured === "True" && fitOf(p, days).st !== "back").map(p => shortName(p.name));
   const tired = mineSq.filter(p => fitOf(p, days).st === "rest" || fitOf(p, days).st === "tired").map(p => shortName(p.name));
-  if (out.length || tired.length) P.push(["Seu elenco", out.length ? `Fora: ${out.join(", ")}` : "Condição", `${tired.length ? `Com condição baixa para o dia do jogo: ${tired.join(", ")}. ` : ""}Veja a aba Elenco → Condição para as trocas sugeridas.`]);
+  if (out.length || tired.length) P.push(["Seu elenco", out.length ? `Fora: ${out.join(", ")}` : "Condição", `${tired.length ? `Com condição baixa para o dia do jogo: ${tired.join(", ")}. ` : ""}Veja Próximo jogo → Condição para as trocas sugeridas.`]);
   return P;
 }
 

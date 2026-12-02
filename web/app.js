@@ -194,6 +194,7 @@ async function getJson(url) { const r = await fetch(url, { cache: "no-store" });
 async function poll() {
   try {
     S.status = await getJson("/api/status");
+    if (S.status.next && S.status.next.competition) S.status.next.competition = compPt(S.status.next.competition);
     S.polled = true;
     const was = S.online; S.online = S.everOnline = true;
     renderLive();
@@ -544,7 +545,7 @@ function pageHome() {
   const nEval = ready ? allScored.length : GROUP_ORDER.reduce((n, g) => n + playersOfGroup(g).filter(p => (p.minutes || 0) >= (+S.f.min || 0) && (!S.f.full || p.full)).length, 0);
   const kp = S.players.length ? `<div class="kpis">
       ${kpi("Jogadores lidos do jogo", nint(S.players.length), st.lastScanEnd ? `atualizado ${esc(st.lastScanEnd)}` : "", null)}
-      ${kpi("Avaliados no Moneyball", nint(nEval), `todas as posições, ${nint(S.f.min)}+ min`, "#moneyball", `Jogadores de todas as posições com ${nint(S.f.min)} minutos ou mais e estatística completa. Cada um é comparado com quem joga na mesma posição.`)}
+      ${kpi("Avaliados no Ranking", nint(nEval), `todas as posições, ${nint(S.f.min)}+ min`, "#moneyball", `Jogadores de todas as posições com ${nint(S.f.min)} minutos ou mais e estatística completa. Cada um é comparado com quem joga na mesma posição.`)}
       ${kpi("Índice 85 ou mais", ready ? nint(allScored.filter(p => p.score >= 85).length) : "…", "melhores que 85% da posição", "#moneyball")}
     </div>` : "";
   let body = "";
@@ -554,15 +555,16 @@ function pageHome() {
     const sqP = squadPrepared(), fnm = FORMATIONS[S.formation] ? S.formation : "4-3-3";
     const wk = sqP.length ? weakSlots(bestXI(sqP, fnm, true)).list[0] : null, capW = Math.max(...sqP.map(p => p.wage || 0), 1);
     const fg = wk ? wk.g : S.f.profile;
-    const find = scoreGroup(fg, +S.f.min || 0, S.f.full).filter(p => !p.mine && p.score >= 70 && (!wk || (p.wage || 0) <= capW * 1.5)).sort((a, b) => b.cb - a.cb)[0];
+    const reinf0 = wk ? reinforcements(wk.g, capW)[0] : null;
+    const find = reinf0 || scoreGroup(fg, +S.f.min || 0, S.f.full).filter(p => !p.mine && p.score >= 70 && (!wk || (p.wage || 0) <= capW * 1.5)).sort((a, b) => b.cb - a.cb)[0];
     const prof = PROFILES[fg];
     const findCard = find ? `<div class="big find">
         <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start">
           <div><div class="title">${esc(find.name)}</div><p>${esc(find.club || "Sem clube")} · ${esc(find.division || "")}. Índice ${Math.round(find.score)} de 100 ${find.wage > 0 ? `com salário de ${money(find.wage)}` : "sem salário informado no jogo"}.</p></div>
           ${ring(find.score, 116)}
         </div>
-        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span><span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
-          <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros no Moneyball.");
+        <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span>${reinf0 ? `<span class="chip">até 30 anos, salário até ${money(capW)}</span>` : ""}<span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
+          <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros em Mercado → Ranking.");
     body = `<div class="home-grid">${rivalCard(nx)}${findCard}</div>
       ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
       ${homeTeam()}

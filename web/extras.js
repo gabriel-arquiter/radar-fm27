@@ -3,7 +3,11 @@
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fromIso = s => { const [y, m, d] = String(s || "").split("-").map(Number); return y ? new Date(y, m - 1, d) : null; };
 const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const isFriendly = c => /amig/i.test(c || "");
+const isFriendly = c => /amig|amistoso/i.test(c || "");
+// o FM escreve "Amigável" (pt-PT); na tela é "Amistoso"
+const compPt = c => /^amig[aá]ve(l|is)$/i.test((c || "").trim()) ? "Amistoso" : c;
+// chute de baixa qualidade: menos de 0,08 xG por chute, ou bem abaixo do adversário (uma regra só para todas as telas)
+const lowShotQ = (mine, theirs) => mine != null && (mine < .08 || (theirs != null && mine < theirs * .7));
 
 // ===== 1. Calendário =====
 // Dificuldade pela reputação dos clubes; jogar em casa vale mais ou menos 10%.
@@ -39,7 +43,7 @@ function calendarCard() {
   if (!fx.length) return "";
   const rows = fx.map(x => `<div class="cal-r">
       <span class="cal-d"><b>${fmtD(x.f.day).slice(0, 5)}</b><small>${WEEKDAY[x.d.getDay()]}${x.days != null ? ` · ${x.days <= 0 ? "hoje" : x.days === 1 ? "amanhã" : `em ${x.days} dias`}` : ""}</small></span>
-      <span class="cal-o">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(x.comp)}</small></span></span>
+      <span class="cal-o">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(compPt(x.comp))}</small></span></span>
       <span class="why ${x.diff[1] === "good" ? "pro" : x.diff[1] === "bad" ? "con" : x.diff[1] === "warn" ? "con" : ""}">${x.diff[0]}</span></div>`).join("");
   const tips = calendarTips(fx);
   return `<div class="card-plain cal"><div class="xi-top"><h2 class="card-title">Próximos jogos</h2><span class="muted">dificuldade pela reputação, com o mando</span></div>
@@ -111,7 +115,9 @@ function postMatch(m) {
   const startedU = new Set(started.map(r => r.uid)), planned = new Set(P.xi.map(x => x.uid));
   const kept = P.xi.filter(x => startedU.has(x.uid)), left = P.xi.filter(x => !startedU.has(x.uid)), extra = started.filter(r => !planned.has(r.uid));
   const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
-  const subsDone = P.subs.filter(x => off.some(r => r.uid === x.out) && cameOn.some(r => r.uid === x.in));
+  // troca só conta para quem começou o jogo (se o titular do plano ficou fora, a troca não se aplica)
+  const subsAppl = P.subs.filter(x => startedU.has(x.out));
+  const subsDone = subsAppl.filter(x => off.some(r => r.uid === x.out) && cameOn.some(r => r.uid === x.in));
   const tl = them.lu || [], goals = (them.ev || []).filter(e => e.type === 0);
   const thr = P.threats.map(t => {
     const r = tl.find(x => x.uid === t.uid), g = goals.filter(e => e.uid === t.uid).length, a = goals.filter(e => e.uid2 === t.uid).length;
@@ -128,11 +134,11 @@ function postMatch(m) {
   for (const r of extra) if (r.rating != null && r.rating >= 7.2) lessons.push(`${shortName(r.name)} começou fora do plano e teve ${nf(r.rating, 1)}: merece seguir no time.`);
   for (const x of kept) { const v = rate(x.uid); if (v != null && v < 6.4) lessons.push(`${shortName(x.name)} teve ${nf(v, 1)}: observe no próximo jogo ou dê a vaga a outro.`); }
   for (const h of thr) if (h.v[1] === "bad") lessons.push(`${shortName(h.t.name)} decidiu (${[h.g ? `${h.g} gol${h.g > 1 ? "s" : ""}` : "", h.a ? `${h.a} assistência${h.a > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}). No próximo confronto, marcação individual nele.`);
-  if (P.subs.length && !subsDone.length) lessons.push(`${P.subs.length === 1 ? "A troca sugerida não foi feita" : `Nenhuma das ${P.subs.length} trocas sugeridas foi feita`}: confira a condição de quem jogou 90 minutos.`);
+  if (subsAppl.length && !subsDone.length) lessons.push(`${subsAppl.length === 1 ? "A troca sugerida não foi feita" : `Nenhuma das ${subsAppl.length} trocas sugeridas foi feita`}: confira a condição de quem jogou 90 minutos.`);
   if (xa != null && xa >= 1.5) lessons.push(`Sofreu xG ${x2(xa)}: veja em Chutes por zona de onde eles finalizaram.`);
-  if (xf != null && sh && xf / sh < .08) lessons.push(`Chutes de baixa qualidade (${nf(xf / sh, 2)} de xG por chute): trabalhe mais a bola antes de finalizar.`);
+  if (xf != null && sh && lowShotQ(xf / sh, xa != null && osh ? xa / osh : null)) lessons.push(`Chutes de baixa qualidade (${nf(xf / sh, 2)} de xG por chute): trabalhe mais a bola antes de finalizar.`);
   if (!lessons.length) lessons.push("Nada fora da curva: mantenha a base e repita o plano contra adversários parecidos.");
-  return { P, verdict, res, kept, left, extra, rate, avgKept: avg(kept.map(x => rate(x.uid))), avgExtra: avg(extra.map(r => r.rating)), subsDone, thr, ment, lessons };
+  return { P, verdict, res, kept, left, extra, rate, avgKept: avg(kept.map(x => rate(x.uid))), avgExtra: avg(extra.map(r => r.rating)), subsDone, subsAppl, startedU, thr, ment, lessons };
 }
 function postMatchCard(m) {
   if (!m.mine) return "";
@@ -150,8 +156,8 @@ function postMatchCard(m) {
         ${R.left.length ? `<p class="pm-l">Ficaram fora: ${R.left.map(x => `${nm(x)}${R.rate(x.uid) != null ? ` (entrou, ${rt(R.rate(x.uid))})` : ""}`).join(", ")}</p>` : ""}
         ${R.extra.length ? `<p class="pm-l">No lugar: ${R.extra.map(r => `${nm(r)} (${rt(r.rating)})`).join(", ")}</p>` : ""}
         ${R.avgKept != null ? `<p class="pm-l">Nota média de quem seguiu o plano: <b>${nf(R.avgKept, 2)}</b>${R.avgExtra != null ? ` · dos outros: <b>${nf(R.avgExtra, 2)}</b>` : ""}</p>` : ""}</div>
-      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.P.subs.length} sugerida${R.P.subs.length === 1 ? "" : "s"} ${R.subsDone.length === 1 ? "foi feita" : "foram feitas"}</small></p>
-        ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
+      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.subsAppl.length} ${R.subsAppl.length === 1 ? "sugerida foi feita" : "sugeridas foram feitas"}</small></p>
+        ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${!R.startedU.has(x.out) ? `não se aplica (${esc(shortName(x.outName))} não começou)` : R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
       <div><h3>Quem parar</h3>${R.thr.length ? R.thr.map(h => `<p class="pm-l"><span class="why ${h.v[1] === "good" ? "pro" : h.v[1] ? "con" : ""}">${h.v[0]}</span> ${nm(h.t)}${h.r && h.r.rating != null ? ` · nota ${rt(h.r.rating)}` : ""}</p>`).join("") : `<p class="pm-l">Sem ameaças apontadas no plano.</p>`}</div>
       <div><h3>Mentalidade: ${esc(R.P.mentality || "–")}</h3><p class="pm-l">${esc(R.ment[1])}</p></div>
     </div>

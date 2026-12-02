@@ -219,7 +219,7 @@ function pageSquad() {
     ${w0 ? `<h3 class="sub-title">Sugestões para ${esc(SLOT_NAME[w0.g].toLowerCase())}</h3>
       ${reinf.length ? reinf.map(p => `<button class="mini-p" data-open="${p.idx}">${face(p, "sm")}<span class="mp-t"><b>${esc(p.name)}</b><small>${esc(p.club || "Sem clube")} · ${p.age} anos · ${money(p.wage)}</small></span>${ring(p.score, 48)}</button>`).join("")
         : `<p class="note">Sem jogadores com nota 60+ até ${money(cap)}${S.players.length ? "" : " (a base ainda não foi lida)"}.</p>`}
-      <button class="btn" data-reinforce="${w0.g}" data-cap="${cap}">Ver mais no Moneyball<svg><use href="#i-arrow"/></svg></button>
+      <button class="btn" data-reinforce="${w0.g}" data-cap="${cap}">Ver mais no Ranking<svg><use href="#i-arrow"/></svg></button>
       <p class="note">Até 30 anos, salário até ${money(cap)} (o maior do seu elenco), ordenados por custo-benefício.</p>` : ""}
   </div>`;
   const pitchCard = `<div class="card-plain xi-card">
@@ -463,7 +463,7 @@ function pageTraining() {
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "pre"
-    ? `${days != null ? `Próximo jogo oficial em ${nDias(days)}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
+    ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
@@ -541,7 +541,7 @@ function pageMoney() {
   for (const p of sq) {
     if (!xiSet.has(p) || (p.age || 0) < 34) continue;
     const heir = sq.filter(q => q !== p && q.group === p.group && (q.age || 99) < p.age).sort((a, b) => (b._lv[p.group] ?? 0) - (a._lv[p.group] ?? 0))[0];
-    A.unshift(["age", p, "Prepare a sucessão", `${p.age} anos e titular. ${heir ? `${heir.name} (${heir.age} anos) tem nível ${lvText(heir._lv[p.group])} na posição: dê minutos a ele.` : "Ninguém mais novo do elenco joga nessa posição: procure no Moneyball."}`]);
+    A.unshift(["age", p, "Prepare a sucessão", `${p.age} anos e titular. ${heir ? `${heir.name} (${heir.age} anos) tem nível ${lvText(heir._lv[p.group])} na posição: dê minutos a ele.` : "Ninguém mais novo do elenco joga nessa posição: procure em Mercado → Ranking."}`]);
   }
   const renew = sq.filter(p => xiSet.has(p) && (p.age || 99) <= 29 && p.end && p.end <= plusMonths(gameDay(), 12));
   const alerts = `<div class="card-plain tips"><h2 class="card-title">Alertas</h2>
@@ -640,6 +640,29 @@ function fitOf(p, days) {
 }
 const avgOf = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
+// Legenda "Como o Radar classifica": as mesmas faixas do fitOf, que mudam com a distância do jogo
+function fitRules(days) {
+  const far = days == null || days > 7, near = days != null && days <= 3;
+  const L = far ? [
+    ["var(--green)", "Volta a tempo: lesão ou férias que acabam até 3 dias antes do jogo"],
+    ["var(--blue)", "Recuperando: condição abaixo de 65% (com mais de uma semana até o jogo, de 65% para cima ela volta sozinha)"],
+    ["var(--amber)", "Risco de lesão: avaliação alta do FM (a média só pesa na semana do jogo)"],
+    ["var(--amber)", "Precisa de minutos: ritmo de jogo abaixo de 70%"],
+    ["var(--green)", "Pronto: condição de 65% para cima e nenhum dos casos acima"],
+  ] : near ? [
+    ["var(--red)", "Poupe: condição abaixo de 80%"],
+    ["var(--amber)", "Atenção: condição entre 80% e 89%"],
+    ["var(--amber)", "Risco de lesão: avaliação média ou alta do FM"],
+    ["var(--amber)", "Precisa de minutos: ritmo de jogo abaixo de 70%"],
+    ["var(--green)", "Pronto: condição de 90% para cima e nenhum dos casos acima"],
+  ] : [
+    ["var(--blue)", "Recuperando: condição abaixo de 90% (ainda dá tempo até o jogo)"],
+    ["var(--amber)", "Risco de lesão: avaliação média ou alta do FM"],
+    ["var(--amber)", "Precisa de minutos: ritmo de jogo abaixo de 70%"],
+    ["var(--green)", "Pronto: condição de 90% para cima e nenhum dos casos acima"],
+  ];
+  return `<div class="fit-rules"><b>Como o Radar classifica${days != null ? ` (jogo em ${nDias(days)})` : ""}</b>${L.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>`;
+}
 function fitnessTips(sq, xi, F, nx) {
   const days = daysToMatch(nx), xiSet = startersOf(sq, xi), T = [];
   const free = q => !xiSet.has(q) && !["out", "hol", "rest"].includes(F.get(q).st);
@@ -703,13 +726,7 @@ function pageFitness() {
         <span class="fd-lg">${cnt.map(([k, n]) => `<span><i style="background:${FIT_ST[k][1]}"></i>${esc(FIT_ST[k][0])} <b>${n}</b></span>`).join("")}</span></div>`; })()}
     ${tips.length ? tips.map(([k, t, p, d]) => `<div class="tip alert ${k}"><b>${esc(t)}${p ? `: <button class="link" data-open="${p.idx}">${esc(p.name)}</button>` : ""}</b><p>${esc(d)}</p></div>`).join("")
       : `<div class="tip"><b>Elenco pronto</b><p>Ninguém do time ideal com condição baixa, lesão ou falta de ritmo.</p></div>`}
-    <div class="fit-rules"><b>Como o Radar classifica</b>
-      <span><i style="background:var(--red)"></i>Poupe: condição abaixo de 80% a até 3 dias do jogo</span>
-      <span><i style="background:var(--amber)"></i>Atenção: condição entre 80% e 89%</span>
-      <span><i style="background:var(--blue)"></i>Recuperando: condição abaixo de 90% com mais de 3 dias até o jogo</span>
-      <span><i style="background:var(--amber)"></i>Precisa de minutos: ritmo de jogo abaixo de 70%</span>
-      <span><i style="background:var(--amber)"></i>Risco de lesão: avaliação médio ou alto do próprio FM</span>
-      <span><i style="background:var(--green)"></i>Pronto: nenhum dos casos acima</span></div></div>`;
+    ${fitRules(days)}</div>`;
   const pts = sq.filter(p => F.get(p).cond != null && F.get(p).sharp != null).map(p => ({ x: F.get(p).sharp, y: F.get(p).cond, idx: p.idx,
     img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name), label: p.name, short: shortName(p.name),
     sub: `${esc((PROFILES[p.group] || {}).name || "")}${xiSet.has(p) ? " · titular" : " · reserva"} · ${esc(FIT_ST[F.get(p).st][0].toLowerCase())}`, hl: 0 }));

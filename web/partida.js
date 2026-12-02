@@ -171,8 +171,8 @@ function matchInsights(m, mine, opp) {
       : xm > xo ? "O time criou mais e merecia vencer; faltou finalização." : "O adversário criou mais; o empate saiu barato."}`]);
   }
   const pm_ = ms.ShotAttempts ? ms.ExpectedGoals / ms.ShotAttempts : null, po_ = os.ShotAttempts ? os.ExpectedGoals / os.ShotAttempts : null;
-  if (pm_ != null && po_ != null)
-    I.push([pm_ < po_ * .7 ? "warn" : "ok", `Qualidade das chances: ${x2(pm_)} xG por chute`, `${ms.ShotAttempts} chutes nossos contra ${os.ShotAttempts} deles (${x2(po_)} por chute). ${pm_ < po_ * .7 ? "Muitos chutes de baixa qualidade: vale trabalhar infiltração e jogadas até a área." : "Boa média de qualidade por finalização."}`]);
+  if (pm_ != null && po_ != null) { const low = lowShotQ(pm_, po_);
+    I.push([low ? "warn" : "ok", `Qualidade das chances: ${x2(pm_)} xG por chute`, `${ms.ShotAttempts} chutes nossos contra ${os.ShotAttempts} deles (${x2(po_)} por chute). ${low ? "Muitos chutes de baixa qualidade: vale trabalhar infiltração e jogadas até a área." : pm_ >= po_ ? "Chances melhores que as deles." : "Qualidade das chances parecida com a deles."}`]); }
   const z = ms.zones || {}, zs = Object.entries(z).filter(([, v]) => v.n), out = zs.filter(([k]) => /^Outside/.test(k)).reduce((a, [, v]) => a + v.n, 0);
   if (ms.ShotAttempts) {
     const big = zs.sort((a, b) => b[1].n - a[1].n)[0];
