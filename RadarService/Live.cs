@@ -32,9 +32,9 @@ public class LiveReader
         "HomeExpectedGoals", "AwayExpectedGoals", "HomeCorners", "AwayCorners", "HomeFouls", "AwayFouls", "HomeTeam.UniqueId", "AwayTeam.UniqueId", "Competition.Name" };
     static readonly string[] StatF = { "Player.Name", "Player.UniqueId", "TotalRating", "Goals", "Assists", "ShotAttempts", "ShotsOnTarget", "ExpectedGoals", "KeyPasses",
         "PassCompletionPercentage", "PassAttempts", "TackleCompleted", "Interceptions", "PossessionLost", "PossessionWon", "DistanceRan", "Sprints", "PressuresCompleted",
-        "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition" };
+        "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition", "PlayerTeamSelectionIndex", "IncidentType", "MatchTime" };
     static readonly string[] MpF = { "Condition", "MatchRating", "Morale", "BodyLanguage", "IsSub", "CameOnMinute", "CameOffMinute", "MatchWasSubbedOff", "MatchInjuryType",
-        "Performance", "Sharpness", "IsCaptain", "YellowCardedInMatch", "RedCardedInMatch", "UniqueId" };
+        "Performance", "Sharpness", "IsCaptain", "YellowCardedInMatch", "RedCardedInMatch", "UniqueId", "MatchWasSubbedOn" };
 
     // Chamado a cada passo do motor (thread do jogo)
     public void Tick()
@@ -107,7 +107,7 @@ public class LiveReader
                 ["cond"] = N(n + ".Condition"), ["rating"] = N(n + ".MatchRating"), ["morale"] = N(n + ".Morale"), ["body"] = blm.Success ? blm.Groups[1].Value.Trim() : null,
                 ["sub"] = Bo(n + ".IsSub"), ["on"] = N(n + ".CameOnMinute"), ["off"] = N(n + ".CameOffMinute"), ["subbedOff"] = Bo(n + ".MatchWasSubbedOff"),
                 ["injury"] = N(n + ".MatchInjuryType"), ["perf"] = S(n + ".Performance"), ["sharp"] = N(n + ".Sharpness"), ["captain"] = Bo(n + ".IsCaptain"),
-                ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"),
+                ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"), ["subOn"] = Bo(n + ".MatchWasSubbedOn"),
             };
         }
         List<object> Team(string pre)
@@ -125,6 +125,8 @@ public class LiveReader
                     ["lost"] = N(n + ".PossessionLost"), ["won"] = N(n + ".PossessionWon"), ["dist"] = N(n + ".DistanceRan"), ["sprints"] = N(n + ".Sprints"),
                     ["press"] = N(n + ".PressuresCompleted"), ["chances"] = N(n + ".ChancesCreated"), ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"),
                     ["cond"] = N(n + ".Player.Condition"),
+                    // vaga no time em campo (0–10); −1 = saiu. Incidente: 1 entrou, 2 saiu (com o minuto)
+                    ["tsi"] = N(n + ".PlayerTeamSelectionIndex"), ["inc"] = N(n + ".IncidentType"), ["incMin"] = N(n + ".MatchTime"),
                 };
                 if (uid != null && mp.TryGetValue((long)uid.Value, out var m)) foreach (var kv in m) if (kv.Value != null && (!p.ContainsKey(kv.Key) || p[kv.Key] == null || kv.Key is "cond" or "rating")) p[kv.Key] = kv.Value;
                 l.Add(p);

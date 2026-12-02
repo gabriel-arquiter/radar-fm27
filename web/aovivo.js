@@ -16,7 +16,8 @@ function livePerson(uid, mine) {
 function liveSides(L) {
   const homeMine = L.isHomeTeamHuman !== false;
   const me = homeMine ? L.home || [] : L.away || [], them = homeMine ? L.away || [] : L.home || [];
-  const enrich = (l, mine) => l.map(p => { const sq = livePerson(p.uid, mine); return { ...p, sq, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch: p.sub === false && !p.subbedOff || (p.sub && p.on > 0 && !p.subbedOff) }; });
+  const enrich = (l, mine) => l.map(p => { const sq = livePerson(p.uid, mine); return { ...p, sq, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch: p.tsi != null ? p.tsi >= 0 && p.tsi <= 10 && !p.red : (p.sub === false && !p.subbedOff),
+    cameOn: p.subOn || p.inc === 1 ? (p.incMin || p.on || null) : null, wentOff: p.tsi === -1 && p.inc === 2 ? (p.incMin || null) : null }; });
   return { homeMine, me: enrich(me, true), them: enrich(them, false) };
 }
 
@@ -25,7 +26,7 @@ function liveTips(L) {
   const { homeMine, me, them } = liveSides(L), out = [];
   const min = liveMin(L.matchTime), period = L.matchStatePeriod || "";
   const gf = homeMine ? L.matchHomeScore : L.matchAwayScore, ga = homeMine ? L.matchAwayScore : L.matchHomeScore, diff = (gf ?? 0) - (ga ?? 0);
-  const pitch = me.filter(p => p.onPitch), bench = me.filter(p => p.sub && !(p.on > 0));
+  const pitch = me.filter(p => p.onPitch), bench = me.filter(p => !p.onPitch && !p.cameOn && !p.wentOff && !p.red);
   const nm = p => esc(shortName(p.name));
   const subFor = p => {
     if (!p.g) return null;
@@ -33,6 +34,7 @@ function liveTips(L) {
       .map(b => ({ b, lv: roleLevel(b.sq, p.g) ?? 0 })).sort((a, z) => z.lv - a.lv)[0] || null;
   };
   const subTxt = p => { const s = subFor(p); return s ? ` Quem entra: <b>${esc(shortName(s.b.name))}</b> (nível ${lvText(s.lv)} na posição, condição ${Math.round(s.b.cond ?? 100)}%).` : " Não há reserva da mesma posição no banco."; };
+  const used = me.filter(p => p.cameOn).length;
   // lesão
   for (const p of pitch) if (p.injury) out.push({ k: "risk", t: `${nm(p)} se machucou`, d: `Tire agora para não agravar a lesão.${subTxt(p)}` });
   // condição física
@@ -72,6 +74,7 @@ function liveTips(L) {
 
 function pageLive() {
   const L = S.live || {};
+  if (!S.live && S.status && S.status.live) { getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
   if (!L.live && !L.ended) return `<section class="hero"><div>${hero("aovivo", "Quando você estiver numa partida no FM, esta tela mostra o jogo ao vivo e o que fazer: trocas, cartões, cansaço e o perigo do adversário.")}</div></section>
     ${stateCard("Nenhum jogo agora", "Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela passa a atualizar a cada 2 segundos.")}`;
   const { homeMine, me, them } = liveSides(L);
@@ -89,10 +92,10 @@ function pageLive() {
   const tipsHtml = `<div class="card-plain lv-tips"><h2 class="card-title">O que fazer agora</h2>${tips.length ? tips.map(i => `<div class="ti ${i.k}"><b>${i.t}</b><p>${i.d}</p></div>`).join("") : `<div class="ti ok"><b>Tudo sob controle</b><p>Ninguém cansado, sem cartões perigosos e o jogo equilibrado. O Radar avisa aqui quando algo mudar.</p></div>`}</div>`;
   const row = (p, mine) => `<div class="lv-r${p.onPitch ? "" : " bench"}">
       <span class="lv-n">${p.sq ? `<button class="md-p" data-open="${p.sq.idx}">${face(p.sq, "xs")}<span>${esc(shortName(p.name))}</span></button>` : `<span class="md-p"><span>${esc(shortName(p.name))}</span></span>`}
-        ${p.yellow ? `<i class="lvcard y" title="Amarelo"></i>` : ""}${p.red ? `<i class="lvcard r" title="Vermelho"></i>` : ""}${p.injury ? `<i class="inj" title="Lesionado">+</i>` : ""}${p.on > 0 ? `<small class="muted">entrou ${p.on}'</small>` : ""}</span>
+        ${p.yellow ? `<i class="lvcard y" title="Amarelo"></i>` : ""}${p.red ? `<i class="lvcard r" title="Vermelho"></i>` : ""}${p.injury ? `<i class="inj" title="Lesionado">+</i>` : ""}${p.cameOn ? `<small class="lv-in">▲ entrou ${p.cameOn}'</small>` : ""}${p.wentOff ? `<small class="lv-out">▼ saiu ${p.wentOff}'</small>` : ""}</span>
       <span class="lv-c" title="Condição"><i style="width:${Math.max(0, Math.min(100, p.cond ?? 0))}%;background:${lvCondColor(p.cond)}"></i><b>${p.cond != null ? Math.round(p.cond) + "%" : "–"}</b></span>
-      <span class="lv-rt" style="--c:${lvRatColor(p.onPitch || p.on > 0 ? p.rating : 0)}">${(p.onPitch || p.on > 0) && p.rating ? nf(p.rating, 1) : "–"}</span>
-      <span class="lv-p muted">${p.onPitch || p.on > 0 ? esc(p.perf && p.perf !== "-" ? p.perf : "") : "no banco"}${p.xg ? ` · xG ${nf(p.xg, 2)}` : ""}${p.kp ? ` · ${p.kp} passes decisivos` : ""}</span></div>`;
+      <span class="lv-rt" style="--c:${lvRatColor(p.onPitch || p.wentOff ? p.rating : 0)}">${(p.onPitch || p.wentOff) && p.rating ? nf(p.rating, 1) : "–"}</span>
+      <span class="lv-p muted">${p.onPitch || p.wentOff ? esc(p.perf && p.perf !== "-" ? p.perf : "") : "no banco"}${p.xg ? ` · xG ${nf(p.xg, 2)}` : ""}${p.kp ? ` · ${p.kp} passes decisivos` : ""}</span></div>`;
   const table = (l, mine, title) => `<div class="card-plain lv-tab"><h2 class="card-title">${title}</h2>
     <div class="lv-h"><span>Jogador</span><span>Condição</span><span>Nota</span><span>Desempenho</span></div>
     ${l.filter(p => p.onPitch).map(p => row(p, mine)).join("")}${l.filter(p => !p.onPitch).map(p => row(p, mine)).join("")}</div>`;

@@ -1044,7 +1044,7 @@ div.pitch-v, span.pitch-v { display: none; }
 .lv-tips { display: flex; flex-direction: column; gap: 10px; }
 .lv-h, .lv-r { display: grid; grid-template-columns: minmax(150px, 1.2fr) 130px 52px minmax(0, 1.6fr); gap: 12px; align-items: center; padding: 7px 0; }
 .lv-h { font-size: 12px; color: var(--ink-3); } .lv-r { border-top: 1px solid var(--line); } .lv-r.bench { opacity: .55; }
-.lv-n { display: flex; align-items: center; gap: 6px; min-width: 0; } .lv-n small { font-size: 11.5px; }
+.lv-n { display: flex; align-items: center; gap: 6px; min-width: 0; } .lv-n small { font-size: 11.5px; } .lv-in { color: var(--green); } .lv-out { color: var(--red); }
 .lv-c { position: relative; height: 18px; border-radius: 999px; background: var(--bg); overflow: hidden; display: flex; align-items: center; }
 .lv-c i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; opacity: .85; } .lv-c b { position: relative; font-size: 11.5px; margin-left: 8px; }
 .lv-rt { justify-self: start; min-width: 38px; text-align: center; padding: 2px 6px; border-radius: 8px; font-weight: 700; font-size: 13px; background: color-mix(in srgb, var(--c) 22%, transparent); }
