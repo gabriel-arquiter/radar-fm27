@@ -266,6 +266,13 @@ public class Server
             if (eq > 0 && int.TryParse(kv.Substring(eq + 1), out var val)) { engine.SetQueue.Enqueue((kv.Substring(0, eq), val)); return Json(new { ok = true }); }
             return Json(new { ok = false });
         }
+        // /api/_dig/<caminho>|<passo,passo,...>|<nó>: passo = chave do dicionário ou índice da lista
+        if (url.StartsWith("/api/_dig/"))
+        {
+            var parts = url.Substring(10).Split('|');
+            if (parts.Length == 3) { engine.DigQueue.Enqueue((parts[0], parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray(), parts[2])); return Json(new { ok = true }); }
+            return Json(new { ok = false });
+        }
         if (url.StartsWith("/api/_probe/")) { foreach (var p in url.Substring(12).Split('|')) engine.ProbeQueue.Enqueue(p); return Json(new { ok = true }); }
         // Fotos (facepack) e escudos, lidos direto da pasta de gráficos do FM: /img/face/<uid> e /img/club/<uid>
         if (url.StartsWith("/img/"))

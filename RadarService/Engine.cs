@@ -55,6 +55,8 @@ public class Engine
     // Sondagem de caminhos (diagnóstico): /api/_probe/<caminho> pede, /api/_probe devolve.
     public readonly ConcurrentQueue<string> ProbeQueue = new();
     public readonly ConcurrentQueue<(string path, int val)> SetQueue = new();
+    // diagnóstico: entra em objetos aninhados (dicionário por chave, lista por índice) e guarda o valor como nó
+    public readonly ConcurrentQueue<(string path, long[] steps, string node)> DigQueue = new();
     public (int secs, string filter) SpyRequest;
     public readonly ConcurrentDictionary<string, string> ProbeResults = new();
     readonly List<(string path, int at)> probing = new();               // muda sempre que as linhas mudam (a página recarrega)
@@ -127,6 +129,30 @@ public class Engine
         // gravador de caminhos da interface (diagnóstico); o patch é aplicado na thread do jogo
         if (SpyRequest.secs > 0) { var r = SpyRequest; SpyRequest = (0, ""); Spy.Start(r.secs, r.filter); }
         // escrita de diagnóstico: /api/_set/<caminho>=<inteiro>
+        while (DigQueue.TryDequeue(out var dg))
+        {
+            try
+            {
+                var tv = fm.Get(dg.path);
+                foreach (var st in dg.steps)
+                {
+                    if (tv == null) break;
+                    var o = tv.Get();
+                    var dr = o?.TryCast<SI.Bindable.DynamicReference>();
+                    if (dr != null)
+                    {
+                        SI.Core.TypedValue found = null; var en = dr.GetEnumerator();
+                        while (en.MoveNext()) if (en.Current.Key == (int)st) { found = en.Current.Value; break; }
+                        tv = found; continue;
+                    }
+                    var ls = o?.TryCast<Il2CppSystem.Collections.Generic.List<SI.Core.TypedValue>>();
+                    tv = ls != null && st >= 0 && st < ls.Count ? ls[(int)st] : null;
+                }
+                if (tv != null) { fm.Set(dg.node, tv); ProbeResults["dig:" + dg.node] = "ok " + Fm.Clean(tv.AsString() ?? ""); }
+                else ProbeResults["dig:" + dg.node] = "não achou";
+            }
+            catch (Exception e) { ProbeResults["dig:" + dg.node] = "erro: " + e.Message; }
+        }
         while (SetQueue.TryDequeue(out var sv))
         {
             try { fm.Set(sv.path, fm.Make(sv.val)); ProbeResults["set:" + sv.path] = "ok " + sv.val; }
@@ -165,6 +191,40 @@ public class Engine
                             {
                                 var kv = en.Current; string tv; try { tv = Fm.Clean(kv.Value?.AsString() ?? "null"); } catch { tv = "?"; }
                                 sb2.Append($" {kv.Key}={(tv.Length > 120 ? tv.Substring(0, 120) : tv)};");
+                                // um nível abaixo (diagnóstico): dicionário dentro do dicionário, ou os 3 primeiros itens de uma lista
+                                try
+                                {
+                                    var inner = kv.Value?.Get()?.TryCast<SI.Bindable.DynamicReference>();
+                                    if (inner != null)
+                                    {
+                                        sb2.Append(" {");
+                                        var e2 = inner.GetEnumerator();
+                                        while (e2.MoveNext()) { string t2; try { t2 = Fm.Clean(e2.Current.Value?.AsString() ?? "null"); } catch { t2 = "?"; } sb2.Append($" {e2.Current.Key}={(t2.Length > 80 ? t2.Substring(0, 80) : t2)};"); }
+                                        sb2.Append(" }");
+                                    }
+                                    var il = kv.Value?.Get()?.TryCast<Il2CppSystem.Collections.Generic.List<SI.Core.TypedValue>>();
+                                    if (il != null)
+                                    {
+                                        sb2.Append($" [lista {il.Count}:");
+                                        for (int q = 0; q < Math.Min(il.Count, 8); q++)
+                                        {
+                                            var d3 = il[q]?.Get()?.TryCast<SI.Bindable.DynamicReference>();
+                                            if (d3 == null) { string t3; try { t3 = Fm.Clean(il[q]?.AsString() ?? "null"); } catch { t3 = "?"; } sb2.Append($" ({t3})"); continue; }
+                                            sb2.Append(" (");
+                                            var e3 = d3.GetEnumerator();
+                                            while (e3.MoveNext())
+                                            {
+                                                string t4; try { t4 = Fm.Clean(e3.Current.Value?.AsString() ?? "null"); } catch { t4 = "?"; }
+                                                sb2.Append($"{e3.Current.Key}={(t4.Length > 60 ? t4.Substring(0, 60) : t4)}; ");
+                                                var d5 = e3.Current.Value?.Get()?.TryCast<SI.Bindable.DynamicReference>();
+                                                if (d5 != null) { sb2.Append("<"); var e5 = d5.GetEnumerator(); while (e5.MoveNext()) { string t5; try { t5 = Fm.Clean(e5.Current.Value?.AsString() ?? "null"); } catch { t5 = "?"; } sb2.Append($"{e5.Current.Key}={(t5.Length > 50 ? t5.Substring(0, 50) : t5)},"); } sb2.Append("> "); }
+                                            }
+                                            sb2.Append(")");
+                                        }
+                                        sb2.Append(" ]");
+                                    }
+                                }
+                                catch { }
                             }
                             ProbeResults[key] = sb2.ToString();
                             goto dumped;

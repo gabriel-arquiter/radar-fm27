@@ -7,13 +7,14 @@ function roleGroup(name) {
   const n = String(name || "").toLowerCase();
   if (!n) return null;
   if (/guarda-redes|goleiro/.test(n)) return "GOL";
-  if (/extremo|avançado interior|ala ofensiv/.test(n)) return "PON";
-  if (/lateral|^ala\b|ala de/.test(n)) return "LAT";
-  if (/central|líbero|libero|defesa/.test(n)) return "ZAG";
+  // médios primeiro: "Médio de Cobertura Lateral" é do meio, não da lateral
   if (/médio defensivo|trinco|pivô defensivo|regista|médio recuado/.test(n)) return "VOL";
   if (/médio ofensivo|entrelinhas|número 10|enganche|segundo avançado|falso/.test(n)) return "MEI";
-  if (/avançado|ponta de lança|homem-alvo|alvo/.test(n)) return "CA";
   if (/médio/.test(n)) return "MC";
+  if (/extremo|avançado interior|ala ofensiv/.test(n)) return "PON";
+  if (/lateral|^ala$|^ala |ala de|ala invertido/.test(n)) return "LAT";
+  if (/central|líbero|libero|defesa/.test(n)) return "ZAG";
+  if (/avançado|ponta de lança|homem-alvo|alvo/.test(n)) return "CA";
   return null;
 }
 // Vagas próximas: improvisar entre elas custa pouco.
@@ -32,6 +33,12 @@ function roleFit(p, slotG) {
 // Formações (das que o Radar conhece) que têm a vaga em que o jogador rende mais.
 function formationsWith(g) { return Object.keys(FORMATIONS).filter(f => FORMATIONS[f].some(s => s[0] === g)); }
 
+// Função na tabela: se a melhor dele não existe para a vaga (ex.: Central Aberto numa linha de quatro), mostra a da vaga
+function roleCell(role, g, phase) {
+  const ok = SLOT_ROLES[g] && SLOT_ROLES[g][phase];
+  if (!role || !ok || roleGroup(role) !== g || ok.some(x => x.toLowerCase() === role.toLowerCase())) return esc(role || "–");
+  return `${esc(ok[0])}<em class="rl-alt">melhor no geral: ${esc(role)} (de outra posição)</em>`;
+}
 function rolesCard(xi, fname) {
   const rows = xi.filter(s => s.p && (s.p.bestRole || s.p.bestOop));
   const fits = rows.map(s => roleFit(s.p, s.g)).filter(Boolean), nOk = fits.filter(f => f.ok).length;
@@ -48,8 +55,8 @@ function rolesCard(xi, fname) {
     }
     return `<div class="rl-r"><span class="badge-pos xs">${PROFILES[s.g].short}${s.side ? " " + s.side : ""}</span>
       <button class="md-p" data-open="${p.idx}">${face(p, "xs")}<span>${esc(shortName(p.name))}</span></button>
-      <span class="rl-c"><small>com bola</small>${esc(p.bestRole || "–")}</span>
-      <span class="rl-c"><small>sem bola</small>${esc(p.bestOop || "–")}</span>
+      <span class="rl-c"><small>com bola</small>${roleCell(p.bestRole, s.g, "ip")}</span>
+      <span class="rl-c"><small>sem bola</small>${roleCell(p.bestOop, s.g, "oop")}</span>
       <span class="rl-n ${!f ? "" : !f.ok ? (f.near ? "near" : "off") : "ok"}">${f ? (f.ok ? "Na função certa" : esc(note)) : "O FM ainda não conhece: peça ao olheiro"}</span></div>`;
   };
   const order = ["GOL", "LAT", "ZAG", "VOL", "MC", "MEI", "PON", "CA"];
@@ -105,32 +112,77 @@ function roleShift(role, phase) {
 }
 // Função padrão de cada vaga (usada quando o jogador está fora da posição em que o FM o vê melhor)
 const SLOT_ROLE = { GOL: "Guarda-Redes", ZAG: "Defesa Central", LAT: "Lateral", VOL: "Médio Defensivo", MC: "Médio Centro", MEI: "Médio Ofensivo", PON: "Extremo", CA: "Avançado" };
+// Funções que o FM27 aceita em cada vaga de uma linha de quatro, por fase (as listas da janela de função do FM).
+// Vagas sem lista aqui aceitam qualquer função do grupo.
+const SLOT_ROLES = {
+  ZAG: { ip: ["Defesa Central", "Central Projetado", "Central de Construção", "Central Pragmático"], oop: ["Defesa Central", "Central de Antecipação", "Central de Cobertura"] },
+};
 // Função do jogador na fase (só as que o FM já conhece)
 const phaseRole = (p, phase) => p ? knownRole(phase === "ip" ? p.bestRole : p.bestOop) : null;
 // Vagas da formação com o deslocamento da função de cada um; w > 0 abre para a lateral, w < 0 fecha (−99 = centro)
 function phaseXI(xi, phase) {
   if (!phase) return xi;
+  // linha de três zagueiros: lá existem funções do zagueiro pelo lado (ex.: Central Aberto)
+  const backThree = xi.filter(s => s.g === "ZAG").length >= 3;
   return xi.map(s => {
     let role = phaseRole(s.p, phase); if (!role) return { ...s, role: null };
     // a melhor função dele é de outra vaga (ex.: zagueiro jogando de volante): mostra a função padrão
     // da vaga onde ele está, marcada como improvisada, e o desenho não usa a função da outra posição
     if (roleGroup(role) !== s.g) return { ...s, role: `${SLOT_ROLE[s.g] || role} · improvisado`, imp: true };
+    // função que não existe para esta vaga na fase (ex.: Central Aberto é do zagueiro de uma linha de três):
+    // fica a função padrão da vaga
+    const ok = SLOT_ROLES[s.g] && SLOT_ROLES[s.g][phase];
+    if (ok && !(s.g === "ZAG" && backThree) && !ok.some(x => x.toLowerCase() === role.toLowerCase())) role = ok[0];
     const t = roleShift(role, phase);
     if (!t) return { ...s, role };
     let y = s.y;
     if (t.w === -99) y = 50;
     else if (t.w) { const side = y < 50 ? -1 : y > 50 ? 1 : 0; y = side ? Math.max(6, Math.min(94, y + side * t.w)) : y; }
     return { ...s, x: t.x, y, role };
-  }).map((s, i, all) => s).reduce((acc, s) => {
-    // dois jogadores quase no mesmo ponto: abre um pouco na largura para os nomes não se cobrirem
-    for (const o of acc) if (Math.abs(o.x - s.x) < 14 && Math.abs(o.y - s.y) < 20) { const dir = s.y >= o.y ? 1 : -1; s = { ...s, y: Math.max(6, Math.min(94, o.y + dir * 20)) }; }
-    acc.push(s); return acc;
-  }, []);
+  }).map(s => ({ ...s })).reduce((pts, _, __, all) => pts || spreadOut(all), null);
+}
+// Afasta jogadores que ficaram quase no mesmo ponto (repete até ninguém encostar em ninguém):
+// cada par que se cobre abre na largura, metade para cada lado.
+function spreadOut(pts) {
+  // cartão de cada jogador (rosto, nome e função) ≈ 14 unidades de comprimento × 22 de largura do campo;
+  // no desenho, 1 unidade de comprimento ≈ 1,6 da largura em pixels: separa pelo lado que custa menos
+  const cy = v => Math.max(6, Math.min(94, v)), cx = v => Math.max(4, Math.min(96, v)), GX = 14, GY = 21, K = 1.6;
+  for (let it = 0; it < 80; it++) {
+    let moved = false;
+    for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) {
+      const A = pts[a], B = pts[b], ox = GX - Math.abs(A.x - B.x), oy = GY - Math.abs(A.y - B.y);
+      if (ox <= 0 || oy <= 0) continue;
+      // o goleiro não sai do meio do gol: quem encosta nele é que se afasta
+      if (A.g === "GOL" || B.g === "GOL") {
+        const P = A.g === "GOL" ? B : A, G = A.g === "GOL" ? A : B;
+        P.x = cx(G.x + GX + .3);
+        moved = true; continue;
+      }
+      if (ox * K < oy) {
+        const d = ox / 2 + .3, dir = A.x < B.x || (A.x === B.x && a < b) ? -1 : 1;
+        A.x = cx(A.x + dir * d); B.x = cx(B.x - dir * d);
+      } else {
+        const d = oy / 2 + .3, dir = A.y < B.y || (A.y === B.y && a < b) ? -1 : 1;
+        const ay = cy(A.y + dir * d), by = cy(B.y - dir * d);
+        if (ay === A.y) B.y = cy(A.y - dir * GY); else if (by === B.y) A.y = cy(B.y + dir * GY); else { A.y = ay; B.y = by; }
+      }
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  // linha cheia demais para a altura do campo (ex.: cinco atrás): quem ainda encosta vai um pouco à frente
+  for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) {
+    const A = pts[a], B = pts[b];
+    if (A.g === "GOL" || B.g === "GOL" || Math.abs(A.x - B.x) >= GX || Math.abs(A.y - B.y) >= GY) continue;
+    const F = A.x >= B.x ? A : B; F.x = cx(Math.min(A.x, B.x) + GX + .3);
+  }
+  return pts;
 }
 // Forma resultante em três linhas (defesa, meio, ataque), sem o goleiro: "2-3-5", "4-5-1"...
 function shapeOf(xi) {
   const o = xi.filter(s => s.g !== "GOL");
-  const a = o.filter(s => s.x < 36).length, c = o.filter(s => s.x >= 64).length;
+  // linhas: defesa até a intermediária (zagueiros e laterais que ficam), ataque a partir das pontas
+  const a = o.filter(s => s.x < 34).length, c = o.filter(s => s.x >= 70).length;
   return `${a}-${o.length - a - c}-${c}`;
 }
 // Seletor Posições · Com bola · Sem bola, usado no Time ideal e na escalação do jogo

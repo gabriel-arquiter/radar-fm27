@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.3.2** 🧭 Campo com/sem bola corrigido: goleiro sempre no centro, ninguém sobreposto (nas 4 formações), só funções que existem para a vaga numa linha de quatro (Central Aberto só com três zagueiros) e "Médio de Cobertura Lateral" reconhecido como função do meio.
 - **01/12/2026** · **v1.3.1** 📐 No campo, cada função fica na sua linha do FM27 (ex.: Médio Área-a-Área na linha do meio defensivo), em vez de deslocar a partir da vaga.
 - **01/12/2026** · **v1.3.0** ⚽ **Com bola × sem bola no campo:** o Time ideal e a escalação do jogo mostram a função de cada titular em cada fase (a que o próprio FM calcula) e o desenho que resulta (ex.: 2-3-5 com bola, 4-3-3 sem bola). Quem está fora da posição aparece com a função da vaga, marcado como improvisado.
 - **01/12/2026** · **v1.2.7** 🟢 O topo mostra só "ao vivo" enquanto o FM está conectado (a data da base fica no texto ao passar o mouse).
