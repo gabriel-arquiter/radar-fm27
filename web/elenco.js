@@ -305,10 +305,10 @@ function trainingDiff(plan) {
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
       <div class="td-s">${r.ch.length ? r.ch.map(c => { const k = `${c.date}.${c.j}`, on = !S.trainOff.has(k); return `<label class="td-c${on ? "" : " off"}"><input type="checkbox" data-swap="${k}"${on ? " checked" : ""} aria-label="Trocar a sessão ${c.j + 1}: ${esc(c.from)} por ${esc(c.to)}"><small>Sessão ${c.j + 1}</small><span class="td-from">${esc(c.from)}</span><i>→</i><b>${abbrLong(esc(c.to))}</b></label>`; }).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
     ${S.trainChanges.length ? (S.trainConfirm ? `<div class="tr-apply confirm" role="alertdialog" aria-label="Confirmar troca de sessões"><b>Trocar ${chosen.length} ${chosen.length === 1 ? "sessão" : "sessões"} no FM?</b>
-        <span class="muted">${[...new Set(chosen.map(c => c.date))].length} dia(s), dia de jogo não muda. Depois dá para desfazer.</span>
+        <span class="muted">${nDias([...new Set(chosen.map(c => c.date))].length)}, dia de jogo não muda. Depois dá para desfazer.</span>
         <button class="btn primary" data-train-go${chosen.length ? "" : " disabled"}>Sim, trocar</button><button class="btn" data-train-cancel>Cancelar</button></div>`
-      : `<div class="tr-apply"><button class="btn primary" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" || !chosen.length ? " disabled" : ""}>Aplicar ${chosen.length} no FM</button>
-      <span class="muted">Desmarque o que não quiser. Deixe o FM aberto em Treino → Visão Geral; o Radar troca pelos botões do próprio jogo.</span></div>`) : ""}
+      : `<div class="tr-apply"><button class="btn primary writes" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" || !chosen.length || S.status.live ? " disabled" : ""}>Aplicar ${chosen.length} no FM</button>
+      <span class="muted">${S.status.live ? "<b>Termine o jogo no FM para aplicar.</b> " : ""}<span class="writes-tag">Altera o seu save</span> Desmarque o que não quiser. Deixe o FM aberto em Treino → Visão Geral; o Radar troca pelos botões do próprio jogo.</span></div>`) : ""}
     ${S.trainUndo && S.trainUndo.length && !(S.trainRun && S.trainRun.state === "aplicando") ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Aplicada em ${esc(S.trainUndoAt || "")}: ${[...new Set(S.trainUndo.map(c => fmtD(c.date).slice(0, 5)))].join(", ")}. Volta essas sessões para o que estavam antes.</span></div>` : ""}
     <div class="tr-run">${trainRunHtml()}</div>
     <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
@@ -348,6 +348,13 @@ async function applyTraining(undo = false) {
 const CAT_NAME = { tat: "Entendimento tático", jogo: "Preparação de jogo", dev: "Desenvolvimento", fis: "Físico", rec: "Recuperação", ext: "Extracampo", match: "Jogo" };
 
 function daysToMatch(nx) {
+  // jogo rolando agora: é hoje
+  if (S.status && S.status.live && nx && nx.opponent) return 0;
+  // data do calendário (o texto "Amanhã" do FM pode estar velho); jogo contra o mesmo adversário mais próximo a partir de hoje
+  const club = S.status && S.status.club, g = gameDay();
+  const f = ((S.league || {}).fixtures || []).filter(f => f.day && nx && nx.opponent && (f.home === nx.opponent || f.away === nx.opponent) && (f.home === club || f.away === club))
+    .map(f => Math.round((fromIso(f.day) - g) / 864e5)).filter(d => d >= 0).sort((a, b) => a - b)[0];
+  if (f != null) return f;
   const w = String(nx.when || "").toLowerCase();
   if (/hoje/.test(w)) return 0;
   if (/amanh/.test(w)) return 1;
@@ -456,7 +463,7 @@ function pageTraining() {
     ? `${days != null ? `Próximo jogo oficial em ${nDias(days)}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
-    ${kpi("Próximo jogo", days == null ? "–" : days, days == null ? "sem data" : days === 1 ? "dia" : "dias")}
+    ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
     ${kpi("Fase mais fraca", units[0] ? `<span class="kv-txt">${esc(units[0].name)}</span>` : "–", units[0] ? `média ${lvText(units[0].v)} de 20` : "")}
     ${(S.status.training || {}).avg ? kpi("Nota média nos treinos", nf(+S.status.training.avg, 2), "do elenco, avaliada pelo FM", null, `Média das notas de treino que o FM dá ao elenco (escala até 10). ${(S.status.training.month || "").trim()}`) : kpi("Veteranos (31+)", old.length, "pedem carga física mais leve")}
   </div>`;
@@ -645,7 +652,7 @@ function fitnessTips(sq, xi, F, nx) {
     const a = Math.round(avgOf(lowS.map(p => F.get(p)), "sharp"));
     T.push(["", `Ritmo de jogo baixo em ${lowS.length} jogadores (média ${a}%)`, null,
       days == null || days > 14 ? "Normal na pré-temporada. Marque 3 ou 4 amistosos antes da estreia e dê de 45 a 60 minutos a cada titular: o ritmo sobe jogando, não treinando."
-        : `Faltam ${nDias(days)}: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
+        : `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)}: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
   } else if (lowS.length) T.push(["", `Precisam de minutos: ${lowS.length}`, null, `${lowS.map(p => `${shortName(p.name)} (${pct(F.get(p).sharp)}${xiSet.has(p) ? ", titular" : ""})`).join(", ")}. Ritmo de jogo abaixo de 70%: amistoso ou time B.`]);
   // risco de lesão: um aviso por nível, com os nomes (em vez de uma linha igual por jogador)
   // longe do jogo, só o risco alto ou maior vira aviso
@@ -846,7 +853,7 @@ function matchBlock(p) {
   const r = ratingsOf(p.uid);
   if (!r.length) return "";
   const avg = r.reduce((a, x) => a + x.rating, 0) / r.length;
-  return `<h3 class="sub-title">Notas nos jogos</h3>
+  return `<h3 class="sub-title">Notas nos jogos lidos pelo Radar <small class="muted">(inclui amistosos; nota do FM, de 1 a 10)</small></h3>
     <div class="unit"><span>Média em ${r.length} jogo${r.length === 1 ? "" : "s"}</span>${spark(r.map(x => x.rating), 120, 28, rtColor(avg))}<b>${rt1(avg)}</b></div>
     <div class="rt-list">${r.slice(-6).reverse().map(x => `<span><small>${fmtD(x.day).slice(0, 5)} · ${esc(x.opp || "")}</small><i style="--c:${rtColor(x.rating)}">${rt1(x.rating)}</i>${x.goals ? `<b class="ev-g">${"●".repeat(x.goals)}</b>` : ""}</span>`).join("")}</div>`;
 }

@@ -54,7 +54,7 @@ function scoutReport(p) {
   else if (p.end <= cut6) { R.act.push(`Contrato até ${p.contractEnd}: já dá para oferecer pré-contrato e levar de graça.`); R.tag.unshift(["act", "pré-contrato"]); }
   else if (p.end <= cut12) R.act.push(`Contrato até ${p.contractEnd}: no último ano o clube costuma aceitar menos. Faça proposta agora ou espere a janela do pré-contrato.`);
   else if ((p.age || 99) <= 21) R.act.push("Contrato longo e jovem: tente empréstimo com opção de compra.");
-  else R.act.push(`Contrato longo (${p.contractEnd}): vai exigir transferência. Valor estimado pelo jogo: ${p.valueText || "–"}.`);
+  else R.act.push(`Contrato longo (${p.contractEnd}): vai exigir transferência. ${p.valueText && !/desconhec/i.test(p.valueText) ? `Valor estimado pelo jogo: ${p.valueText}.` : "O FM ainda não estima o valor dele: peça um relatório de olheiro."}`);
   if (maxW > 0 && p.wage > maxW * 5) { R.act.length = 0; R.act.push(`Fora do orçamento do seu clube hoje. Use como referência: procure no Moneyball quem tem o mesmo perfil (${(strong[0] || ms[0]).label.replace("/90", "")}) e ganha menos.`); R.tag = R.tag.filter(t => t[1] !== "caro para o seu clube"); R.tag.push(["con", "fora do orçamento"]); }
   else R.act.push("Mande um olheiro observar antes de fechar: os números mostram o que ele fez, os atributos dizem se ele aguenta o seu nível.");
   return R;

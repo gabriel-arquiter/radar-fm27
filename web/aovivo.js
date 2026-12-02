@@ -92,7 +92,7 @@ function liveDecisions(M) {
   const danger = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0]).map(t => ({ t, s: (t.xg || 0) * 3 + (t.kp || 0) * 0.5 + (t.chances || 0) * 0.5 + Math.max(0, (t.rating || 0) - 6.8) * 2 })).sort((a, b) => b.s - a.s)[0];
   if (danger && min >= 15 && danger.s >= 1.2) {
     const mark = pitch.filter(p => p.g === (danger.t.g === "CA" ? "ZAG" : danger.t.g === "PON" ? "LAT" : "VOL")).sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
-    add(48, "warn", `Anular ${lvName(danger.t)}`, `Instruções de Adversário → ${lvName(danger.t)}: marcação apertada${mark ? ` (por ${lvName(mark)})` : ""} e pressão mais forte`, `Nota ${nf(danger.t.rating, 1)}, xG ${nf(danger.t.xg || 0, 2)}, ${danger.t.kp || 0} passes decisivos, ${danger.t.chances || 0} chances criadas.`);
+    add(48, "warn", `Anular ${lvName(danger.t)}`, `Instruções de Adversário → ${lvName(danger.t)}: marcação apertada${mark ? ` (por ${lvName(mark)})` : ""} e pressão mais forte`, `Nota ${nf(danger.t.rating, 1)}, xG ${nf(danger.t.xg || 0, 2)}, ${danger.t.kp || 0} passe${danger.t.kp === 1 ? "" : "s"} decisivo${danger.t.kp === 1 ? "" : "s"}, ${danger.t.chances || 0} chance${danger.t.chances === 1 ? "" : "s"} criada${danger.t.chances === 1 ? "" : "s"}.`);
   }
   if (M.ht) {
     const talk = M.diff > 0 ? "cobrança leve (não relaxar)" : M.diff < 0 ? (M.myXg >= M.opXg ? "incentivo (vocês criam mais)" : "cobrança (eles estão melhores)") : M.myXg > M.opXg + 0.2 ? "incentivo (o time está melhor)" : M.opXg > M.myXg + 0.2 ? "cobrança (eles criaram mais)" : "calma (jogo parelho)";
@@ -141,11 +141,16 @@ function livePitch(M) {
   const pos = new Map((t.players || []).filter(x => x.ip).map(x => [fold(x.player), x.ip]));
   // quem entrou herda a posição de quem ocupava a mesma vaga do time em campo
   const bySlot = new Map(M.me.filter(p => p.lastTsi != null && pos.has(fold(p.name))).map(p => [p.lastTsi, pos.get(fold(p.name))]));
-  const dots = M.pitch.map(p => {
-    const d = pos.get(fold(p.name)) || (p.tsi != null ? bySlot.get(p.tsi) : null); if (!d) return "";
-    const x = Math.max(5, Math.min(95, (1 - d.y) * 100)), y = Math.max(6, Math.min(94, d.x * 100));
+  // sem posição lida: vaga livre do 4-3-3 da posição de origem (ou a vaga livre mais próxima)
+  const placed = M.pitch.map(p => pos.get(fold(p.name)) || (p.tsi != null ? bySlot.get(p.tsi) : null));
+  const taken = placed.filter(Boolean).map(d => [(1 - d.y) * 100, d.x * 100]);
+  const free = FORMATIONS["4-3-3"].map(s => ({ g: s[0], x: s[2], y: s[3] })).filter(s => !taken.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < 12));
+  const dots = M.pitch.map((p, i) => {
+    let d = placed[i], approx = false, x, y;
+    if (d) { x = Math.max(5, Math.min(95, (1 - d.y) * 100)); y = Math.max(6, Math.min(94, d.x * 100)); }
+    else { const g = p.sq && p.sq.group, k = Math.max(0, free.findIndex(s => s.g === g)), s = free.splice(k, 1)[0]; if (!s) return ""; x = s.x; y = s.y; approx = true; }
     const flag = p.injury ? "lesão" : (p.cond ?? 100) < 55 ? "esgotado" : p.at60 && p.at60 - M.min <= 12 ? `60% aos ${p.at60}'` : p.yellow ? "amarelo" : "";
-    return `<button class="xi-dot lv-pd" style="--x:${x};--y:${y};--c:${lvCondColor(p.cond)}" ${p.sq ? `data-open="${p.sq.idx}"` : ""} aria-label="${esc(p.name)}: condição ${Math.round(p.cond ?? 0)}%, nota ${p.rating ? nf(p.rating, 1) : "–"}">
+    return `<button class="xi-dot lv-pd${approx ? " approx" : ""}" title="${approx ? "Posição aproximada: jogador fora da tática lida" : ""}" style="--x:${x};--y:${y};--c:${lvCondColor(p.cond)}" ${p.sq ? `data-open="${p.sq.idx}"` : ""} aria-label="${esc(p.name)}: condição ${Math.round(p.cond ?? 0)}%, nota ${p.rating ? nf(p.rating, 1) : "–"}">
       <span class="xi-av">${p.sq ? face(p.sq) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num" style="background:${lvRatColor(p.rating)}">${p.rating ? nf(p.rating, 1) : "–"}</span></span>
       <span class="xi-name">${lvName(p)}</span>
       <span class="xi-pos">${Math.round(p.cond ?? 0)}%${flag ? ` · ${esc(flag)}` : ""}</span></button>`;
@@ -218,12 +223,12 @@ function pageLive() {
   const oppThreat = M.them.filter(t => t.onPitch && t.g !== "GOL" && t !== M.them[0]).sort((a, b) => ((b.xg || 0) * 3 + (b.kp || 0) * 0.5 + (b.rating || 0) / 3) - ((a.xg || 0) * 3 + (a.kp || 0) * 0.5 + (a.rating || 0) / 3)).slice(0, 3);
   const oppWeak = M.them.filter(t => t.onPitch && LV_DEF.includes(t.g) && ((t.cond ?? 100) < 70 || t.yellow)).slice(0, 3);
   const oppCard = `<div class="card-plain lv-opp"><h2 class="card-title">${opName}</h2>
-    <h3 class="sub-title">Mais perigosos</h3>${oppThreat.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>nota ${t.rating ? nf(t.rating, 1) : "–"} · xG ${nf(t.xg || 0, 2)} · ${t.kp || 0} passes decisivos · ${t.chances || 0} chances</span></div>`).join("")}
+    <h3 class="sub-title">Mais perigosos</h3>${oppThreat.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>nota ${t.rating ? nf(t.rating, 1) : "–"} · xG ${nf(t.xg || 0, 2)} · ${t.kp || 0} passe${t.kp === 1 ? "" : "s"} decisivo${t.kp === 1 ? "" : "s"} · ${t.chances || 0} chance${t.chances === 1 ? "" : "s"}</span></div>`).join("")}
     <h3 class="sub-title">Onde atacar</h3>${oppWeak.length ? oppWeak.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>${esc((PROFILES[t.g] || {}).short || "")} · ${Math.round(t.cond ?? 0)}%${t.yellow ? " · amarelo" : ""}</span></div>`).join("") : `<p class="note">Nenhum defensor deles cansado ou amarelado ainda.</p>`}</div>`;
   return `<section class="hero lv-hero"><div>${hero("aovivo", M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. As decisões mudam conforme o jogo.")}</div></section>
     ${bar}
     <div class="lv-grid">${decHtml}${chart}</div>
     <div class="lv-grid b">${pitchCard}${oppCard}</div>
     <div class="card-plain"><div class="xi-top"><h2 class="card-title">Números do seu time</h2><span class="muted">clique no título da coluna para ordenar</span></div>${liveTable(M, M.me)}</div>
-    <div class="card-plain" style="margin-top:16px"><h2 class="card-title">Números de ${opName}</h2>${liveTable(M, M.them)}</div>`;
+    <div class="card-plain" style="margin-top:16px"><h2 class="card-title">Números do ${opName}</h2>${liveTable(M, M.them)}</div>`;
 }

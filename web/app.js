@@ -208,7 +208,7 @@ async function poll() {
     // calendário e tabela relidos
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
-    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); if (S.page === "aovivo" && !document.querySelector(".sheet.open")) render(); }
+    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); if (["aovivo", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); if (S.page === "elenco") render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
@@ -290,6 +290,7 @@ function renderLive() {
   // estatísticas pode ter vindo do disco, e isso aparece só como a data dela
   else t = st.live ? "jogo ao vivo" : `conectado${st.lastScanEnd ? ` · base de ${baseWhen(st.lastScanEnd)}` : ""}`;
   $("liveText").textContent = t;
+  live.classList.toggle("is-match", !!st.live); live.onclick = st.live ? () => { location.hash = "#aovivo"; } : null; live.setAttribute("role", st.live ? "link" : "status");
   $("live").title = st.lastScanEnd ? `Base de jogadores (estatísticas da temporada) lida do FM em ${st.lastScanEnd}${st.seconds ? `, em ${Math.round(st.seconds / 60)} min` : ""}. Elenco, adversário, calendário e partidas atualizam sozinhos a cada dia do jogo.` : "";
   $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
   $("who").title = st.club ? `${st.club}${st.manager ? ` · técnico: ${st.manager}` : ""}` : "";
@@ -573,7 +574,7 @@ function pageHome() {
           <span class="t-s"><span>${best ? esc(best.club || "") : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
       }).join("")}</div>`;
   }
-  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${alertsCard()}${body}`;
+  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${alertsCard()}${body}`;
 }
 
 const oppClubUid = () => ((S.opp || []).find(p => p.clubUid) || {}).clubUid;
@@ -843,7 +844,7 @@ function renderSheet() {
       <button class="round" id="shClose" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
     <div class="sh-top"><div>
         <div class="chips"><span class="chip">${crest(p.clubUid, "xs")}${esc(p.club || "Sem clube")}</span><span class="chip">${esc(p.division || "–")}</span><span class="chip">${p.age ?? "–"} anos</span></div>
-        ${p.pcts ? `<p class="note">Nota ${Math.round(p.score)} de 100 contra ${nint(p.poolSize)} ${prof.plural}.</p>${p.cbRaw != null ? `<p class="note">Custo-benefício ${Math.round(p.cb)} de 100: rende ${nf(Math.abs(p.cbRaw), 0)} pontos ${p.cbRaw >= 0 ? "acima" : "abaixo"} da média dos ${prof.plural} da mesma faixa salarial.</p>` : ""}` : `<p class="note">Sem jogos nesta temporada: ainda não há nota.</p>`}
+        ${p.pcts ? `<p class="note">Nota ${Math.round(p.score)} de 100 contra ${nint(p.poolSize)} ${prof.plural}.</p>${p.cbRaw != null ? `<p class="note">Custo-benefício ${Math.round(p.cb)} de 100: rende ${nf(Math.abs(p.cbRaw), 0)} pontos ${p.cbRaw >= 0 ? "acima" : "abaixo"} da média dos ${prof.plural} da mesma faixa salarial.</p>` : ""}` : `<p class="note">Sem jogos oficiais desta temporada na base: ainda não há nota (amistosos não contam). As notas dos jogos que o Radar leu ficam mais abaixo.</p>`}
         ${(p.minutes || 0) > 0 && p.minutes < 1350 ? `<p class="note warn">Amostra pequena: ${nint(p.minutes)} minutos. Os números ainda podem mudar bastante.</p>` : ""}
       </div>${ring(p.score ?? null, 116)}</div>
     <div class="facts">

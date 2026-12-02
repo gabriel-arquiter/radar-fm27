@@ -150,7 +150,7 @@ function postMatchCard(m) {
         ${R.left.length ? `<p class="pm-l">Ficaram fora: ${R.left.map(x => `${nm(x)}${R.rate(x.uid) != null ? ` (entrou, ${rt(R.rate(x.uid))})` : ""}`).join(", ")}</p>` : ""}
         ${R.extra.length ? `<p class="pm-l">No lugar: ${R.extra.map(r => `${nm(r)} (${rt(r.rating)})`).join(", ")}</p>` : ""}
         ${R.avgKept != null ? `<p class="pm-l">Nota média de quem seguiu o plano: <b>${nf(R.avgKept, 2)}</b>${R.avgExtra != null ? ` · dos outros: <b>${nf(R.avgExtra, 2)}</b>` : ""}</p>` : ""}</div>
-      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.P.subs.length} sugerida${R.P.subs.length === 1 ? "" : "s"} feita${R.subsDone.length === 1 ? "" : "s"}</small></p>
+      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.P.subs.length} sugerida${R.P.subs.length === 1 ? "" : "s"} ${R.subsDone.length === 1 ? "foi feita" : "foram feitas"}</small></p>
         ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
       <div><h3>Quem parar</h3>${R.thr.length ? R.thr.map(h => `<p class="pm-l"><span class="why ${h.v[1] === "good" ? "pro" : h.v[1] ? "con" : ""}">${h.v[0]}</span> ${nm(h.t)}${h.r && h.r.rating != null ? ` · nota ${rt(h.r.rating)}` : ""}</p>`).join("") : `<p class="pm-l">Sem ameaças apontadas no plano.</p>`}</div>
       <div><h3>Mentalidade: ${esc(R.P.mentality || "–")}</h3><p class="pm-l">${esc(R.ment[1])}</p></div>
@@ -191,7 +191,7 @@ function pageMinutes() {
   const fixed = sq.filter(r => D.N && r.st === D.N).length, none = sq.filter(r => !r.st && !r.on && r.p.injured !== "True").length;
   const head = `<section class="hero"><div>${hero("minutagem", "Quem está jogando demais, quem precisa de minutos e quem não tem espaço, pelas partidas lidas pelo Radar.")}</div>
     <div class="kpis">${kpi("Jogos lidos", D.N, "partidas do seu time", null, "Partidas que o Radar leu ao fim do jogo (inclui amistosos). Os minutos são estimados: titular 90, quem saiu 65, quem entrou 25.")}
-      ${kpi("Titulares em todos", fixed, "risco de desgaste")}${kpi("Sem jogar", none, "nenhum minuto nos jogos lidos")}</div></section>`;
+      ${kpi("Titulares em todos", fixed, `jogaram os ${D.N} jogos lidos${sq.some(r => r.v[0] === "Poupar") ? "; veja quem poupar" : "; ninguém cansado agora"}`)}${kpi("Sem jogar", none, "nenhum minuto nos jogos lidos")}</div></section>`;
   if (!D.N) return head + elTabs() + stateCard("Nenhuma partida lida ainda", "Jogue uma partida (pode ser amistoso): a minutagem aparece a partir da primeira.");
   const rest = sq.filter(r => r.v[0] === "Poupar"), need = sq.filter(r => r.v[0] === "Dar minutos"), noRoom = sq.filter(r => r.v[0] === "Sem espaço");
   const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => !x.friendly);

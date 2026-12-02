@@ -62,11 +62,11 @@ function matchdayCard(nx, A) {
   const xi = P.xi.filter(s => s.p).slice().sort((a, b) => order.indexOf(a.g) - order.indexOf(b.g));
   const view = S.mdView || "campo";
   const seg = `<div class="seg" aria-label="Ver como">${[["campo", "Campo"], ["lista", "Lista"]].map(([k, l]) => `<button data-md-view="${k}" class="${view === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  const starters = `<div><h4>Titulares</h4>${xi.map(s => `<div class="md-r"><span class="badge-pos xs">${PROFILES[s.g].short}${s.side ? " " + s.side : ""}</span>${pl(s.p)}<b>${lvText(s.r.v)}</b></div>`).join("")}</div>`;
-  const bench = `<h4>Banco</h4>${P.bench.map(p => `<div class="md-r"><span class="badge-pos xs">${(PROFILES[p.group] || {}).short || "?"}</span>${pl(p)}<b>${lvText(p._lv[p.group])}</b></div>`).join("") || `<p class="muted">Sem reservas disponíveis.</p>`}`;
-  const extra = `<h4>Trocas planejadas</h4>${P.subs.length ? P.subs.map(x => `<div class="md-sub"><b>${x.min}'</b> sai ${esc(shortName(x.out.name))}, entra ${esc(shortName(x.in.name))}<small>${esc(x.why)}</small></div>`).join("") : `<p class="muted">Ninguém precisa sair cedo.</p>`}
-        ${P.marks.length ? `<h4>Marcações</h4>${P.marks.map(m => `<div class="md-sub">${esc(shortName(m.who.name))} cuida de ${esc(shortName(m.t.r.o.name))}<small>${esc(m.t.plan ? m.t.plan[0] : "")}</small></div>`).join("")}` : ""}
-        ${P.duties.length ? `<h4>Bolas paradas</h4>${P.duties.map(([k, d, a]) => `<div class="md-sub">${k}: <b>${esc(shortName(d.p.name))}</b><small>${esc(ATTR_PT[a] || a)} ${nf(attr(d.p, a), 0)}</small></div>`).join("")}` : ""}`;
+  const starters = `<div><h3>Titulares</h3>${xi.map(s => `<div class="md-r"><span class="badge-pos xs">${PROFILES[s.g].short}${s.side ? " " + s.side : ""}</span>${pl(s.p)}<b>${lvText(s.r.v)}</b></div>`).join("")}</div>`;
+  const bench = `<h3>Banco</h3>${P.bench.map(p => `<div class="md-r"><span class="badge-pos xs">${(PROFILES[p.group] || {}).short || "?"}</span>${pl(p)}<b>${lvText(p._lv[p.group])}</b></div>`).join("") || `<p class="muted">Sem reservas disponíveis.</p>`}`;
+  const extra = `<h3>Trocas planejadas</h3>${P.subs.length ? P.subs.map(x => `<div class="md-sub"><b>${x.min}'</b> sai ${esc(shortName(x.out.name))}, entra ${esc(shortName(x.in.name))}<small>${esc(x.why)}</small></div>`).join("") : `<p class="muted">Ninguém precisa sair cedo.</p>`}
+        ${P.marks.length ? `<h3>Marcações</h3>${P.marks.map(m => `<div class="md-sub">${esc(shortName(m.who.name))} cuida de ${esc(shortName(m.t.r.o.name))}<small>${esc(m.t.plan ? m.t.plan[0] : "")}</small></div>`).join("")}` : ""}
+        ${P.duties.length ? `<h3>Bolas paradas</h3>${P.duties.map(([k, d, a]) => `<div class="md-sub">${k}: <b>${esc(shortName(d.p.name))}</b><small>${esc(ATTR_PT[a] || a)} ${nf(attr(d.p, a), 0)}</small></div>`).join("")}` : ""}`;
   const body = view === "campo"
     ? `<div class="md-g field"><div><div class="ph-bar">${phaseSeg()}</div>${pitchXI(P.xi, false, S.phase)}${phaseNote(P.xi)}</div><div>${bench}${extra}</div></div>`
     : `<div class="md-g">${starters}<div>${bench}</div><div>${extra}</div></div>`;
@@ -222,8 +222,8 @@ function payrollSim(sq) {
   const d = nw - total;
   return `<h2 class="section-title">Simulador de folha</h2><div class="card-plain sim">
     <div class="sim-g">
-      <div><h4>Sai do elenco</h4><div class="chips">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).map(p => `<button class="chip${S.sim.out.has(p.uid) ? " dark" : ""}" data-sim-out="${p.uid}">${esc(shortName(p.name))} <small>${money(p.wage, false)}</small></button>`).join("")}</div></div>
-      <div><h4>Chega (seus observados)</h4><div class="chips">${cands.length ? cands.map(p => `<button class="chip${S.sim.in.has(keyOf(p)) ? " dark" : ""}" data-sim-in="${esc(String(keyOf(p)))}">${esc(shortName(p.name))} <small>${p.wage > 0 ? money(p.wage, false) : "sem salário"}</small></button>`).join("") : `<span class="muted">Marque jogadores com a estrela no Moneyball para simular a chegada deles.</span>`}</div></div>
+      <div><h3>Sai do elenco</h3><div class="chips">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).map(p => `<button class="chip${S.sim.out.has(p.uid) ? " dark" : ""}" data-sim-out="${p.uid}">${esc(shortName(p.name))} <small>${money(p.wage, false)}</small></button>`).join("")}</div></div>
+      <div><h3>Chega (seus observados)</h3><div class="chips">${cands.length ? cands.map(p => `<button class="chip${S.sim.in.has(keyOf(p)) ? " dark" : ""}" data-sim-in="${esc(String(keyOf(p)))}">${esc(shortName(p.name))} <small>${p.wage > 0 ? money(p.wage, false) : "sem salário"}</small></button>`).join("") : `<span class="muted">Marque jogadores com a estrela no Moneyball para simular a chegada deles.</span>`}</div></div>
     </div>
     <div class="sim-r"><span>Folha hoje <b>${money(total)}</b></span><span>Depois <b>${money(nw)}</b></span>
       <span class="${d > 0 ? "up" : d < 0 ? "down" : ""}">Diferença <b>${d >= 0 ? "+" : "−"}${money(Math.abs(d))}</b> (${d >= 0 ? "+" : "−"}${Math.round(Math.abs(d) / (total || 1) * 100)}%)</span>

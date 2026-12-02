@@ -29,7 +29,7 @@ function answerStrip(items) {
 
 function pageNext() {
   const sq = squadPrepared(), nx = S.status.next || {};
-  const head = lead => `<section class="hero"><div>${hero("proximo", lead)}</div></section>${groupTabs()}`;
+  const head = lead => `<section class="hero"><div>${hero("proximo", lead)}</div></section>${groupTabs()}${liveBanner()}`;
   if (!sq.length) return head("") + noDataState();
   if (!nx.opponent) return head("") + stateCard("Sem jogo marcado", "Quando houver um próximo jogo no calendário do FM, esta tela mostra escalação, condição, rodízio e o adversário.");
   const days = daysToMatch(nx), fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
@@ -62,16 +62,16 @@ function pageNext() {
   const fromD = firstReal && firstReal.d ? new Date(firstReal.d - 42 * 864e5) : null;
   const preAns = { k: "Pré-temporada", tone: friendlies.length >= 4 ? "ok" : "warn",
     v: friendlies.length ? `${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} marcado${friendlies.length === 1 ? "" : "s"}` : "Marque amistosos",
-    why: `Faltam ${nDias(days)} para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `No FM, Calendário → Organizar amigáveis: quatro a seis nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
+    why: `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)} para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `No FM, Calendário → Organizar amigáveis: quatro a seis nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
   const ans = answerStrip([
     { k: "Escale", tone: swaps.length ? "warn" : "ok", v: swaps.length ? swaps.map(s => `${nm(s.p)} fora${s.sub ? ` → ${nm(s.sub.q)}` : ""}`).join(" · ") : `${fromFM ? "Sua tática no FM" : "O time ideal"}: ${ready} de ${list.length} prontos`, why: swaps.length ? swaps.map(s => `${esc(shortName(s.p.name))}: ${s.why}${s.sub ? `; ${esc(shortName(s.sub.q.name))} tem nível ${lvText(s.sub.lv)} na posição` : ""}`).join(" · ") : (fromFM ? esc(t.name || "") : "Leia a tática em Time → Tática para usar os seus 11.") },
     pre ? preAns : friendlyNext ? { k: "Amistoso", tone: rusty.length ? "warn" : "ok", v: rusty.length ? `Dê minutos a ${rusty.slice(0, 3).map(nm).join(", ")}${rusty.length > 3 ? ` e mais ${rusty.length - 3}` : ""}` : "Rode o elenco",
       why: `Amistoso não vale ponto: é para dar ritmo. ${rusty.length ? `Abaixo de 70% de ritmo: ${rusty.slice(0, 6).map(p => `${esc(shortName(p.name))} ${Math.round(p.sharp)}%`).join(", ")}. 45 a 60 minutos cada.` : "Todos com ritmo: divida os 90 minutos entre titulares e reservas."}${toRest.length ? ` Cansado${toRest.length === 1 ? "" : "s"}: ${toRest.map(p => esc(shortName(p.name))).join(", ")}.` : ""}` }
-    : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${((((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar") || { v: [] }).v[3]) ? ` · ${((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar").v[3]}` : ""}`; }).join(" · ") : far ? `Faltam ${nDias(days)}: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
+    : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${((((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar") || { v: [] }).v[3]) ? ` · ${((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar").v[3]}` : ""}`; }).join(" · ") : far ? `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)}: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
     { k: `Contra o ${nx.opponent}`, tone: "nt", v: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][0]) : known < 5 ? "Mande observar o adversário" : "Jogo equilibrado", why: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][1]) : `Seus olheiros conhecem ${known} de ${(S.opp || []).length || "?"} jogadores deles. Peça um relatório (Recrutamento → Adversário) antes do jogo.` },
   ]);
   const usedTip = tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]);
-  const when = [nx.competition, nx.where, nx.when].filter(Boolean).join(" · ");
+  const when = [nx.competition, nx.where, S.status.live ? "em andamento" : days === 0 ? "hoje" : days === 1 ? "amanhã" : days != null ? `em ${nDias(days)}` : nx.when].filter(Boolean).join(" · ");
   // os 11 com o estado de cada um
   const xiCard = `<div class="card-plain"><div class="xi-top"><h2 class="card-title">${fromFM ? "Seus 11 no FM" : "Time ideal pelos atributos"}</h2><span class="muted">${fromFM ? `tática lida em ${esc(t.readAt || "")}` : "leia a tática em Time para usar a sua"}</span></div>
     <div class="nx-xi">${list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)).map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="nx-p" data-open="${p.idx}">${face(p, "sm")}<span class="nx-t"><b>${esc(shortName(p.name))}</b><small>${esc((PROFILES[p.group] || {}).short || "")}${f.cond != null ? ` · ${Math.round(f.cond)}%` : ""}</small></span><span class="nx-st" style="--c:${st[1]}">${esc(st[0])}</span></button>`; }).join("")}</div></div>`;
@@ -111,4 +111,13 @@ function gSearchInit() {
   box.addEventListener("mousedown", e => e.preventDefault());   // não perde o foco antes do clique
   box.addEventListener("click", () => { close(); inp.blur(); });  // o clique em [data-open] abre o jogador (handler global)
   inp.addEventListener("blur", () => setTimeout(close, 120));
+}
+
+// Faixa "jogo rolando" (Hoje e Próximo jogo): placar, minuto e o primeiro sinal do Ao vivo
+function liveBanner() {
+  const L = S.live; if (!(S.status || {}).live || !L || !L.live) return "";
+  let first = null; try { const M = liveModel(L); first = (liveDecisions(M) || [])[0]; } catch { }
+  return `<a class="card-plain live-now" href="#aovivo"><span class="ln-k"><i class="lv-dot on"></i>Jogo rolando · ${esc(L.matchTime || "")}</span>
+    <b class="ln-s">${esc(L.matchHomeTeamName || "")} ${L.matchHomeScore ?? 0} × ${L.matchAwayScore ?? 0} ${esc(L.matchAwayTeamName || "")}</b>
+    ${first ? `<span class="ln-d">${first.title}</span>` : `<span class="ln-d">Nada a mexer agora</span>`}<span class="btn sm">Abrir o Ao vivo<svg><use href="#i-arrow"/></svg></span></a>`;
 }
