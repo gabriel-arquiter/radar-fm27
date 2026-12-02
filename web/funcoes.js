@@ -323,13 +323,15 @@ function tacticInsights(t) {
   const nm = x => esc(shortName(x.player)), list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a.join("");
   const field = P.filter(x => x.ip.slot !== "GK");
   // 1) Quem segura atrás quando o time tem a bola (resto defensivo)
-  const injuredX = x => (squadByName(x.player) || {}).injured === "True";
+  // fora do próximo jogo de verdade (quem volta a tempo conta como disponível, a mesma regra da Condição)
+  const dNx = daysToMatch((S.status || {}).next || {});
+  const injuredX = x => { const q = squadByName(x.player); return !!q && q.injured === "True" && fitOf(q, dNx).st !== "back"; };
   const goers = field.filter(x => has(x.ip.traits, /chega-se mais à frente|avança|ameaça de golo/i) || has(instrOf(x.ip), /chegar ainda mais longe/i));
   const holders = field.filter(x => !goers.includes(x) && (slotGroup(x.ip.slot) === "ZAG" || has(x.ip.traits, /mantém posição|com cuidado|cauteloso|perto do md/i)));
   const weakHolder = holders.find(x => tatFitIdx(x.ip.fit) >= 0 && tatFitIdx(x.ip.fit) <= 1);
   // quem tem a instrução "Chegar Ainda Mais Longe" (não só quem sobe pela função), sem lesionados, alas primeiro
   const goFit = goers.filter(x => !injuredX(x) && has(instrOf(x.ip), /chegar ainda mais longe/i)).sort((a, b) => (slotGroup(b.ip.slot) === "LAT") - (slotGroup(a.ip.slot) === "LAT"));
-  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} seguram a posição atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} seguram a posição atrás.` });
+  if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} seguram a posição atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.`, act: goFit.length ? `Se o adversário for rápido na frente: tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}` : null, where: "Tácticas → clique no jogador → Instruções de Jogador", why: `Com a bola, só ${holders.length} seguram a posição atrás.` });
   else out.push({ k: "ok", t: `Resto defensivo com ${holders.length}`, d: `${list(holders.map(nm))} ficam atrás da bola quando o time ataca.` });
   // 2) Largura e quem ataca por dentro
   const wide = field.filter(x => has(x.ip.traits, /aberto/i)), inside = field.filter(x => has(x.ip.traits, /interior/i));
@@ -376,7 +378,7 @@ function tacticInsights(t) {
   const sug = [];
   for (const x of P) { const p = squadByName(x.player); for (const k of ["ip", "oop"]) for (const s of piSuggest(x[k], p, slotGroup(x[k].slot))) sug.push({ x, k, s }); }
   sug.sort((a, b) => b.s.score - a.s.score);
-  { const t0 = sug.find(({ x }) => (squadByName(x.player) || {}).injured !== "True"); if (t0) out.sugTop = t0; }
+  { const t0 = sug.find(({ x }) => !injuredX(x)); if (t0) out.sugTop = t0; }
   if (sug.length) out.push({ k: "ok", t: `Instruções individuais que valem a pena (${Math.min(sug.length, 8)} mais fortes)`, d: sug.slice(0, 8).map(({ x, s }) => `<span class="ti-row"><b>${nm(x)}</b> · ${esc(s.t)}: <b>${esc(s.want)}</b> <em>(${esc(s.why)}; hoje: ${esc(s.now)})</em></span>`).join("") + (sug.length > 8 ? `<span class="ti-row"><em>Outras ${sug.length - 8} menores nos cartões dos jogadores abaixo.</em></span>` : "") });
   // 7) Atributo-chave muito baixo na função (o FM lista os atributos-chave de cada função)
   const lows = [];
@@ -406,7 +408,7 @@ function tacticCard() {
   const tiH = i => `<div class="ti ${i.k}"><b>${i.t}</b><p>${i.d}</p></div>`;
   const main = ins.filter(i => i.k === "risk" || i.k === "warn"), more = ins.filter(i => !main.includes(i));
   const insHtml = main.map(tiH).join("") + (more.length ? `<details class="ti-more" data-fold="tat-more"${(S.folds || {})["tat-more"] ? " open" : ""}><summary>Mais leituras (${more.length})</summary>${more.map(tiH).join("")}</details>` : "");
-  const nowHtml = (ins.now || []).length ? `<div class="tat-now"><h3 class="sub-title">Faça agora no FM</h3><ol>${ins.now.map(n => `<li class="${n.k}"><b>${n.act}</b><span>${n.why}</span><small>${esc(n.where)}</small></li>`).join("")}</ol></div>` : "";
+  const nowHtml = (ins.now || []).length ? `<div class="tat-now"><h3 class="sub-title">Para mudar no FM</h3><ol>${ins.now.map(n => `<li class="${n.k}"><b>${n.act}</b><span>${n.why}</span><small>${esc(n.where)}</small></li>`).join("")}</ol></div>` : "";
   // cartões dos jogadores, na ordem do campo (do gol para a frente)
   const cards = (t.players || []).slice().sort((a, b) => (b.ip ? b.ip.y : 0) - (a.ip ? a.ip.y : 0)).map(x => {
     const p = squadByName(x.player);

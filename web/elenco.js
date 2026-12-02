@@ -539,16 +539,14 @@ function pageMoney() {
     else if (!starter && w >= median * 1.5 && w > 0 && !(l != null && l >= (starterLv[p.group] ?? 99) - 1))
       A.push(["sell", p, "Reserva caro", `Fora do time ideal e ganha ${money(w)}, ${nf(w / (median || 1), 1)} vezes o salário mediano do elenco.`]);
   }
-  // Titular veterano: aponta quem do elenco pode herdar a vaga.
-  for (const p of sq) {
-    if (!xiSet.has(p) || (p.age || 0) < 34) continue;
-    const heir = sq.filter(q => q !== p && q.group === p.group && (q.age || 99) < p.age).sort((a, b) => (b._lv[p.group] ?? 0) - (a._lv[p.group] ?? 0))[0];
-    A.unshift(["age", p, "Prepare a sucessão", `${p.age} anos e titular. ${heir ? `${heir.name} (${heir.age} anos) tem nível ${lvText(heir._lv[p.group])} na posição: dê minutos a ele.` : "Ninguém mais novo do elenco joga nessa posição: procure em Mercado → Ranking."}`]);
-  }
-  const renew = sq.filter(p => xiSet.has(p) && (p.age || 99) <= 29 && p.end && p.end <= plusMonths(gameDay(), 12));
+  // Titular veterano: a mesma sucessão do Mercado (herdeiro do elenco; de fora, no Mercado)
+  const fNext = isFriendly(((S.status || {}).next || {}).competition);
+  for (const h of successionList(xi).reverse())
+    A.unshift(["age", h.p, "Sucessão", `${h.p.age} anos e titular. ${h.inH ? `No elenco: ${h.inH.name} (${h.inH.age} anos, nível ${lvText(h.inH._lv[h.g])} na vaga)${fNext ? ", que já está no plano do amistoso em Próximo jogo" : ""}.` : "Ninguém mais novo do elenco serve na vaga."} De fora: Mercado → Sucessão.`]);
+  const renew = renewList(xi);
   const alerts = `<div class="card-plain tips"><h2 class="card-title">Alertas</h2>
     ${renew.length ? (() => { const first = renew.slice().sort((a, b) => a.end - b.end)[0], open6 = plusMonths(first.end, -6), soon = open6 <= gameDay();
-      return `<div class="tip alert renew"><b>${soon ? "Renove já" : "Renove até " + fmtDate(open6)}: ${renew.length} titular${renew.length === 1 ? "" : "es"} até 29 anos</b>
+      return `<div class="tip alert renew"><b>${soon ? "Renove já" : "Renove até " + fmtDate(open6)}: ${renew.length} titular${renew.length === 1 ? "" : "es"} no auge (até 31 anos)</b>
       <p>${renew.map(p => `<button class="link" data-open="${p.idx}">${esc(p.name)}</button> (${esc(p.contractEnd)})`).join(", ")}. ${soon ? "Já estão nos últimos 6 meses de contrato: outros clubes podem oferecer pré-contrato." : `A partir de ${fmtDate(open6)} entram nos últimos 6 meses, quando outros clubes podem oferecer pré-contrato.`}</p></div>`; })() : ""}
     ${A.length ? A.map(([k, p, t, d]) => `<div class="tip alert ${k}"><b>${esc(t)}: <button class="link" data-open="${p.idx}">${esc(p.name)}</button></b><p>${esc(d)}</p></div>`).join("")
       : renew.length ? "" : `<div class="tip"><b>Sem alertas</b><p>Nenhum salário fora da curva para o que o jogador rende.</p></div>`}</div>`;
@@ -661,6 +659,22 @@ function posLbl(p, long) {
   const g = tacSlotOf(p);
   return g && g !== p.group ? `${nm(p.group)} → ${nm(g)}` : nm(p.group);
 }
+// titulares (do FM, se a tática foi lida) com 32+ anos e o herdeiro do elenco: mais novo, fora do time, maior nível na vaga
+function successionList(xi) {
+  const sq = S.squad || []; if (!sq.length) return [];
+  const set = startersOf(sq, xi), used = new Set();
+  return [...set].filter(p => (p.age || 0) >= 32).sort((a, b) => b.age - a.age).map(p => {
+    const g = tacSlotOf(p) || p.group;
+    const inH = sq.filter(q => q !== p && !set.has(q) && !used.has(q) && (q.age || 99) <= p.age - 5 && q._lv && q._lv[g] != null).sort((a, b) => b._lv[g] - a._lv[g])[0] || null;
+    if (inH) used.add(inH);
+    return { p, g, inH };
+  });
+}
+// titulares no auge (até 31 anos) com contrato no último ano: renovar, não substituir
+function renewList(xi) {
+  const sq = S.squad || [], set = startersOf(sq, xi);
+  return [...set].filter(p => (p.age || 99) < 32 && p.end && p.end <= plusMonths(gameDay(), 12)).sort((a, b) => a.end - b.end);
+}
 function fitRules(days) {
   const far = days == null || days > 7, near = days != null && days <= 3;
   const L = far ? [
@@ -767,7 +781,7 @@ function pageFitness() {
       <span data-l="Condição">${bar(f.cond, condColor(f.cond), p.condText)}</span>
       <span data-l="Ritmo">${bar(f.sharp, sharpColor(f.sharp), p.sharpText)}</span>
       <span data-l="Desgaste"><span class="ft-c" style="--c:${fatColor(f.fat)}">${fatText(f.fat)}</span></span>
-      <span data-l="14 dias" class="ft-l"><b>${f.games ?? 0} jogo${f.games === 1 ? "" : "s"}</b><small>${f.min != null ? `${nint(f.min)} min` : ""}</small></span>
+      <span data-l="14 dias" class="ft-l"><b>${f.games ?? 0} jogo${f.games === 1 ? "" : "s"}</b><small>${f.min != null ? `${nint(f.min)} min em 14 dias` : "em 14 dias"}</small></span>
       <span data-l="Risco"><span class="ft-c" style="--c:${f.out ? "var(--red)" : riskColor(f.risk)}">${f.out ? `Lesionado${p.injDays ? ` · ${p.injDays} d` : ""}` : RISK_TXT[Math.min(3, f.risk)]}</span></span>
       <span data-l="Situação"><span class="ft-s" style="--c:${st[1]}">${esc(st[0])}</span></span></button>`; }).join("")}</div>
     <p class="note">Condição, ritmo, risco e lesões são os valores do FM, relidos a cada dia de jogo. Desgaste é o cansaço acumulado de semanas: só cai com descanso.</p></div>`;
@@ -911,7 +925,7 @@ function ratingsTimeline(sq) {
   rows.sort((a, b) => b.avg - a.avg);
   return `<div class="card-plain"><h2 class="card-title">Notas nos jogos</h2>
     <div class="ev">${rows.map(({ p, r, avg }) => `<button class="ev-r three" data-open="${p.idx}">
-      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${r.length} jogo${r.length === 1 ? "" : "s"} com nota</small></span></span>
+      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${r.length} jogo${r.length === 1 ? "" : "s"} com nota${(() => { const n = readGames(p); return n > r.length ? ` de ${n} lidos` : ""; })()}</small></span></span>
       ${spark(r.map(x => x.rating), 110, 30, rtColor(avg))}<span class="lvchip" style="--c:${rtColor(avg)}">${rt1(avg)}</span></button>`).join("")}</div>
     <p class="note">Média das notas do FM em cada partida lida pelo Radar; a linha mostra a sequência.</p></div>`;
 }

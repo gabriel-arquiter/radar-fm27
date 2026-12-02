@@ -33,8 +33,8 @@ function calendarTips(fx) {
   if (easy >= 0 && real[easy + 1] && real[easy + 1].r >= 1.15) T.push(["note", `Poupe contra o ${real[easy].opp}`, `Jogo favorável antes do ${real[easy + 1].opp} (difícil): dá para descansar titulares e dar minutos a reservas.`]);
   const firstReal = real[0], friendlies = fx.filter(x => x.friendly && (!firstReal || x.d < firstReal.d));
   if (firstReal && friendlies.length) {
-    const sq = squadPrepared().filter(p => p.injured !== "True" && p.sharp != null && p.sharp < 70);
-    T.push(["note", `Temporada começa em ${fmtD(firstReal.f.day).slice(0, 5)}`, `Contra o ${firstReal.opp} (${firstReal.comp}). ${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} antes${sq.length ? `: use para dar ritmo a ${sq.slice(0, 4).map(p => shortName(p.name)).join(", ")}` : ""}.`]);
+    const sq = friendlyMinutes() || squadPrepared().filter(p => p.injured !== "True" && p.sharp != null && p.sharp < 70);
+    T.push(["note", `Temporada começa em ${fmtD(firstReal.f.day).slice(0, 5)}`, `Contra o ${firstReal.opp} (${firstReal.comp}). ${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} antes${sq.length ? `: o plano do próximo põe ${sq.slice(0, 4).map(p => shortName(p.name)).join(", ")}` : ""}.`]);
   }
   return T;
 }
@@ -116,7 +116,7 @@ function postMatch(m) {
   const kept = P.xi.filter(x => startedU.has(x.uid)), left = P.xi.filter(x => !startedU.has(x.uid)), extra = started.filter(r => !planned.has(r.uid));
   const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
   // troca só conta para quem começou o jogo (se o titular do plano ficou fora, a troca não se aplica)
-  const subsAppl = P.subs.filter(x => startedU.has(x.out));
+  const subsAppl = P.subs.filter(x => startedU.has(x.out) && !startedU.has(x.in));
   const subsDone = subsAppl.filter(x => off.some(r => r.uid === x.out) && cameOn.some(r => r.uid === x.in));
   const tl = them.lu || [], goals = (them.ev || []).filter(e => e.type === 0);
   const thr = P.threats.map(t => {
@@ -131,7 +131,7 @@ function postMatch(m) {
       ? (xa != null && xa < 1 ? ["good", `A defesa segurou: xG deles ${x2(xa)}.`] : ["warn", `Mesmo mais fechado, eles criaram xG ${x2(xa)}.`])
       : [dx >= 0 ? "good" : "warn", `xG ${x2(xf)} × ${x2(xa)}, posse ${poss ?? "–"}%.`];
   const lessons = [];
-  for (const r of extra) if (r.rating != null && r.rating >= 7.2) lessons.push(`${shortName(r.name)} começou fora do plano e teve ${nf(r.rating, 1)}: merece seguir no time.`);
+  for (const r of extra) if (r.rating != null && r.rating >= 7.2) lessons.push(`${shortName(r.name)} começou fora do plano e teve ${nf(r.rating, 1)}: bom sinal para as próximas escolhas.`);
   for (const x of kept) { const v = rate(x.uid); if (v != null && v < 6.4) lessons.push(`${shortName(x.name)} teve ${nf(v, 1)}: observe no próximo jogo ou dê a vaga a outro.`); }
   for (const h of thr) if (h.v[1] === "bad") lessons.push(`${shortName(h.t.name)} decidiu (${[h.g ? `${h.g} gol${h.g > 1 ? "s" : ""}` : "", h.a ? `${h.a} assistência${h.a > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}). No próximo confronto, marcação individual nele.`);
   if (subsAppl.length && !subsDone.length) lessons.push(`${subsAppl.length === 1 ? "A troca sugerida não foi feita" : `Nenhuma das ${subsAppl.length} trocas sugeridas foi feita`}: confira a condição de quem jogou 90 minutos.`);
@@ -156,8 +156,8 @@ function postMatchCard(m) {
         ${R.left.length ? `<p class="pm-l">Ficaram fora: ${R.left.map(x => `${nm(x)}${R.rate(x.uid) != null ? ` (entrou, ${rt(R.rate(x.uid))})` : ""}`).join(", ")}</p>` : ""}
         ${R.extra.length ? `<p class="pm-l">No lugar: ${R.extra.map(r => `${nm(r)} (${rt(r.rating)})`).join(", ")}</p>` : ""}
         ${R.avgKept != null ? `<p class="pm-l">Nota média de quem seguiu o plano: <b>${nf(R.avgKept, 2)}</b>${R.avgExtra != null ? ` · dos outros: <b>${nf(R.avgExtra, 2)}</b>` : ""}</p>` : ""}</div>
-      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.subsAppl.length} ${R.subsAppl.length === 1 ? "sugerida foi feita" : "sugeridas foram feitas"}</small></p>
-        ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${!R.startedU.has(x.out) ? `não se aplica (${esc(shortName(x.outName))} não começou)` : R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
+      <div><h3>Trocas</h3><p class="pm-big">${R.subsAppl.length ? `${R.subsDone.length}<small>/${R.subsAppl.length} ${R.subsAppl.length === 1 ? "sugerida foi feita" : "sugeridas foram feitas"}</small>` : `–<small>nenhuma sugerida se aplicou</small>`}</p>
+        ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${!R.startedU.has(x.out) ? `não se aplica (${esc(shortName(x.outName))} não começou)` : R.startedU.has(x.in) ? `não se aplica (${esc(shortName(x.inName))} já começou)` : R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
       <div><h3>Quem parar</h3>${R.thr.length ? R.thr.map(h => `<p class="pm-l"><span class="why ${h.v[1] === "good" ? "pro" : h.v[1] ? "con" : ""}">${h.v[0]}</span> ${nm(h.t)}${h.r && h.r.rating != null ? ` · nota ${rt(h.r.rating)}` : ""}</p>`).join("") : `<p class="pm-l">Sem ameaças apontadas no plano.</p>`}</div>
       <div><h3>Mentalidade: ${esc(R.P.mentality || "–")}</h3><p class="pm-l">${esc(R.ment[1])}</p></div>
     </div>
@@ -211,11 +211,11 @@ function pageMinutes() {
   const rows = sq.map(r => `<div class="mn-r">
       <span class="ft-p">${face(r.p, "sm")}<span><button class="linklike" data-open="${r.p.idx}">${esc(r.p.name)}</button><small>${esc((PROFILES[r.p.group] || {}).short || "")} · ${r.p.age || "–"} anos</small></span></span>
       <span class="mn-bar"><i style="width:${Math.round(100 * Math.min(1, r.share))}%"></i></span>
-      <span class="mn-n"><b>${nint(r.est)}'</b><small>${r.st} tit. · ${r.on} ent.</small></span>
+      <span class="mn-n"><b>${nint(r.est)}'</b><small>${r.st + r.on} jogo${r.st + r.on === 1 ? "" : "s"} lido${r.st + r.on === 1 ? "" : "s"} · ${r.st} tit.</small></span>
       <span class="mn-n"><b>${r.avg != null ? nf(r.avg, 1) : "–"}</b><small>nota média</small></span>
       <span class="mn-v"><span class="why ${r.v[1] === "good" ? "pro" : r.v[1] === "bad" || r.v[1] === "warn" ? "con" : ""}">${r.v[0]}</span>${r.v[2] ? `<small>${esc(r.v[2])}</small>` : ""}</span></div>`).join("");
   return head + elTabs() + `<div class="fin-grid top"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
-      <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos</span><span>Nota do FM</span><span>Situação</span></div>${rows}
+      <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos (jogos lidos)</span><span>Nota do FM</span><span>Situação</span></div>${rows}
       <p class="note">Minutos estimados pelas partidas lidas (titular 90, quem saiu 65, quem entrou 25). Os minutos oficiais do FM entram quando a temporada começar.</p></div>
     <div class="stack">${plan}</div></div>`;
 }

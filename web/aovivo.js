@@ -7,6 +7,8 @@
 const liveMin = t => { const m = /^(\d+):/.exec(String(t || "")); return m ? +m[1] : 0; };
 const LV_PERIOD = { FirstHalf: "1º tempo", HalfTime: "Intervalo", SecondHalf: "2º tempo", FullTime: "Fim de jogo", ExtraTimeFirstHalf: "Prorrogação", ExtraTimeHalfTime: "Intervalo da prorrogação", ExtraTimeSecondHalf: "Prorrogação", Penalties: "Pênaltis" };
 const lvCondColor = c => c == null ? "var(--line-2)" : c >= 75 ? "var(--green)" : c >= 62 ? "var(--lime)" : c >= 52 ? "var(--amber)" : "var(--red)";
+// selo com texto branco: tons mais escuros (contraste 4,5:1)
+const lvRatBadge = r => !r ? "var(--line-2)" : r >= 7.2 ? "#0b7a3b" : r >= 6.8 ? "#4d7a10" : r >= 6.4 ? "#8a5d00" : "#b42334";
 const lvRatColor = r => !r ? "var(--line-2)" : r >= 7.2 ? "var(--green)" : r >= 6.8 ? "var(--lime)" : r >= 6.4 ? "var(--amber)" : "var(--red)";
 const lvSum = (l, k) => Math.round(100 * l.reduce((a, p) => a + (+p[k] || 0), 0)) / 100;
 const LV_DEF = ["ZAG", "LAT", "VOL"];
@@ -41,8 +43,9 @@ function liveModel(L) {
     const fm = (S.matches || []).find(m => m.home === L.matchHomeTeamName && m.away === L.matchAwayTeamName && +m.homeScore === +(L.matchHomeScore ?? -1) && +m.awayScore === +(L.matchAwayScore ?? -1));
     if (fm) for (const [list, side] of [[me, homeMine ? "home" : "away"], [them, homeMine ? "away" : "home"]]) {
       const lu = ((fm.sides || {})[side] || {}).lu || [];
-      for (const p of list) { const r = lu.find(x => +x.uid === +p.uid); if (r && r.rating != null) p.rating = r.rating; }
+      for (const p of list) { const r = lu.find(x => +x.uid === +p.uid); if (r) p.rating = r.rating ?? null; }
     }
+    if (fm && fm.day) { const d = Math.round((gameDay() - new Date(fm.day + "T00:00")) / 864e5); if (d >= 1) L._oldDay = fm.day; }
   }
   // janelas de tempo: o que cada time fez nos últimos 10 minutos
   const now = hist[hist.length - 1], ago = hist.filter(h => h.m <= min - 10).pop() || hist[0];
@@ -56,7 +59,7 @@ function liveModel(L) {
   return { L, homeMine, k, o, hist, min, period, gf, ga, diff: gf - ga, me, them, w10, goals,
     pitch: me.filter(p => p.onPitch), bench: me.filter(p => !p.onPitch && !p.cameOn && !p.wentOff && !p.red),
     myXg: lvSum(me, "xg"), opXg: lvSum(them, "xg"), used: me.filter(p => p.cameOn).length,
-    ft: period === "FullTime" || !!L.ended, ht: period === "HalfTime" };
+    ft: period === "FullTime" || !!L.ended, ht: period === "HalfTime", oldDay: L._oldDay || null };
 }
 
 const lvName = p => esc(shortName(p.name));
@@ -121,7 +124,7 @@ function liveSummary(M) {
   const rated = me.filter(p => (p.onPitch || p.wentOff) && p.rating).sort((a, b) => b.rating - a.rating);
   if (rated.length) out.push({ tone: "nt", title: `Melhor: ${lvName(rated[0])} (${nf(rated[0].rating, 1)})`, why: `Abaixo: ${rated.slice(-3).reverse().map(p => `${lvName(p)} (${nf(p.rating, 1)})`).join(", ")}.` });
   const tired = me.filter(p => (p.onPitch || p.wentOff) && (p.cond ?? 100) < 70).sort((a, b) => a.cond - b.cond);
-  if (tired.length) out.push({ tone: "warn", title: `${tired.length} terminaram abaixo de 70%`, why: `${tired.map(p => `${lvName(p)} ${Math.round(p.cond)}%`).join(", ")}. Depois do jogo, um dia de Recuperação: a aba Treino já monta isso.` });
+  if (tired.length && !M.oldDay) out.push({ tone: "warn", title: `${tired.length} terminaram abaixo de 70%`, why: `${tired.map(p => `${lvName(p)} ${Math.round(p.cond)}%`).join(", ")}. Depois do jogo, um dia de Recuperação: a aba Treino já monta isso.` });
   const booked = me.filter(p => p.yellow || p.red);
   if (booked.length) out.push({ tone: "nt", title: `Cartões: ${booked.length}`, why: `${booked.map(p => `${lvName(p)}${p.red ? " (vermelho)" : ""}`).join(", ")}. Em jogo oficial, confira suspensões.` });
   return out;
@@ -159,7 +162,7 @@ function livePitch(M) {
     else { const g = p.sq && p.sq.group, k = Math.max(0, free.findIndex(s => s.g === g)), s = free.splice(k, 1)[0]; if (!s) return ""; x = s.x; y = s.y; approx = true; }
     const flag = p.injury ? "lesão" : (p.cond ?? 100) < 55 ? "esgotado" : p.at60 && p.at60 - M.min <= 12 ? `60% aos ${p.at60}'` : p.yellow ? "amarelo" : "";
     return `<button class="xi-dot lv-pd${approx ? " approx" : ""}" title="${approx ? "Posição aproximada: jogador fora da tática lida" : ""}" style="--x:${x};--y:${y};--c:${lvCondColor(p.cond)}" ${p.sq ? `data-open="${p.sq.idx}"` : ""} aria-label="${esc(p.name)}: condição ${Math.round(p.cond ?? 0)}%, nota ${p.rating ? nf(p.rating, 1) : "–"}">
-      <span class="xi-av">${p.sq ? face(p.sq) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num" style="background:${lvRatColor(p.rating)}">${p.rating ? nf(p.rating, 1) : "–"}</span></span>
+      <span class="xi-av">${p.sq ? face(p.sq) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num${p.rating ? "" : " none"}" style="background:${lvRatBadge(p.rating)}">${p.rating ? nf(p.rating, 1) : "–"}</span></span>
       <span class="xi-name">${lvName(p)}</span>
       <span class="xi-pos">${Math.round(p.cond ?? 0)}%${flag ? ` · ${esc(flag)}` : ""}</span></button>`;
   }).join("");
@@ -233,7 +236,7 @@ function pageLive() {
   const oppCard = `<div class="card-plain lv-opp"><h2 class="card-title">${opName}</h2>
     <h3 class="sub-title">Mais perigosos</h3>${oppThreat.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>nota ${t.rating ? nf(t.rating, 1) : "–"} · xG ${nf(t.xg || 0, 2)} · ${t.kp || 0} passe${t.kp === 1 ? "" : "s"} decisivo${t.kp === 1 ? "" : "s"} · ${t.chances || 0} chance${t.chances === 1 ? "" : "s"}</span></div>`).join("")}
     <h3 class="sub-title">Onde atacar</h3>${oppWeak.length ? oppWeak.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>${esc((PROFILES[t.g] || {}).short || "")} · ${Math.round(t.cond ?? 0)}%${t.yellow ? " · amarelo" : ""}</span></div>`).join("") : `<p class="note">Nenhum defensor deles cansado ou amarelado ainda.</p>`}</div>`;
-  return `<section class="hero lv-hero"><div>${hero("aovivo", M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. As decisões mudam conforme o jogo.")}</div></section>
+  return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. As decisões mudam conforme o jogo.")}</div></section>
     ${bar}
     <div class="lv-grid">${decHtml}${chart}</div>
     <div class="lv-grid b">${pitchCard}${oppCard}</div>

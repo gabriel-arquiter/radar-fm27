@@ -3,6 +3,11 @@
 // ===== 1. Escalação para o próximo jogo =====
 // Condição prevista no dia do jogo: o FM recupera mais ou menos 8 pontos por dia de treino leve.
 const condOnMatchDay = (p, days) => p.cond == null || p.cond < 0 ? null : Math.min(100, p.cond + 8 * Math.max(0, days ?? 0));
+// quem o plano do amistoso põe para jogar (a mesma lista em Próximo jogo, Adversário e Rodízio)
+function friendlyMinutes() {
+  const nx = (S.status || {}).next || {}; if (!isFriendly(nx.competition) || !(S.squad || []).length) return null;
+  try { return matchdayPlan(nx, oppAnalysis(nx, S.opp || [])).subs.map(s => s.in); } catch (e) { return null; }
+}
 function matchdayPlan(nx, A) {
   const sq = squadPrepared(), days = daysToMatch(nx);
   let fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
@@ -37,19 +42,26 @@ function matchdayPlan(nx, A) {
   const gk = avail.filter(p => p.group === "GOL").sort((a, b) => lvOf(b) - lvOf(a))[0]; if (gk) bench.push(gk);
   // amistoso: quem está sem ritmo vai primeiro para o banco (é para ele jogar)
   const rustyB = friendly ? avail.filter(p => p !== gk && p.group !== "GOL" && p.sharp != null && p.sharp >= 0 && p.sharp < 70).sort((a, b) => a.sharp - b.sharp) : [];
-  for (const p of rustyB) if (bench.length < 9) bench.push(p);
+  // amistoso: o herdeiro de cada titular veterano (a mesma lista da Sucessão) também joga
+  const heirB = friendly ? successionList(xi).filter(h => h.inH && avail.includes(h.inH) && !rustyB.includes(h.inH) && xi.some(s => s.p === h.p)) : [];
+  for (const p of [...heirB.map(h => h.inH), ...rustyB]) if (bench.length < 9 && !bench.includes(p)) bench.push(p);
   for (const p of avail.filter(p => p !== gk && !bench.includes(p)).sort((a, b) => lvOf(b) - lvOf(a))) if (bench.length < 9) bench.push(p);
   // trocas planejadas
   const subs = [];
   if (friendly) {
     // amistoso: cada um sem ritmo entra no lugar de um titular da posição que ele joga (o que mais rende nela)
     const outU = new Set();
+    for (const h of heirB) {
+      outU.add(h.p);
+      const gkH = h.g === "GOL";
+      subs.push({ out: h.p, in: h.inH, min: gkH ? 46 : 60, why: `amistoso, ${shortName(h.inH.name)} é o herdeiro da vaga de ${shortName(h.p.name)} (${h.p.age} anos)`, label: `${shortName(h.inH.name)}, herdeiro de ${shortName(h.p.name)} (${h.p.age} anos): amistoso é para ver ele jogar` });
+    }
     for (const b of rustyB) {
       const c = xi.filter(s => s.p && s.g !== "GOL" && !outU.has(s.p)).map(s => ({ s, sv: slotValue(b, [s.g, s.side]) })).filter(x => x.sv).sort((a, z) => z.sv.v - a.sv.v)[0];
       if (!c) continue;
       outU.add(c.s.p);
       subs.push({ out: c.s.p, in: b, min: 60, why: `amistoso, ${shortName(b.name)} precisa de ritmo (${Math.round(b.sharp)}%)`, label: `${shortName(b.name)} sem ritmo (${Math.round(b.sharp)}%): amistoso é para ele jogar` });
-      if (subs.length >= 5) break;
+      if (subs.length >= 7) break;   // amistoso no FM aceita mais trocas
     }
   }
   for (const s of friendly ? [] : xi) {
@@ -180,11 +192,12 @@ function pageMarket() {
   // sucessores: titulares veteranos ou com contrato no último ano
   // um substituto diferente para cada titular (o mesmo nome não serve para duas vagas)
   const usedHeir = new Set();
-  const endSoon = xi.filter(s => s.p && (s.p.age || 0) < 32 && s.p.end && s.p.end <= plusMonths(gameDay(), 12)).map(s => s.p);
-  const heirs = xi.filter(s => s.p && (s.p.age || 0) >= 32).slice(0, 4).map(s => {
-    const t = reinforcements(s.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
-    return `<div class="tip"><b>${esc(s.p.name)} · ${esc(SLOT_NAME[s.g] || "")} (${s.p.age} anos)</b>
-      <p>${t ? `Substituto pronto: <button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}.` : "Sem substituto no orçamento hoje."}</p></div>`;
+  const endSoon = renewList(xi);
+  const heirs = successionList(xi).map(h => {
+    const t = reinforcements(h.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
+    return `<div class="tip"><b>${esc(h.p.name)} · ${esc(SLOT_NAME[h.g] || "")} (${h.p.age} anos)</b>
+      <p>No elenco: ${h.inH ? `<button class="link" data-open="${h.inH.idx}">${esc(h.inH.name)}</button>, ${h.inH.age} anos, nível ${lvText(h.inH._lv[h.g])} na vaga` : "ninguém mais novo serve na vaga"}.
+      De fora: ${t ? `<button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}` : "ninguém no orçamento hoje"}.</p></div>`;
   }).join("") + (endSoon.length ? `<div class="tip"><b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));
@@ -194,7 +207,7 @@ function pageMarket() {
       : `<div class="tip"><p>Marque jogadores com a estrela para o Radar avisar quando mudarem de clube, renovarem ou ficarem livres.</p></div>`}</div>`;
   setTimeout(saveWatchSnap, 0);
   return `${head}<div class="mk-grid">${slots}</div>
-    <div class="fin-grid b astart" style="margin-top:16px"><div class="card-plain tips"><h2 class="card-title">Sucessão</h2>${heirs || `<div class="tip"><p>Nenhum titular veterano ou com contrato no último ano.</p></div>`}</div>${wcard}</div>`;
+    <div class="fin-grid b astart" style="margin-top:16px"><div class="card-plain tips"><h2 class="card-title">Sucessão</h2>${heirs || `<div class="tip"><p>Nenhum titular com 32 anos ou mais, nem no auge com contrato no último ano.</p></div>`}</div>${wcard}</div>`;
 }
 
 // ===== 4. Plano dos jovens =====

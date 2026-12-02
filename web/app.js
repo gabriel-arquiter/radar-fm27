@@ -149,7 +149,9 @@ const posShort = pos => (pos || "").split(",")[0].trim();
 const POS_SIGLA = new Set(["CA", "MC", "GOL", "LAT", "ZAG", "VOL", "MEI", "PON"]);
 const initials = n => { const w = String(n || "?").trim().split(/\s+/).filter(Boolean), s = w.map(x => x[0]).slice(0, 2).join("").toUpperCase(); return POS_SIGLA.has(s) ? (w[w.length - 1] || "?").slice(0, 2) : s; };
 // Rosto do facepack e escudo do clube, servidos pelo Radar a partir da pasta de gráficos do FM.
-const face = (p, cls = "") => `<span class="face ${cls}"><span class="ini">${esc(initials(p.name))}</span>${p.uid ? `<img src="/img/face/${p.uid}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+// rostos que o FM não tem: guardados para não pedir de novo a cada atualização
+const NOFACE = window.NOFACE = new Set();
+const face = (p, cls = "") => `<span class="face ${cls}"><span class="ini">${esc(initials(p.name))}</span>${p.uid && !NOFACE.has(+p.uid) ? `<img src="/img/face/${p.uid}" alt="" loading="lazy" onerror="NOFACE.add(${+p.uid});this.remove()">` : ""}</span>`;
 const crest = (uid, cls = "") => uid ? `<img class="crest ${cls}" src="/img/club/${uid}" alt="" loading="lazy" onerror="this.remove()">` : "";
 const myClubUid = () => (S.squad.find(p => p.clubUid) || {}).clubUid;
 const roleOf = p => p.role && !/observa/i.test(p.role) ? p.role : "";
@@ -603,7 +605,7 @@ function rivalCard(nx, link = true) {
     ${myClubUid() || oppClubUid() ? `<div class="crests">${[myClubUid(), oppClubUid()].filter(Boolean).map(u => `<span class="cr">${crest(u, "md")}</span>`).join("")}</div>` : ""}
     <div class="title">${esc(nx.team || "Seu time")} <span class="vs">x</span> ${esc(nx.opponent)}</div>
     ${verdict ? `<p class="rv-v"><b>${verdict}</b> pela reputação${nx.where ? `, jogando ${nx.where === "Casa" ? "em casa" : "fora"}` : ""}.</p>` : ""}
-    ${nx.threat ? `<p class="rv-q">O FM diz: “${esc(nx.threat)}”</p>` : ""}
+    ${nx.threat ? `<p class="rv-q">${verdict && !/equilibr|mesmo valor/i.test(verdict) && /mesmo valor|equilibrad/i.test(nx.threat) ? "Já o FM, olhando os elencos, vê equilíbrio" : "O FM diz"}: “${esc(nx.threat)}”</p>` : ""}
     ${b ? `<div class="repbars" aria-label="Reputação dos clubes">
       <div class="rb"><span>${esc(nx.team || "Seu time")}</span><i style="width:${(100 * a / mx).toFixed(0)}%"></i><b>${nint(a)}</b></div>
       <div class="rb"><span>${esc(nx.opponent)}</span><i style="width:${(100 * b / mx).toFixed(0)}%"></i><b>${nint(b)}</b></div>
@@ -859,7 +861,7 @@ function renderSheet() {
       <div class="fact"><span>Gols · assist.</span><b>${p.goals ?? "–"} · ${p.assists ?? "–"}</b></div>
       <div class="fact"><span>Salário</span><b>${p.wage > 0 ? money(p.wage) : "sem salário"}</b></div>
       <div class="fact"><span>Contrato</span><b>${esc(p.contractEnd || "–")}</b></div>
-      ${p.mine && !(p.minutes > 0) && p.uid && S.matches && ratingsOf(p.uid).length ? `<div class="fact wide"><span>Amistosos e jogos lidos pelo Radar</span><b>${ratingsOf(p.uid).length} jogo${ratingsOf(p.uid).length === 1 ? "" : "s"} <small>(as notas estão mais abaixo; os números oficiais vêm da base e não contam amistoso)</small></b></div>` : ""}
+      ${p.mine && !(p.minutes > 0) && p.uid && S.matches && readGames(p) ? `<div class="fact wide"><span>Amistosos e jogos lidos pelo Radar</span><b>${readGames(p)} jogo${readGames(p) === 1 ? "" : "s"}, ${ratingsOf(p.uid).length} com nota <small>(as notas estão mais abaixo; os números oficiais vêm da base e não contam amistoso)</small></b></div>` : ""}
       ${p.bestRole || p.bestOop ? `<div class="fact wide"><span>Melhor função no FM</span><b>${esc(p.bestRole || "–")} <small>com bola</small> · ${esc(p.bestOop || "–")} <small>sem bola</small></b></div>` : ""}
     </div>
     <div class="sh-actions">
@@ -884,6 +886,11 @@ function sheetToday(p) {
     ${q.injured === "True" ? `<span class="chip">${esc(q.injury || "lesionado")}${q.injDays ? `, ${nDias(+q.injDays)}` : ""}</span>` : ""}
     ${f.cond != null ? `<span class="chip">condição ${Math.round(f.cond)}%</span>` : ""}${f.sharp != null ? `<span class="chip">ritmo ${Math.round(f.sharp)}%</span>` : ""}
     ${slot ? `<span class="chip">na sua tática: ${esc((PROFILES[slot] || {}).name || "")}${slot !== q.group ? " (improvisado)" : ""}</span>` : ""}</div>`;
+}
+// jogos do seu time lidos pelo Radar em que o jogador entrou em campo (inclui amistosos; a mesma conta do Rodízio)
+function readGames(p) {
+  if (!p || !p.uid) return 0;
+  return (S.matches || []).filter(m => m.mine && m.sides).slice(0, 8).filter(m => ((m.sides[m.mine] || {}).lu || []).some(x => x.uid === p.uid)).length;
 }
 // Nível do jogador em cada posição (1 a 20) e os atributos mais fortes, para quem tem atributos visíveis.
 function levelsBlock(p) {
