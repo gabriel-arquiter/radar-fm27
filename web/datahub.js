@@ -354,3 +354,38 @@ function declutter() {
   }
 }
 window.addEventListener("resize", () => requestAnimationFrame(declutter));
+
+// Cartões lado a lado terminam na mesma linha: a lista marcada com data-fit (no cartão mais comprido) mostra só os
+// itens que cabem na altura do vizinho, e "Ver todos" abre o resto. Em uma coluna (celular) mostra tudo.
+// data-fit = mínimo de itens; data-fit-item = seletor dos itens; data-fit-quiet = corta sem botão.
+function fitPairs() {
+  const lists = [...document.querySelectorAll("#view [data-fit]")].filter(l => !l.dataset.fitOpen);
+  const itemsOf = l => [...l.children].filter(x => x.matches(l.dataset.fitItem || "*"));
+  for (const l of lists) { itemsOf(l).forEach(x => x.style.display = ""); if (l._fitBtn) l._fitBtn.remove(); l._fitBtn = null; }
+  for (const l of lists) {
+    let cell = l.closest(".card-plain"); if (!cell) continue;
+    if (cell.parentElement.classList.contains("stack")) cell = cell.parentElement;
+    const grid = cell.parentElement; if (getComputedStyle(grid).display !== "grid") continue;
+    const top = cell.getBoundingClientRect().top;
+    const sibs = [...grid.children].filter(s => s !== cell && s.offsetHeight && Math.abs(s.getBoundingClientRect().top - top) < 8);
+    if (!sibs.length) continue;
+    grid.style.alignItems = "start";
+    const target = Math.max(...sibs.map(s => s.offsetHeight)), items = itemsOf(l), min = +l.dataset.fit || 3;
+    if (cell.offsetHeight > target + 2 && items.length > min) {
+      let btn = null;
+      if (!("fitQuiet" in l.dataset)) {
+        btn = document.createElement("button"); btn.type = "button"; btn.className = "btn sm fit-more"; btn.textContent = `Ver todos (${items.length})`;
+        const note = l.matches(".card-plain") ? l.querySelector(":scope > .note:last-child") : null;
+        if (note) note.before(btn); else if (l.matches(".card-plain")) l.append(btn); else l.after(btn);
+        btn.onclick = () => { l.dataset.fitOpen = 1; items.forEach(x => x.style.display = ""); btn.remove(); };
+        l._fitBtn = btn;
+      }
+      let shown = items.length;
+      while (cell.offsetHeight > target + 2 && shown > min) items[--shown].style.display = "none";
+      if (shown === items.length && btn) { btn.remove(); l._fitBtn = null; }
+    }
+    grid.style.alignItems = "";
+  }
+}
+let fitT = 0;
+window.addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fitPairs, 150); });

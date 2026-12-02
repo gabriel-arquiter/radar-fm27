@@ -739,7 +739,26 @@ div.pitch-v, span.pitch-v { display: none; }
 }
 
 /* Partidas: eventos, destaques, temporada */
-.home-grid.astart, .fin-grid.astart { align-items: start; }
+/* lado a lado: mesma altura (nunca sobra buraco embaixo do cartão mais curto); botão final vai para o pé */
+.home-grid.astart, .fin-grid.astart { align-items: stretch; }
+.home-grid > .card-plain.tips, .fin-grid > .card-plain.tips { display: flex; flex-direction: column; }
+.home-grid > .card-plain.tips > .btn:last-child, .fin-grid > .card-plain.tips > .btn:last-child { margin-top: auto; align-self: flex-start; }
+.stack > .card-plain:last-child { flex: 1 1 auto; }
+/* painel curto ao lado de uma tabela longa: acompanha a rolagem e termina junto com a tabela */
+.stack.stick { position: sticky; top: 84px; align-self: start; }
+.stack.stick > .card-plain:last-child { flex: none; }
+.fit-more { margin-top: 10px; align-self: flex-start; }
+.card-plain.grow { display: flex; flex-direction: column; }
+.lv-grid > .lv-plan { display: flex; flex-direction: column; }
+.lv-grid > .lv-plan > .lv-pl-rule { margin-top: auto; padding-top: 10px; }
+.grow-in { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+.lv-row { margin-bottom: 16px; }
+.lv-row > .lv-dec { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.lv-row > .lv-dec > .card-title, .lv-row > .lv-dec > .lv-more { grid-column: 1 / -1; }
+.lv-bench.wide { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 16px; }
+.lv-bench.wide > .card-title { grid-column: 1 / -1; }
+.lv-bench.wide > .lv-bn { border-top: 1px solid var(--line); }
+@media (max-width: 1100px) { .stack.stick { position: static; } }
 .wk-d b { display: block; font-weight: 600; } .wk-d small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 500; }
 .rt-r.nr .muted { font-size: 12px; }
 .mh-sum small { display: block; font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
@@ -1046,7 +1065,7 @@ div.pitch-v, span.pitch-v { display: none; }
 .lv-kpis b { color: var(--ink); font-size: 16px; } .lv-kpis small { color: var(--ink-3); margin-left: 6px; font-size: 12px; }
 .lv-mood { padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--bg); }
 .lv-mood.me { background: color-mix(in srgb, var(--green) 18%, transparent); } .lv-mood.op { background: color-mix(in srgb, var(--red) 16%, transparent); }
-.lv-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+.lv-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
 .lv-grid.b { grid-template-columns: minmax(0, 1.5fr) minmax(280px, .8fr); }
 .lv-dec { display: flex; flex-direction: column; gap: 10px; }
 .lv-d { padding: 12px 14px; border-radius: 14px; background: var(--bg); }
@@ -1227,7 +1246,7 @@ p, li { text-wrap: pretty; }
 .sheet:focus { outline: none; }
 
 /* ---------- Hoje: antes de continuar no FM + forma recente ---------- */
-.home-top { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.home-top { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
 .home-top.one { grid-template-columns: minmax(0, 1fr); }
 .do-list { list-style: none; margin: 0; padding: 0; }
 .do-i { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 4px; border-top: 1px solid var(--line); }
@@ -1312,3 +1331,16 @@ p, li { text-wrap: pretty; }
 .lv-bn:hover { background: var(--bg); }
 @media (max-width: 1100px) { .lv-grid.c { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .lv-pl { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+
+/* ---------- cartões lado a lado com a mesma altura; o conteúdo extra fica no pé ---------- */
+.fo { display: flex; flex-direction: column; }
+.fo-next { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; }
+.fo-next > small { font-size: 12px; color: var(--ink-3); font-weight: 500; margin-bottom: 4px; }
+.fo-g { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); text-decoration: none; color: inherit; border-radius: 10px; }
+.fo-next > small + .fo-g { border-top: 0; }
+.fo-g:hover { background: var(--bg); }
+.fo-gd, .fo-go > span { display: flex; flex-direction: column; min-width: 0; }
+.fo-gd b, .fo-go b { font-size: 13.5px; font-weight: 600; }
+.fo-gd small, .fo-go small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fo-go { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fo-g .why { white-space: nowrap; }

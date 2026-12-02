@@ -172,6 +172,15 @@ document.addEventListener("click", e => {
 });
 
 // ---------- Forma recente ----------
+// Próximos jogos (até 3), no pé do cartão de forma: o que vem depois do que acabou de acontecer
+function nextGames() {
+  const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => x.days == null || x.days >= 0).slice(0, 5);
+  if (!fx.length) return "";
+  return `<div class="fo-next" data-fit="1" data-fit-item=".fo-g" data-fit-quiet><small>Próximos jogos</small>${fx.map(x => `<a class="fo-g" href="#proximo">
+    <span class="fo-gd"><b>${fmtD(x.f.day).slice(0, 5)}</b><small>${x.days == null ? "" : x.days === 0 ? "hoje" : x.days === 1 ? "amanhã" : `em ${x.days} dias`}</small></span>
+    <span class="fo-go">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(compPt(x.comp))}</small></span></span>
+    <span class="why ${x.diff[1] === "good" ? "pro" : x.diff[1] ? "con" : ""}">${x.diff[0]}</span></a>`).join("")}</div>`;
+}
 function formCard() {
   const ms = (S.matches || []).filter(m => m.mine && m.sides).slice().sort((a, b) => (a.day || "") < (b.day || "") ? 1 : -1).slice(0, 5);
   if (!ms.length) return "";
@@ -195,5 +204,5 @@ function formCard() {
     <div class="fo-m">${R.slice().reverse().map(r => `<a class="fo-r ${r.f > r.a ? "w" : r.f < r.a ? "l" : "d"}" href="#partidas" title="${esc(r.opp)}${r.fr ? " (amistoso)" : ""}: xG ${x2(r.xf)} × ${x2(r.xa)}"><b>${r.f}×${r.a}</b><small>${esc(shortName(r.opp))}</small></a>`).join("")}</div>
     <p class="fo-s"><b>${W}V ${Dr}E ${Lo}D</b> · xG ${x2(xf)} × ${x2(xa)} por jogo${R.some(r => r.fr) ? " · inclui amistosos" : ""}</p>
     <p class="fo-read">${esc(read)}</p>
-    ${who(up, "Em alta")}${who(dn, "Em baixa")}</section>`;
+    ${who(up, "Em alta")}${who(dn, "Em baixa")}${nextGames()}</section>`;
 }

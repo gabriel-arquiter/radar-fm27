@@ -222,7 +222,7 @@ function pageMinutes() {
   return head + elTabs() + `<div class="fin-grid top"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
       <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos (jogos lidos)</span><span>Nota do FM</span><span>Situação</span></div>${rows}
       <p class="note">Minutos estimados pelas partidas lidas (titular 90, quem saiu 65, quem entrou 25). Os minutos oficiais do FM entram quando a temporada começar.</p></div>
-    <div class="stack">${plan}</div></div>`;
+    <div class="stack stick">${plan}</div></div>`;
 }
 
 // ===== 4. Imagem para o WhatsApp =====

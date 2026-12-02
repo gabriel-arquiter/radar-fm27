@@ -332,10 +332,10 @@ function pageLive() {
   const plan = lvPlanCard(M), bench = lvBenchCard(M);
   return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. Decisão urgente nova pisca o título da aba e, com o som ligado, toca um aviso.")}</div>${sndBtn}</section>
     ${bar}
-    ${M.ft ? `<div class="lv-grid">${decHtml}${chart}</div><div class="lv-grid b">${pitchCard}${oppCard}</div>`
-      : `<div class="lv-grid">${decHtml}${plan}</div>
-    <div class="lv-grid c">${chart}${pitchCard}</div>
-    <div class="lv-grid">${oppCard}${bench || ""}</div>`}
+    ${M.ft ? `<div class="lv-row">${decHtml}</div><div class="lv-grid b">${pitchCard}<div class="stack">${chart}${oppCard}</div></div>`
+      : `<div class="${plan ? "lv-grid" : "lv-row"}">${decHtml}${plan || ""}</div>
+    <div class="lv-grid b">${pitchCard}<div class="stack">${chart}${oppCard}</div></div>
+    ${bench ? `<div class="lv-row">${bench.replace('class="card-plain lv-bench"', 'class="card-plain lv-bench wide"')}</div>` : ""}`}
     <div class="card-plain"><div class="xi-top"><h2 class="card-title">Números do seu time</h2><span class="muted">clique no título da coluna para ordenar</span></div>${liveTable(M, M.me, true)}</div>
     <div class="card-plain" style="margin-top:16px"><h2 class="card-title">Números do ${opName}</h2>${liveTable(M, M.them)}</div>`;
 }

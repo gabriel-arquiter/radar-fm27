@@ -545,6 +545,7 @@ function render() {
   if (!S._foldHook) { S._foldHook = 1; document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-fold]")) { S.folds = S.folds || {}; S.folds[d.dataset.fold] = d.open; } }, true); }
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
   requestAnimationFrame(declutter);
+  requestAnimationFrame(fitPairs);
   renderSheet();
   try { snapPlan(); } catch (e) { console.warn("plano", e); }
 }
@@ -596,6 +597,11 @@ function pageHome() {
   return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${(() => { const t = todoCard(), f = formCard(); return t || f ? `<div class="home-top${f ? "" : " one"}">${t}${f}</div>` : ""; })()}${body}`;
 }
 
+// Dois cartões lado a lado só quando os dois têm conteúdo; senão, um embaixo do outro, cada um na largura toda
+function pair(l, lOk, r, rOk) {
+  if (lOk && rOk) return `<div class="fin-grid b" style="margin-top:16px">${l}${r}</div>`;
+  return [l, r].filter(Boolean).map(x => `<div style="margin-top:16px">${x}</div>`).join("");
+}
 const oppClubUid = () => ((S.opp || []).find(p => p.clubUid) || {}).clubUid;
 // elenco do adversário só vale se for do próximo adversário (entre o fim de um jogo e a releitura, ainda é o do anterior)
 function oppFor(nx) {
@@ -805,10 +811,9 @@ function pageRival() {
     </div>`; }).join("");
   return `${head}
     ${planCard}<div style="margin-top:16px">${matchdayCard(nx, A)}</div>
-    <div class="fin-grid b astart" style="margin-top:16px">
-      <div class="card-plain"><h2 class="card-title">Quem parar</h2><div class="tps">${threats}</div></div>
-      <div class="card-plain"><h2 class="card-title">Onde atacar</h2><div class="tps">${weak}</div></div></div>
-    <div class="fin-grid b astart" style="margin-top:16px">${style}${h2h || (tips.length ? `<div class="card-plain tips"><h2 class="card-title">Atributos: onde a diferença aparece</h2>${tips.map(([t, d]) => `<div class="tip"><b>${esc(t)}</b><p>${d}</p></div>`).join("")}</div>` : "")}</div>
+    ${pair(`<div class="card-plain"><h2 class="card-title">Quem parar</h2><div class="tps" data-fit="1">${threats}</div></div>`, A.threats.length,
+      `<div class="card-plain"><h2 class="card-title">Onde atacar</h2><div class="tps" data-fit="1">${weak}</div></div>`, A.weak.length)}
+    ${pair(style, style, h2h || (tips.length ? `<div class="card-plain tips"><h2 class="card-title">Atributos: onde a diferença aparece</h2>${tips.map(([t, d]) => `<div class="tip"><b>${esc(t)}</b><p>${d}</p></div>`).join("")}</div>` : ""), h2h || tips.length)}
     ${opp.filter(known).length >= opp.length * .3 ? `<h2 class="section-title">Setor contra setor</h2>
     <div class="sectors">${sectors}</div>` : `<p class="note" style="margin-top:16px">Setor contra setor aparece quando o olheiro conhecer pelo menos 30% do elenco deles (hoje: ${opp.filter(known).length} de ${opp.length}).</p>`}
     ${foldSec("adv-el", `Elenco do ${esc(nx.opponent)} (${opp.length})`, (oppCards ? `<div class="opps">${oppCards}</div>` : "") + (blind.length ?`<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Abra o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) para ver os atributos.</p>` : ""), "atributos por jogador, pelo que o olheiro viu")}

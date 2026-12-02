@@ -176,7 +176,7 @@ function weakSlots(xi) {
 function reinforcements(g, cap) {
   if (!S.players.length) return [];
   return scoreGroup(g, 900, true).filter(p => !p.mine && (p.age ?? 99) <= 30 && (p.wage ?? 0) > 0 && p.wage <= cap && p.score >= 60 && (S.f.home === false || fromHome(p)))
-    .sort((a, b) => b.cb - a.cb || b.score - a.score).slice(0, 3);
+    .sort((a, b) => b.cb - a.cb || b.score - a.score).slice(0, 6);
 }
 
 function depthCard(g, sq, xiSet) {
@@ -221,7 +221,7 @@ function pageSquad() {
         : `${esc(s.p.name)} tem nível ${lvText(s.r.v)}, abaixo da média do time (${lvText(avg)}).`}</p></div>`).join("")
       : `<div class="tip"><b>Time equilibrado</b><p>Nenhuma vaga fica muito abaixo da média do time nesta formação.</p></div>`}
     ${w0 ? `<h3 class="sub-title">Sugestões para ${esc(SLOT_NAME[w0.g].toLowerCase())}</h3>
-      ${reinf.length ? reinf.map(p => `<button class="mini-p" data-open="${p.idx}">${face(p, "sm")}<span class="mp-t"><b>${esc(p.name)}</b><small>${esc(p.club || "Sem clube")} · ${p.age} anos · ${money(p.wage)}</small></span>${ring(p.score, 48)}</button>`).join("")
+      ${reinf.length ? `<div class="mini-ps" data-fit="2" data-fit-quiet>${reinf.map(p => `<button class="mini-p" data-open="${p.idx}">${face(p, "sm")}<span class="mp-t"><b>${esc(p.name)}</b><small>${esc(p.club || "Sem clube")} · ${p.age} anos · ${money(p.wage)}</small></span>${ring(p.score, 48)}</button>`).join("")}</div>`
         : `<p class="note">Sem jogadores com nota 60+ até ${money(cap)}${S.players.length ? "" : " (a base ainda não foi lida)"}.</p>`}
       <button class="btn" data-reinforce="${w0.g}" data-cap="${cap}">Ver mais no Ranking<svg><use href="#i-arrow"/></svg></button>
       <p class="note">Até 30 anos, salário até ${money(cap)} (o maior do seu elenco), ordenados por custo-benefício.</p>` : ""}
@@ -520,8 +520,8 @@ function pageTraining() {
       : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
   </div>`;
-  const units5 = `<div class="card-plain"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
-    ${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}
+  const units5 = `<div class="card-plain grow"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
+    <div class="grow-in">${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}</div>
     <p class="note">Média dos atributos (1 a 20) ${fromFM ? `dos 11 da sua tática no FM${tName ? ` (${esc(tName)})` : ""}` : `de quem está no time ideal em ${esc(fname)}`}, nas posições que fazem cada fase.</p></div>`;
   const indivCard = `<div class="card-plain"><h2 class="card-title">Treino individual</h2>
     <div class="inds">${indiv.map(({ s, w }) => `<button class="ind" data-open="${s.p.idx}">${face(s.p, "sm")}
@@ -551,7 +551,7 @@ function pageMoney() {
     ${kpi("Valor do elenco", moneyKpi(sq.reduce((a, p) => a + (p.val || 0), 0)), "meio das faixas de valor do FM")}
     ${kpi("Três maiores salários", `${Math.round(100 * top3 / (total || 1))}<sup>%</sup>`, "da folha")}
   </div>`;
-  const bars = `<div class="card-plain"><h2 class="card-title">Quem pesa na folha</h2>
+  const bars = `<div class="card-plain" data-fit="3" data-fit-item=".wrow"><h2 class="card-title">Quem pesa na folha</h2>
     ${byWage.map(p => `<button class="wrow" data-open="${p.idx}"><span class="dn">${esc(p.name)} <small>${esc(posLbl(p))}${xiSet.has(p) ? "" : " · reserva"}</small></span>
       <span class="lvbar"><i style="width:${(100 * (p.wage || 0) / (byWage[0].wage || 1)).toFixed(1)}%"></i></span>
       <b>${money(p.wage, false)}</b><span class="muted pc-of">${Math.round(100 * (p.wage || 0) / (total || 1))}%</span>
@@ -573,7 +573,7 @@ function pageMoney() {
   for (const h of successionList(xi).reverse())
     A.unshift(["age", h.p, "Sucessão", `${h.p.age} anos e titular. ${h.inH ? `No elenco: ${h.inH.name} (${h.inH.age} anos, nível ${lvText(lvAt(h.inH, h.g))} na vaga${heirGap(h)})${fNext ? ", que já está no plano do amistoso em Próximo jogo" : ""}.` : `No elenco, ${heirNone(h)}.`} De fora: Mercado → Sucessão.`]);
   const renew = renewList(xi);
-  const alerts = `<div class="card-plain tips"><h2 class="card-title">Alertas</h2>
+  const alerts = `<div class="card-plain tips" data-fit="3" data-fit-item=".tip"><h2 class="card-title">Alertas</h2>
     ${renew.length ? (() => { const first = renew.slice().sort((a, b) => a.end - b.end)[0], open6 = plusMonths(first.end, -6), soon = open6 <= gameDay();
       return `<div class="tip alert renew"><b>${soon ? "Renove já" : "Renove até " + fmtDate(open6)}: ${renew.length} titular${renew.length === 1 ? "" : "es"} no auge (até 31 anos)</b>
       <p>${renew.map(p => `<button class="link" data-open="${p.idx}">${esc(p.name)}</button> (${esc(p.contractEnd)})`).join(", ")}. ${soon ? "Já estão nos últimos 6 meses de contrato: outros clubes podem oferecer pré-contrato." : `A partir de ${fmtDate(open6)} entram nos últimos 6 meses, quando outros clubes podem oferecer pré-contrato.`}</p></div>`; })() : ""}
@@ -934,7 +934,7 @@ function pageEvolution() {
   const feedCard = `<div class="card-plain tips"><h2 class="card-title">Mudanças recentes</h2>
     ${feed.length ? feed.map(ev => `<div class="tip ev-f"><b>${fmtD(ev.d).slice(0, 5)} · <button class="link" data-open="${ev.p.idx}">${esc(ev.p.name)}</button></b>
       <p>${ev.ch.map(c => `<span class="ev-ch ${c.b > c.a ? "up" : "down"}">${esc(ATTR_PT[c.k])} ${c.a}→${c.b}</span>`).join("")}</p></div>`).join("") : `<div class="tip"><b>Sem mudanças ainda</b></div>`}</div>`;
-  return head(lead, kp) + `<div class="fin-grid">${table}${feedCard}</div>${fitTimeline(days)}<div class="home-grid astart" style="margin-top:16px">${expect}${ratingsTimeline(sq)}</div><div style="margin-top:16px">${youthCard(sq)}</div>`;
+  return head(lead, kp) + `<div class="fin-grid">${table}${feedCard}</div>${fitTimeline(days)}<div class="home-grid astart" style="margin-top:16px"><div class="stack">${expect}${youthCard(sq)}</div>${ratingsTimeline(sq)}</div>`;
 }
 
 // Bloco da ficha: o que mudou desde o início do registro.
@@ -964,7 +964,7 @@ function ratingsTimeline(sq) {
   rows.forEach(x => x.avg = x.r.reduce((a, y) => a + y.rating, 0) / x.r.length);
   rows.sort((a, b) => b.avg - a.avg);
   return `<div class="card-plain"><h2 class="card-title">Notas nos jogos</h2>
-    <div class="ev">${rows.map(({ p, r, avg }) => `<button class="ev-r three" data-open="${p.idx}">
+    <div class="ev" data-fit="5">${rows.map(({ p, r, avg }) => `<button class="ev-r three" data-open="${p.idx}">
       <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${r.length} jogo${r.length === 1 ? "" : "s"} com nota${(() => { const n = readGames(p); return n > r.length ? ` de ${n} lidos` : ""; })()}</small></span></span>
       ${spark(r.map(x => x.rating), 110, 30, rtColor(avg))}<span class="lvchip" style="--c:${rtColor(avg)}">${rt1(avg)}</span></button>`).join("")}</div>
     <p class="note">Média das notas do FM em cada partida lida pelo Radar; a linha mostra a sequência.</p></div>`;
@@ -1014,8 +1014,8 @@ function financeTrend(sq) {
   return `<h2 class="section-title">Ao longo do tempo</h2>
     <div class="fin-grid astart">
       <div class="card-plain"><h2 class="card-title">Folha e valor do elenco</h2>${chart}</div>
-      <div class="card-plain tips"><h2 class="card-title">Movimentos e contratos</h2>
-        ${moves.length ? moves.slice(0, 8).map(m => `<div class="tip"><b>${m.t === "in" ? "Chegou" : "Saiu"}: ${esc(m.name)}</b><p>${fmtD(m.d)}${m.w ? ` · ${m.t === "in" ? "+" : "−"}${money(m.w)} na folha` : ""}</p></div>`).join("") : `<div class="tip"><b>Sem entradas ou saídas</b><p>Desde ${fmtD(H && H.since)}, o elenco é o mesmo.</p></div>`}
+      <div class="card-plain tips" data-fit="2" data-fit-item=".tip.mv"><h2 class="card-title">Movimentos e contratos</h2>
+        ${moves.length ? moves.slice(0, 12).map(m => `<div class="tip mv"><b>${m.t === "in" ? "Chegou" : "Saiu"}: ${esc(m.name)}</b><p>${fmtD(m.d)}${m.w ? ` · ${m.t === "in" ? "+" : "−"}${money(m.w)} na folha` : ""}</p></div>`).join("") : `<div class="tip"><b>Sem entradas ou saídas</b><p>Desde ${fmtD(H && H.since)}, o elenco é o mesmo.</p></div>`}
         ${exp}</div>
     </div>`;
 }

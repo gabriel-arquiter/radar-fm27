@@ -184,7 +184,7 @@ function pageMarket() {
       <span class="whys sm">${r ? r.tag.slice(0, 2).map(([k, t]) => `<span class="why ${k}">${esc(t)}</span>`).join("") : ""}</span>
       <small class="mk-when">${esc(r ? r.act[0] : "")}</small></span><span class="score-pill">${Math.round(p.score)}</span></button>`; };
   const slots = weak.slice(0, 3).map(s => {
-    const list = reinforcements(s.g, cap);
+    const list = reinforcements(s.g, cap).slice(0, 3);
     return `<div class="card-plain mk"><div class="xi-top"><h2 class="card-title">${esc(SLOT_NAME[s.g])}${s.side ? (s.side === "E" ? " pela esquerda" : " pela direita") : ""}</h2>
       <span class="muted">${s.p ? `hoje: ${esc(s.p.name)} (${lvText(s.r.v)}${s.r.pen >= 1 ? ", improvisado" : ""})` : "vaga sem jogador"} · média do time ${lvText(avg)}</span></div>
       ${list.length ? list.map(target).join("") : `<p class="muted">Ninguém com nota 60+ até ${money(cap)} nessa posição. Afrouxe o filtro no Ranking.</p>`}</div>`;

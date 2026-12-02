@@ -310,19 +310,19 @@ function pageMatches() {
     ${pn.pairs.length ? `<div class="pn-hi"><div><small>Duplas que mais tocaram</small>${pn.pairs.map(([a, b]) => `<span>${esc(shortName(a))} ↔ ${esc(shortName(b))}</span>`).join("")}</div>
       <div><small>Quem mais passou</small>${pn.top.map(r => `<span>${esc(shortName(r.name))} <b>${r.passes ?? "–"}</b> <small>${r.pct ?? "–"}% certos</small></span>`).join("")}</div></div>` : ""}
     <p class="note">Cada jogador na posição média com a bola; o tamanho mostra quantos passes deu e a linha, quanto as duplas trocaram passes. As três linhas mais fortes ficam em destaque. Passe o mouse para ver os números${side === mine ? " ou clique para abrir a ficha" : ""}. <span class="pitch-h">Ataque para a direita.</span><span class="pitch-v">Ataque para cima.</span></p></div>`;
+  const thirds = s => { const p = m.sides[s].possThirds || {}, t = (p.DefensiveThirdPossession || 0) + (p.MiddleThirdPossession || 0) + (p.FinalThirdPossession || 0) || 1;
+    return `<div class="th-r"><span>${esc(nm(m, s))}</span><span class="th-bar">${[["DefensiveThirdPossession", "defesa"], ["MiddleThirdPossession", "meio"], ["FinalThirdPossession", "ataque"]].map(([k, l]) => `<i style="flex:${p[k] || 0}" title="${l}: ${p[k] ?? 0}%">${Math.round(100 * (p[k] || 0) / t)}%</i>`).join("")}</span></div>`; };
   const posCard = `<div class="card-plain"><div class="xi-top"><h2 class="card-title">Posição média</h2>${seg}</div>
     <div class="pitch-h">${pos.svg}</div><div class="pitch-v">${posV.svg}</div>
     <div class="legend"><span><i class="lg in"></i>Com a bola</span><span><i class="lg out"></i>Sem a bola</span></div>
-    ${pos.txt ? `<p class="note">${esc(pos.txt)}</p>` : ""}</div>`;
-  const sh = s => { const x = m.sides[s].shots || {}; return `<div class="sz-c"><div class="sz-h">${crest(m[s + "Uid"], "xs")}<b>${esc(nm(m, s))}</b><span class="muted">${x.ShotAttempts ?? 0} chutes · ${x.ShotsOnTarget ?? 0} no alvo · xG ${x2(x.ExpectedGoals)}</span></div>
-    ${shotZones(m.sides[s], s === mine ? "var(--blue)" : "var(--red)")}</div>`; };
-  const thirds = s => { const p = m.sides[s].possThirds || {}, t = (p.DefensiveThirdPossession || 0) + (p.MiddleThirdPossession || 0) + (p.FinalThirdPossession || 0) || 1;
-    return `<div class="th-r"><span>${esc(nm(m, s))}</span><span class="th-bar">${[["DefensiveThirdPossession", "defesa"], ["MiddleThirdPossession", "meio"], ["FinalThirdPossession", "ataque"]].map(([k, l]) => `<i style="flex:${p[k] || 0}" title="${l}: ${p[k] ?? 0}%">${Math.round(100 * (p[k] || 0) / t)}%</i>`).join("")}</span></div>`; };
-  const shots = `<div class="card-plain"><h2 class="card-title">Chutes por zona</h2>
-    <div class="sz-g">${sh(mine)}${sh(opp)}</div>
-    <p class="note">Cor mais forte = mais xG saindo daquela zona; o número é a quantidade de chutes. O FM agrupa os chutes por zona; os contornos são aproximados.</p>
+    ${pos.txt ? `<p class="note">${esc(pos.txt)}</p>` : ""}
     <h3 class="sub-title">Onde cada time teve a bola</h3>${thirds(mine)}${thirds(opp)}
     <p class="note">Parte da posse de cada time no próprio terço defensivo, no meio e no terço de ataque.</p></div>`;
+  const sh = s => { const x = m.sides[s].shots || {}; return `<div class="sz-c"><div class="sz-h">${crest(m[s + "Uid"], "xs")}<b>${esc(nm(m, s))}</b><span class="muted">${x.ShotAttempts ?? 0} chutes · ${x.ShotsOnTarget ?? 0} no alvo · xG ${x2(x.ExpectedGoals)}</span></div>
+    ${shotZones(m.sides[s], s === mine ? "var(--blue)" : "var(--red)")}</div>`; };
+  const shots = `<div class="card-plain"><h2 class="card-title">Chutes por zona</h2>
+    <div class="sz-g">${sh(mine)}${sh(opp)}</div>
+    <p class="note">Cor mais forte = mais xG saindo daquela zona; o número é a quantidade de chutes. O FM agrupa os chutes por zona; os contornos são aproximados.</p></div>`;
   const ins = matchInsights(m, mine, opp);
   const insCard = ins.length ? `<div class="card-plain tips"><h2 class="card-title">O que a partida diz</h2>
     ${ins.map(([k, t, d]) => `<div class="tip alert ${k === "warn" ? "" : "renew"}"><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}</div>` : "";
