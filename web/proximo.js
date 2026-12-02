@@ -43,7 +43,7 @@ function pageNext() {
   const swaps = list.filter(p => ["out", "hol"].includes(F.get(p).st)).map(p => {
     const sub = sq.filter(q => usable(q) && !usedSub.has(q)).map(q => ({ q, lv: roleLevel(q, p.group) ?? 0 })).sort((a, b) => b.lv - a.lv)[0];
     if (sub) usedSub.add(sub.q);
-    return { p, sub, why: F.get(p).st === "out" ? `lesionado${p.injDays ? `, ${p.injDays} dias` : ""}` : "de férias" };
+    return { p, sub, why: F.get(p).st === "out" ? `lesionado${p.injDays ? `, ${nDias(p.injDays)}` : ""}` : "de férias" };
   });
   const tired = list.filter(p => ["rest", "tired"].includes(F.get(p).st));
   let rot = null; try { rot = minutesData(); } catch { }
@@ -57,22 +57,25 @@ function pageNext() {
   // pré-temporada: mais de 3 semanas sem jogo oficial; a pergunta deixa de ser "quem poupar" e vira "quantos amistosos"
   const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo);
   const firstReal = fx.find(x => !x.friendly), friendlies = fx.filter(x => x.friendly && (!firstReal || x.d < firstReal.d));
-  const pre = days != null && days > 21;
+  const pre = days != null && days > 21, friendlyNext = isFriendly(nx.competition);
   const rusty = sq.filter(p => p.sharp != null && p.sharp >= 0 && p.sharp < 70 && !["out", "hol"].includes(F.get(p).st)).sort((a, b) => a.sharp - b.sharp);
   const fromD = firstReal && firstReal.d ? new Date(firstReal.d - 42 * 864e5) : null;
   const preAns = { k: "Pré-temporada", tone: friendlies.length >= 4 ? "ok" : "warn",
     v: friendlies.length ? `${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} marcado${friendlies.length === 1 ? "" : "s"}` : "Marque amistosos",
-    why: `Faltam ${days} dias para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `Quatro a seis amistosos nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
+    why: `Faltam ${nDias(days)} para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `No FM, Calendário → Organizar amigáveis: quatro a seis nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
   const ans = answerStrip([
     { k: "Escale", tone: swaps.length ? "warn" : "ok", v: swaps.length ? swaps.map(s => `${nm(s.p)} fora${s.sub ? ` → ${nm(s.sub.q)}` : ""}`).join(" · ") : `${fromFM ? "Sua tática no FM" : "O time ideal"}: ${ready} de ${list.length} prontos`, why: swaps.length ? swaps.map(s => `${esc(shortName(s.p.name))}: ${s.why}${s.sub ? `; ${esc(shortName(s.sub.q.name))} tem nível ${lvText(s.sub.lv)} na posição` : ""}`).join(" · ") : (fromFM ? esc(t.name || "") : "Leia a tática em Time → Tática para usar os seus 11.") },
-    pre ? preAns : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${rest.includes(p) ? " · jogou todas" : ""}`; }).join(" · ") : far ? `Faltam ${days} dias: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
+    pre ? preAns : friendlyNext ? { k: "Amistoso", tone: rusty.length ? "warn" : "ok", v: rusty.length ? `Dê minutos a ${rusty.slice(0, 3).map(nm).join(", ")}${rusty.length > 3 ? ` e mais ${rusty.length - 3}` : ""}` : "Rode o elenco",
+      why: `Amistoso não vale ponto: é para dar ritmo. ${rusty.length ? `Abaixo de 70% de ritmo: ${rusty.slice(0, 6).map(p => `${esc(shortName(p.name))} ${Math.round(p.sharp)}%`).join(", ")}. 45 a 60 minutos cada.` : "Todos com ritmo: divida os 90 minutos entre titulares e reservas."}${toRest.length ? ` Cansado${toRest.length === 1 ? "" : "s"}: ${toRest.map(p => esc(shortName(p.name))).join(", ")}.` : ""}` }
+    : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${((((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar") || { v: [] }).v[3]) ? ` · ${((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar").v[3]}` : ""}`; }).join(" · ") : far ? `Faltam ${nDias(days)}: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
     { k: `Contra o ${nx.opponent}`, tone: "nt", v: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][0]) : known < 5 ? "Mande observar o adversário" : "Jogo equilibrado", why: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][1]) : `Seus olheiros conhecem ${known} de ${(S.opp || []).length || "?"} jogadores deles. Peça um relatório (Recrutamento → Adversário) antes do jogo.` },
   ]);
+  const usedTip = tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]);
   const when = [nx.competition, nx.where, nx.when].filter(Boolean).join(" · ");
   // os 11 com o estado de cada um
   const xiCard = `<div class="card-plain"><div class="xi-top"><h2 class="card-title">${fromFM ? "Seus 11 no FM" : "Time ideal pelos atributos"}</h2><span class="muted">${fromFM ? `tática lida em ${esc(t.readAt || "")}` : "leia a tática em Time para usar a sua"}</span></div>
     <div class="nx-xi">${list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)).map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="nx-p" data-open="${p.idx}">${face(p, "sm")}<span class="nx-t"><b>${esc(shortName(p.name))}</b><small>${esc((PROFILES[p.group] || {}).short || "")}${f.cond != null ? ` · ${Math.round(f.cond)}%` : ""}</small></span><span class="nx-st" style="--c:${st[1]}">${esc(st[0])}</span></button>`; }).join("")}</div></div>`;
-  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter(x => !/^Mande observar/.test(x[0])).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `<p class="note">${known < 5 ? "Sem atributos deles ainda: peça o relatório do adversário e esta lista se preenche." : "Sem leitura do adversário ainda."}</p>`}
+  const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter((x, i) => !/^Mande observar/.test(x[0]) && !(i === 0 && usedTip)).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `<p class="note">${known < 5 ? "Sem atributos deles ainda: peça o relatório do adversário e esta lista se preenche." : "Sem leitura do adversário ainda."}</p>`}
     <a class="btn" href="#adversario">Ver o adversário em detalhe<svg><use href="#i-arrow"/></svg></a></div>`;
   const nextCards = `<div class="home-grid astart">${xiCard}${tipsCard}</div>`;
   const cal = calendarCard();

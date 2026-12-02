@@ -86,7 +86,7 @@ function alertsCard() {
   // atributos que caíram na última foto
   if (S.hist) for (const p of sq) { const e = histOf(p); const ev = e && e.events[e.events.length - 1]; if (ev && ev.d === S.hist.today) { const dn = ev.ch.filter(c => c.b < c.a); if (dn.length) L.push(["warn", `${p.name} caiu em ${dn.map(c => ATTR_PT[c.k]).join(", ")}`, "Mudança registrada hoje.", "#evolucao"]); } }
   for (const c of watchChanges()) L.push(["note", c[0], c[1], "#mercado"]);
-  if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5) L.push(["note", `Peça um relatório do ${nx.opponent}`, `Jogo em ${days} dias e o olheiro conhece poucos jogadores deles.`, "#adversario"]);
+  if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5) L.push(["note", `Peça um relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece poucos jogadores deles.`, "#adversario"]);
   const tr = (S.status.training || {}).week;
   if (tr && tr.length >= 28) { const n = trainingSwapCount(); if (n) L.push(["note", `${n} troca${n === 1 ? "" : "s"} sugerida${n === 1 ? "" : "s"} no treino desta semana`, "A semana no FM está diferente do plano do Radar.", "#treino"]); }
   const lastM = (S.matches || [])[0];
@@ -193,7 +193,7 @@ function leagueXray() {
   if (!S.players.length) return "";
   const me = S.squad.find(p => p.divUid || p.division); if (!me) return "";
   const teams = teamsOf(divKey(me));
-  if (teams.length < 6) return `<h2 class="section-title">Raio-X da sua liga</h2>${stateCard("Liga sem dados suficientes", `A base tem só ${teams.length} times da ${esc(me.division || "sua divisão")} com minutos suficientes. Atualize a base depois de algumas rodadas.`)}`;
+  if (teams.length < 6) return `<h2 class="section-title">Raio-X da sua liga</h2>${stateCard("Liga sem dados suficientes", `${teams.length ? `A base tem só ${teams.length} ${teams.length === 1 ? "time" : "times"}` : "A base não tem times"} de ${esc(me.division || "sua divisão")} com minutos suficientes. Atualize a base depois de algumas rodadas.`)}`;
   const md = k => median(teams.map(t => t[k]));
   const tags = t => {
     const T = [], rel = k => t[k] / (md(k) || 1) - 1;

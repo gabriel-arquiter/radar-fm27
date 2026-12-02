@@ -228,7 +228,7 @@ function pageSquad() {
     <div class="ph-bar">${phaseSeg()}</div>
     ${pitchXI(xi, false, S.phase)}
     ${phaseNote(xi)}
-    <p class="note">Número = nível na posição, de 1 a 20, pelos atributos-chave dela. Improvisar perde pontos. Toque num jogador para ver os detalhes.${outNow.length ? ` <b class="out-note">Fora: ${outNow.map(p => `${esc(p.name)} (${p.injured === "True" ? `lesionado${p.injDays ? `, ${p.injDays} dias` : ""}` : "férias"})`).join(", ")}.</b>` : ""}</p>
+    <p class="note">Número = nível na posição, de 1 a 20, pelos atributos-chave dela. Improvisar perde pontos. Toque num jogador para ver os detalhes.${outNow.length ? ` <b class="out-note">Fora: ${outNow.map(p => `${esc(p.name)} (${p.injured === "True" ? `lesionado${p.injDays ? `, ${nDias(p.injDays)}` : ""}` : "férias"})`).join(", ")}.</b>` : ""}</p>
   </div>`;
   const nKnown = sq.filter(p => p._lv[p.group] != null).length;
   const T = (S.tactic || {}).tactic, tXI = T && (T.players || []).length >= 9;
@@ -446,7 +446,7 @@ function pageTraining() {
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "pre"
-    ? `${days != null ? `Próximo jogo oficial em ${days} dias` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
+    ? `${days != null ? `Próximo jogo oficial em ${nDias(days)}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days, days == null ? "sem data" : days === 1 ? "dia" : "dias")}
@@ -605,6 +605,7 @@ function fitOf(p, days) {
   const f = { cond: ok(p.cond), sharp: ok(p.sharp), fat: p.fatigue, load: p.load ?? 0, risk: p.injRisk ?? 0, out: p.injured === "True", hol: p.holiday === "True" };
   const m = /\((\d+)\/(\d+) minutos\)/.exec(p.loadText || "");
   f.min = m ? +m[1] : null;
+  const g = /^(\d+) jogo/.exec(p.loadText || ""); f.games = g ? +g[1] : null;
   const near = days != null && days <= 3;
   // longe do jogo (mais de uma semana), condição de 65% para cima volta sozinha: conta como pronto
   const far = days == null || days > 7;
@@ -637,7 +638,7 @@ function fitnessTips(sq, xi, F, nx) {
     const a = Math.round(avgOf(lowS.map(p => F.get(p)), "sharp"));
     T.push(["", `Ritmo de jogo baixo em ${lowS.length} jogadores (média ${a}%)`, null,
       days == null || days > 14 ? "Normal na pré-temporada. Marque 3 ou 4 amistosos antes da estreia e dê de 45 a 60 minutos a cada titular: o ritmo sobe jogando, não treinando."
-        : `Faltam ${days} dias: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
+        : `Faltam ${nDias(days)}: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
   } else if (lowS.length) T.push(["", `Precisam de minutos: ${lowS.length}`, null, `${lowS.map(p => `${shortName(p.name)} (${pct(F.get(p).sharp)}${xiSet.has(p) ? ", titular" : ""})`).join(", ")}. Ritmo de jogo abaixo de 70%: amistoso ou time B.`]);
   // risco de lesão: um aviso por nível, com os nomes (em vez de uma linha igual por jogador)
   // longe do jogo, só o risco alto ou maior vira aviso
@@ -650,7 +651,7 @@ function fitnessTips(sq, xi, F, nx) {
   }
   const recXI = xi.filter(s => s.p && F.get(s.p).st === "rec").map(s => s.p);
   if (recXI.length) T.unshift(["", `Recuperando: ${recXI.length} titular${recXI.length === 1 ? "" : "es"}`, null,
-    `${recXI.map(p => `${shortName(p.name)} (${pct(F.get(p).cond)})`).join(", ")}. Com ${days} dias até o jogo, treino leve deve trazê-los de volta a 90% ou mais; reavalie na véspera.`]);
+    `${recXI.map(p => `${shortName(p.name)} (${pct(F.get(p).cond)})`).join(", ")}. Com ${nDias(days)} até o jogo, treino leve deve trazê-los de volta a 90% ou mais; reavalie na véspera.`]);
   const tiredXI = xi.filter(s => s.p && F.get(s.p).fat >= 250).map(s => s.p);
   if (tiredXI.length) T.push(["", "Desgaste acumulado", null, `${tiredXI.map(p => p.name).join(", ")}: um dia de descanso na semana (Treino → Calendário → Descanso) evita queda de rendimento.`]);
   return T;
@@ -707,7 +708,7 @@ function pageFitness() {
       <span data-l="Condição">${bar(f.cond, condColor(f.cond), p.condText)}</span>
       <span data-l="Ritmo">${bar(f.sharp, sharpColor(f.sharp), p.sharpText)}</span>
       <span data-l="Desgaste"><span class="ft-c" style="--c:${fatColor(f.fat)}">${fatText(f.fat)}</span></span>
-      <span data-l="14 dias" class="ft-l"><b>${f.load} jogo${f.load === 1 ? "" : "s"}</b><small>${f.min != null ? `${nint(f.min)} min` : ""}</small></span>
+      <span data-l="14 dias" class="ft-l"><b>${f.games ?? 0} jogo${f.games === 1 ? "" : "s"}</b><small>${f.min != null ? `${nint(f.min)} min` : ""}</small></span>
       <span data-l="Risco"><span class="ft-c" style="--c:${f.out ? "var(--red)" : riskColor(f.risk)}">${f.out ? `Lesionado${p.injDays ? ` · ${p.injDays} d` : ""}` : RISK_TXT[Math.min(3, f.risk)]}</span></span>
       <span data-l="Situação"><span class="ft-s" style="--c:${st[1]}">${esc(st[0])}</span></span></button>`; }).join("")}</div>
     <p class="note">Condição, ritmo, risco e lesões são os valores do FM, relidos a cada dia de jogo. Desgaste é o cansaço acumulado de semanas: só cai com descanso.</p></div>`;

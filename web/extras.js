@@ -146,23 +146,23 @@ function postMatchCard(m) {
   return `<div class="card-plain pm"><div class="xi-top"><h2 class="card-title">Plano × jogo</h2>${share}</div>
     <div class="pm-v ${R.verdict[1]}"><b>${esc(R.verdict[0])}</b><span>${esc(R.verdict[2])}</span></div>
     <div class="pm-g">
-      <div><h4>Escalação</h4><p class="pm-big">${R.kept.length}<small>/${R.P.xi.length} do plano começaram</small></p>
+      <div><h3>Escalação</h3><p class="pm-big">${R.kept.length}<small>/${R.P.xi.length} do plano começaram</small></p>
         ${R.left.length ? `<p class="pm-l">Ficaram fora: ${R.left.map(x => `${nm(x)}${R.rate(x.uid) != null ? ` (entrou, ${rt(R.rate(x.uid))})` : ""}`).join(", ")}</p>` : ""}
         ${R.extra.length ? `<p class="pm-l">No lugar: ${R.extra.map(r => `${nm(r)} (${rt(r.rating)})`).join(", ")}</p>` : ""}
         ${R.avgKept != null ? `<p class="pm-l">Nota média de quem seguiu o plano: <b>${nf(R.avgKept, 2)}</b>${R.avgExtra != null ? ` · dos outros: <b>${nf(R.avgExtra, 2)}</b>` : ""}</p>` : ""}</div>
-      <div><h4>Trocas</h4><p class="pm-big">${R.subsDone.length}<small>/${R.P.subs.length} sugerida${R.P.subs.length === 1 ? "" : "s"} feita${R.subsDone.length === 1 ? "" : "s"}</small></p>
+      <div><h3>Trocas</h3><p class="pm-big">${R.subsDone.length}<small>/${R.P.subs.length} sugerida${R.P.subs.length === 1 ? "" : "s"} feita${R.subsDone.length === 1 ? "" : "s"}</small></p>
         ${R.P.subs.map(x => `<p class="pm-l">${x.min}' ${esc(shortName(x.outName))} → ${esc(shortName(x.inName))}: ${R.subsDone.includes(x) ? "feita" : "não feita"}</p>`).join("") || `<p class="pm-l">O plano não pedia trocas.</p>`}</div>
-      <div><h4>Quem parar</h4>${R.thr.length ? R.thr.map(h => `<p class="pm-l"><span class="why ${h.v[1] === "good" ? "pro" : h.v[1] ? "con" : ""}">${h.v[0]}</span> ${nm(h.t)}${h.r && h.r.rating != null ? ` · nota ${rt(h.r.rating)}` : ""}</p>`).join("") : `<p class="pm-l">Sem ameaças apontadas no plano.</p>`}</div>
-      <div><h4>Mentalidade: ${esc(R.P.mentality || "–")}</h4><p class="pm-l">${esc(R.ment[1])}</p></div>
+      <div><h3>Quem parar</h3>${R.thr.length ? R.thr.map(h => `<p class="pm-l"><span class="why ${h.v[1] === "good" ? "pro" : h.v[1] ? "con" : ""}">${h.v[0]}</span> ${nm(h.t)}${h.r && h.r.rating != null ? ` · nota ${rt(h.r.rating)}` : ""}</p>`).join("") : `<p class="pm-l">Sem ameaças apontadas no plano.</p>`}</div>
+      <div><h3>Mentalidade: ${esc(R.P.mentality || "–")}</h3><p class="pm-l">${esc(R.ment[1])}</p></div>
     </div>
-    <h4 class="pm-h">Para o próximo jogo</h4><ul class="pm-ls">${R.lessons.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`;
+    <h3 class="pm-h">Para o próximo jogo</h3><ul class="pm-ls">${R.lessons.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`;
 }
 
 // ===== 3. Minutagem e rodízio =====
 // Minutos estimados pelas partidas que o Radar leu: titular 90 (65 se saiu), quem entrou 25.
 function minutesData() {
   const sq = squadPrepared(), ms = (S.matches || []).filter(m => m.mine && m.sides).slice(0, 8);
-  const nx = S.status.next || {}, days = daysToMatch(nx), N = ms.length;
+  const nx = S.status.next || {}, days = daysToMatch(nx), N = ms.length, official = !isFriendly(nx.competition);
   const rows = sq.map(p => {
     let st = 0, on = 0, est = 0; const rs = [];
     ms.forEach(m => {
@@ -176,7 +176,8 @@ function minutesData() {
     let v;
     if (p.injured === "True") v = ["Lesionado", "", "Fora: volta pela aba Condição."];
     // poupar só com jogo perto (até 10 dias): na pré-temporada, jogar os amistosos seguidos é o normal
-    else if (N >= 2 && lastTwo && days != null && days <= 10 && (fit.st === "rest" || fit.st === "tired" || (p.age || 0) >= 32 || (p.load || 0) >= 2)) v = ["Poupar", "bad", `${st} jogo${st === 1 ? "" : "s"} como titular seguido${(p.age || 0) >= 32 ? `, ${p.age} anos` : ""}${p.cond != null ? `, condição ${Math.round(p.cond)}%` : ""}: descanse num jogo mais fácil.`];
+    // amistoso não vale ponto: poupar só quem está cansado; idade e carga contam só antes de jogo oficial
+    else if (N >= 2 && lastTwo && days != null && days <= 10 && (fit.st === "rest" || fit.st === "tired" || (official && ((p.age || 0) >= 32 || (p.load || 0) >= 2)))) v = ["Poupar", "bad", `Titular nos 2 últimos jogos (${st} de ${N})${(p.age || 0) >= 32 ? `, ${p.age} anos` : ""}${p.cond != null ? `, condição ${Math.round(p.cond)}%` : ""}: descanse num jogo mais fácil.`, (p.age || 0) >= 32 && !["rest", "tired"].includes(fit.st) ? `${p.age} anos, titular nos 2 últimos` : `condição ${p.cond != null ? Math.round(p.cond) + "%" : "baixa"}`];
     else if (p.sharp != null && p.sharp < 70) v = ["Dar minutos", "warn", `Ritmo ${Math.round(p.sharp)}%: 45 a 60 minutos no próximo amistoso ou jogo fácil.`];
     else if ((p.age || 99) <= 21 && N >= 3 && share < .15) v = ["Sem espaço", "warn", "Jovem sem jogar: empréstimo ou minutos no time B para seguir evoluindo."];
     else if (N >= 3 && share < .2 && (p.wage || 0) > 0) v = ["Pouco usado", "", "Pode reclamar de falta de jogos: converse ou negocie."];

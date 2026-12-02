@@ -1,3 +1,5 @@
+// "1 dia" / "3 dias"
+const nDias = n => `${n} dia${n == 1 ? "" : "s"}`;
 // Radar FM27 · Data Hub: gráficos de dispersão interativos (jogadores e times), no estilo do Data Hub do FM.
 "use strict";
 

@@ -186,7 +186,7 @@ const keyOf = p => p.uid || p.idx;
 
 // ---------- Conexão ----------
 // erro de digitação que vem do próprio texto do FM
-const fixRole = r => r ? String(r).replace(/Conteção/g, "Contenção") : r;
+const fixRole = r => !r || /observa/i.test(r) ? null : String(r).replace(/Conteção/g, "Contenção");
 async function getJson(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
 async function poll() {
@@ -286,7 +286,7 @@ function renderLive() {
   else if (scanning) t = /\((\d+)\/(\d+)\)/.test(st.phase) ? `${/completando/.test(st.phase) ? "completando clubes" : "lendo estatísticas"} ${+RegExp.$2 ? Math.round(100 * RegExp.$1 / RegExp.$2) : 0}%` : "lendo a base…";
   // conectado ao FM = ao vivo (elenco, condição, adversário e partidas vêm do jogo na hora); a base de
   // estatísticas pode ter vindo do disco, e isso aparece só como a data dela
-  else t = "ao vivo";
+  else t = st.live ? "jogo ao vivo" : `conectado${st.lastScanEnd ? ` · base de ${baseWhen(st.lastScanEnd)}` : ""}`;
   $("liveText").textContent = t;
   $("live").title = st.lastScanEnd ? `Base de jogadores (estatísticas da temporada) lida do FM em ${st.lastScanEnd}${st.seconds ? `, em ${Math.round(st.seconds / 60)} min` : ""}. Elenco, adversário, calendário e partidas atualizam sozinhos a cada dia do jogo.` : "";
   $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
@@ -558,7 +558,7 @@ function pageHome() {
         </div>
         <div class="row"><span class="chip dark">Melhor achado · ${esc(prof.name)}${wk ? " · sua vaga mais fraca" : ""}</span><span class="chip">${find.age} anos</span><span class="chip">${esc(find.nation || "")}</span><span class="chip">${nint(find.minutes)} min</span><span class="chip">contrato ${esc(find.contractEnd || "–")}</span>
           <button class="btn primary" data-open="${find.idx}">Ver jogador</button></div></div>` : stateCard("Sem achados com esses filtros", "Afrouxe os filtros no Moneyball.");
-    body = `<div class="home-grid">${findCard}${rivalCard(nx)}</div>
+    body = `<div class="home-grid">${rivalCard(nx)}${findCard}</div>
       ${tableCard() ? `<div style="margin-top:16px">${tableCard()}</div>` : ""}
       ${homeTeam()}
       <h2 class="section-title">Melhor de cada posição que cabe no seu orçamento</h2>
@@ -585,12 +585,16 @@ function oppFor(nx) {
 function rivalCard(nx, link = true) {
   if (!nx || !nx.opponent) return `<div class="big rival"><div class="title">Próximo jogo</div><p>Aparece aqui assim que o Radar ler o calendário do seu time.</p></div>`;
   const a = +nx.myRep || 0, b = +nx.opponentRep || 0, mx = Math.max(a, b, 1);
+  // mesmo critério do calendário (fixtureInfo): reputação deles ÷ a sua, com o mando
+  const rr = a ? b / a * (nx.where === "Casa" ? .9 : 1.1) : null;
+  const verdict = rr == null || !b ? "" : rr >= 1.6 ? "Muito difícil" : rr >= 1.15 ? "Difícil" : rr > .85 ? "Equilibrado" : rr > .6 ? "Favorável" : "Muito favorável";
   const tag = link ? "a" : "div";
   return `<${tag} class="big rival"${link ? ' href="#proximo"' : ""}>
     ${link ? `<span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>` : ""}
     ${myClubUid() || oppClubUid() ? `<div class="crests">${[myClubUid(), oppClubUid()].filter(Boolean).map(u => `<span class="cr">${crest(u, "md")}</span>`).join("")}</div>` : ""}
     <div class="title">${esc(nx.team || "Seu time")} <span class="vs">x</span> ${esc(nx.opponent)}</div>
-    <p>${esc(nx.threat || "")}</p>
+    ${verdict ? `<p class="rv-v"><b>${verdict}</b> pela reputação${nx.where ? `, jogando ${nx.where === "Casa" ? "em casa" : "fora"}` : ""}.</p>` : ""}
+    ${nx.threat ? `<p class="rv-q">O FM diz: “${esc(nx.threat)}”</p>` : ""}
     ${b ? `<div class="repbars" aria-label="Reputação dos clubes">
       <div class="rb"><span>${esc(nx.team || "Seu time")}</span><i style="width:${(100 * a / mx).toFixed(0)}%"></i><b>${nint(a)}</b></div>
       <div class="rb"><span>${esc(nx.opponent)}</span><i style="width:${(100 * b / mx).toFixed(0)}%"></i><b>${nint(b)}</b></div>
@@ -724,13 +728,13 @@ function pageRival() {
     </div>` : ""}</section>`;
   // o que falta para a análise ficar completa
   const gaps = [];
-  if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `Só ${A.statN} de ${opp.length} jogadores têm estatística na base. Atualize a base (botão no topo) depois de algumas rodadas.`);
+  if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `${A.statN === 1 ? "Só 1" : A.statN ? `Só ${A.statN}` : "Nenhum"} de ${opp.length} jogadores ${A.statN === 1 ? "tem" : "têm"} estatística na base. Use "Reler base" (no topo) depois de algumas rodadas.`);
   if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Olheiros → Relatório do adversário (ou Observar o time) antes do jogo.`);
   const planCard = `<div class="card-plain tips gp"><h2 class="card-title">Plano de jogo</h2>
     ${plan.map(([k, t, d]) => `<div class="tip gp-i"><small>${esc(k)}</small><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}
     ${gaps.length ? `<div class="gp-gap"><b>Para a análise ficar mais precisa</b>${gaps.map(g => `<p>${esc(g)}</p>`).join("")}</div>` : ""}</div>`;
   const pcard = (r, tagCls, tagTxt, lines, act) => `<div class="tp-card">
-    <div class="pc-head">${face(r.o, "sm")}<div style="min-width:0"><b>${esc(r.o.name)}</b><small>${esc((PROFILES[r.g] || {}).name || posShort(r.o.pos))} · ${r.o.age || "–"} anos${r.sc ? ` · nota ${Math.round(r.sc.score)}` : ""}${r.o.bestRole ? ` · joga como ${esc(r.o.bestRole)}` : ""}</small></div><span class="why ${tagCls}">${esc(tagTxt)}</span></div>
+    <div class="pc-head">${face(r.o, "sm")}<div style="min-width:0"><b>${esc(r.o.name)}</b><small>${esc((PROFILES[r.g] || {}).name || posShort(r.o.pos))} · ${r.o.age || "–"} anos${r.sc ? ` · nota ${Math.round(r.sc.score)}` : ""}${r.o.bestRole && !/observa/i.test(r.o.bestRole) ? ` · joga como ${esc(r.o.bestRole)}` : ""}</small></div><span class="why ${tagCls}">${esc(tagTxt)}</span></div>
     <ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>${act ? `<p class="tp-act">${esc(act)}</p>` : ""}</div>`;
   const threats = A.threats.length ? A.threats.map(t => pcard(t.r, "con", t.plan[0], [t.best, ...t.also].map(x => `${x.label}: ${fm(x.k, x.v)} (${pctTxt(x.pct)} da posição)`), t.plan[1])).join("") : `<p class="muted">Sem estatística dos atacantes deles na base.</p>`;
   const weak = A.weak.length ? A.weak.map(w => pcard(w.r, "pro", w.plan[0], [w, ...w.more].map(x => `${x.m.label}: ${fm(x.k, x.m.v)} (${pctTxt(x.m.pct)} da posição)`), [w, ...w.more].map(x => x.plan[1]).filter((v, i, a) => a.indexOf(v) === i).join(" "))).join("") : `<p class="muted">Sem estatística dos defensores deles na base.</p>`;
