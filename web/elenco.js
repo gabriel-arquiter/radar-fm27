@@ -521,7 +521,7 @@ function pageMoney() {
     ${kpi("Três maiores salários", `${Math.round(100 * top3 / (total || 1))}<sup>%</sup>`, "da folha")}
   </div>`;
   const bars = `<div class="card-plain"><h2 class="card-title">Quem pesa na folha</h2>
-    ${byWage.map(p => `<button class="wrow" data-open="${p.idx}"><span class="dn">${esc(p.name)} <small>${esc((PROFILES[p.group] || {}).short || "")}${xiSet.has(p) ? "" : " · reserva"}</small></span>
+    ${byWage.map(p => `<button class="wrow" data-open="${p.idx}"><span class="dn">${esc(p.name)} <small>${esc(posLbl(p))}${xiSet.has(p) ? "" : " · reserva"}</small></span>
       <span class="lvbar"><i style="width:${(100 * (p.wage || 0) / (byWage[0].wage || 1)).toFixed(1)}%"></i></span>
       <b>${money(p.wage, false)}</b><span class="muted pc-of">${Math.round(100 * (p.wage || 0) / (total || 1))}%</span>
       <span class="lvchip" style="--c:${lvColor(lv(p))}">${lvText(lv(p))}</span></button>`).join("")}
@@ -562,7 +562,7 @@ function pageMoney() {
       <div class="chips">${ps.map(p => `<button class="chip${xiSet.has(p) ? " dark" : ""}" data-open="${p.idx}">${esc(p.name)}</button>`).join("")}</div></div>`).join("")}
     <p class="note">Escuro = está no time ideal. No Brasil, a partir de 6 meses do fim o jogador pode assinar com outro clube.</p></div>`;
   const pts = sq.filter(p => lv(p) != null).map(p => ({ x: Math.max(p.wage || 0, 1), y: lv(p), idx: p.idx, img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name),
-    label: p.name, short: shortName(p.name), sub: `${p.age} anos · ${esc((PROFILES[p.group] || {}).name || "")}${xiSet.has(p) ? " · titular" : " · reserva"}`, hl: 0 }));
+    label: p.name, short: shortName(p.name), sub: `${p.age} anos · ${esc(posLbl(p, true))}${xiSet.has(p) ? " · titular" : " · reserva"}`, hl: 0 }));
   // salário em escala log: 58 e 2.119 cabem no mesmo gráfico
   const logPts = pts.map(p => ({ ...p, x: Math.log10(p.x), rawX: p.x }));
   SC_FMT.fin = (k, v) => k === "x" ? money(Math.pow(10, v)) : lvText(v);
@@ -641,6 +641,24 @@ function fitOf(p, days) {
 const avgOf = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 // Legenda "Como o Radar classifica": as mesmas faixas do fitOf, que mudam com a distância do jogo
+// vaga de cada jogador na sua tática no FM (com bola), guardada enquanto a tática lida for a mesma
+let _slotCache = null;
+function tacSlotOf(p) {
+  const t = (S.tactic || {}).tactic;
+  if (!p || !t || (t.players || []).length < 9) return null;
+  if (!_slotCache || _slotCache.t !== t) {
+    const m = new Map();
+    for (const x of t.players || []) { const q = squadByName(x.player), g = x.ip && slotGroup(x.ip.slot); if (q && g) m.set(q.uid || q.name, g); }
+    _slotCache = { t, m };
+  }
+  return _slotCache.m.get(p.uid || p.name) || null;
+}
+// "ZAG → VOL": posição de origem e a vaga em que joga na sua tática (só a origem quando é a mesma)
+function posLbl(p, long) {
+  const nm = g => (PROFILES[g] || {})[long ? "name" : "short"] || "";
+  const g = tacSlotOf(p);
+  return g && g !== p.group ? `${nm(p.group)} → ${nm(g)}` : nm(p.group);
+}
 function fitRules(days) {
   const far = days == null || days > 7, near = days != null && days <= 3;
   const L = far ? [
@@ -729,7 +747,7 @@ function pageFitness() {
     ${fitRules(days)}</div>`;
   const pts = sq.filter(p => F.get(p).cond != null && F.get(p).sharp != null).map(p => ({ x: F.get(p).sharp, y: F.get(p).cond, idx: p.idx,
     img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name), label: p.name, short: shortName(p.name),
-    sub: `${esc((PROFILES[p.group] || {}).name || "")}${xiSet.has(p) ? " · titular" : " · reserva"} · ${esc(FIT_ST[F.get(p).st][0].toLowerCase())}`, hl: 0 }));
+    sub: `${esc(posLbl(p, true))}${xiSet.has(p) ? " · titular" : " · reserva"} · ${esc(FIT_ST[F.get(p).st][0].toLowerCase())}`, hl: 0 }));
   SC_FMT.fit = (k, v) => pct(v);
   const minX = Math.min(...pts.map(p => p.x)), minY = Math.min(...pts.map(p => p.y));
   const chart = `<div class="card-plain fin-sc"><div class="hub-title"><h2 class="card-title">Condição x ritmo de jogo</h2><span class="muted">passe o mouse num jogador</span></div>
@@ -743,7 +761,7 @@ function pageFitness() {
   const table = `<div class="card-plain"><h2 class="card-title">Elenco</h2>
     <div class="ft"><div class="ft-h"><span>Jogador</span><span>Condição</span><span>Ritmo de jogo</span><span>Desgaste</span><span>Últimos 14 dias</span><span>Risco de lesão</span><span>Situação</span></div>
     ${rows.map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="ft-r" data-open="${p.idx}">
-      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${esc((PROFILES[p.group] || {}).short || p.pos || "")}${xiSet.has(p) ? " · titular" : ""}</small></span></span>
+      <span class="ft-p">${face(p, "sm")}<span><b>${esc(p.name)}</b><small>${esc(posLbl(p) || p.pos || "")}${xiSet.has(p) ? " · titular" : ""}</small></span></span>
       <span data-l="Condição">${bar(f.cond, condColor(f.cond), p.condText)}</span>
       <span data-l="Ritmo">${bar(f.sharp, sharpColor(f.sharp), p.sharpText)}</span>
       <span data-l="Desgaste"><span class="ft-c" style="--c:${fatColor(f.fat)}">${fatText(f.fat)}</span></span>
@@ -868,7 +886,7 @@ function evoBlock(p) {
   const e = histOf(p);
   if (!e || e.snaps.length < 2) return "";
   return `<h3 class="sub-title">Evolução desde ${fmtD(e.snaps[0].d)}</h3>
-    <div class="unit"><span>Nível de ${esc((PROFILES[p.group] || {}).name || "")}</span>${spark(e.lv.map(x => x.v), 120, 28)}<b>${delta(e.dLv, 2)}</b></div>
+    <div class="unit"><span>Variação do nível de ${esc((PROFILES[p.group] || {}).name || "").toLowerCase()}</span>${spark(e.lv.map(x => x.v), 120, 28)}<b>${delta(e.dLv, 2)}</b></div>
     <div class="chips" style="margin-top:8px">${e.diffs.length ? e.diffs.sort((a, b) => b.d - a.d).map(d => `<span class="chip ${d.d > 0 ? "up" : "down"}">${esc(ATTR_PT[d.k])} <b>${d.a}→${d.b}</b></span>`).join("") : `<span class="muted">Nenhum atributo mudou.</span>`}</div>`;
 }
 

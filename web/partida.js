@@ -266,7 +266,7 @@ function seasonView(all) {
   const table = `<div class="card-plain"><h2 class="card-title">Notas na temporada</h2>
     <div class="ev wide sn"><div class="ev-h"><span>Jogador</span><span>Média</span><span>Jogos</span><span>Gols · assist.</span><span>Últimos jogos</span></div>
     ${pl.map(t => { const p = sqm.get(t.uid) || { name: t.name, uid: t.uid }; return `<${p.idx != null ? `button data-open="${p.idx}"` : "div"} class="ev-r">
-      <span class="ft-p">${face(p, "sm")}<span><b>${esc(t.name)}</b><small>${esc((PROFILES[p.group] || {}).short || "")}</small></span></span>
+      <span class="ft-p">${face(p, "sm")}<span><b>${esc(t.name)}</b><small>${esc(posLbl(p))}</small></span></span>
       <span><span class="lvchip" style="--c:${rtColor(t.avg)}">${rt1(t.avg)}</span></span>
       <span>${t.list.length}${t.starts < t.list.length ? ` <small class="muted">(${t.list.length - t.starts} saindo do banco)</small>` : ""}</span>
       <span>${t.goals} · ${t.ass}</span>

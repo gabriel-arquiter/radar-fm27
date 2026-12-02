@@ -850,12 +850,13 @@ function renderSheet() {
         ${(p.minutes || 0) > 0 && p.minutes < 1350 ? `<p class="note warn">Amostra pequena: ${nint(p.minutes)} minutos. Os números ainda podem mudar bastante.</p>` : ""}
       </div>${ring(p.score ?? null, 116)}</div>
     <div class="facts">
-      <div class="fact"><span>Minutos</span><b>${nint(p.minutes)}</b></div>
-      <div class="fact"><span>Jogos</span><b>${p.apps ?? "–"}</b></div>
+      <div class="fact"><span>Minutos oficiais</span><b>${nint(p.minutes)}</b></div>
+      <div class="fact"><span>Jogos oficiais</span><b>${p.apps ?? "–"}</b></div>
       <div class="fact"><span>Nota média</span><b>${nf(p.rating)}</b></div>
       <div class="fact"><span>Gols · assist.</span><b>${p.goals ?? "–"} · ${p.assists ?? "–"}</b></div>
       <div class="fact"><span>Salário</span><b>${p.wage > 0 ? money(p.wage) : "sem salário"}</b></div>
       <div class="fact"><span>Contrato</span><b>${esc(p.contractEnd || "–")}</b></div>
+      ${p.mine && !(p.minutes > 0) && p.uid && S.matches && ratingsOf(p.uid).length ? `<div class="fact wide"><span>Amistosos e jogos lidos pelo Radar</span><b>${ratingsOf(p.uid).length} jogo${ratingsOf(p.uid).length === 1 ? "" : "s"} <small>(as notas estão mais abaixo; os números oficiais vêm da base e não contam amistoso)</small></b></div>` : ""}
       ${p.bestRole || p.bestOop ? `<div class="fact wide"><span>Melhor função no FM</span><b>${esc(p.bestRole || "–")} <small>com bola</small> · ${esc(p.bestOop || "–")} <small>sem bola</small></b></div>` : ""}
     </div>
     <div class="sh-actions">
@@ -873,7 +874,10 @@ function renderSheet() {
 
 // Nível do jogador em cada posição (1 a 20) e os atributos mais fortes, para quem tem atributos visíveis.
 function levelsBlock(p) {
-  const rows = GROUP_ORDER.filter(g => (g === "GOL") === (p.group === "GOL")).map(g => [g, p._lv[g]]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const slot = p.mine ? tacSlotOf(p) : null;
+  let rows = GROUP_ORDER.filter(g => (g === "GOL") === (p.group === "GOL")).map(g => [g, p._lv[g]]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  // a vaga em que ele joga na sua tática sempre aparece, mesmo fora das 4 melhores
+  if (slot && p._lv[slot] != null && !rows.some(r => r[0] === slot)) rows = [...rows.slice(0, 3), [slot, p._lv[slot]]];
   if (!rows.length) return "";
   const gkOnly = new Set(["AerialReach", "CommandOfArea", "Communication", "Eccentricity", "Handling", "Kicking", "OneOnOnes", "Reflexes", "RushingOut", "TendencyToPunch", "Throwing"]);
   const best = Object.keys(ATTR_PT).map(k => [k, attr(p, k)]).filter(([k, v]) => v != null && (p.group === "GOL" || !gkOnly.has(k)))
@@ -917,7 +921,16 @@ function numbers(p, prof) {
 }
 
 // ---------- Eventos ----------
+// ao fechar a ficha, o foco volta para o botão que a abriu (ou o equivalente depois de redesenhar a página)
+function backToOpener() {
+  const o = S.opener; S.opener = null; if (!o) return;
+  const el = document.body.contains(o) ? o : document.querySelector(`[data-open="${o.dataset.open}"]`);
+  if (el) el.focus({ preventScroll: true });
+}
+// nomes antigos ou que aparecem em texto
+const ROUTE_ALIAS = { rodizio: "minutagem", elenco_condicao: "condicao", ranking: "moneyball" };
 function go(page) {
+  page = ROUTE_ALIAS[page] || page;
   S.page = PAGES[page] ? page : "inicio";
   S.sel = null;
   render();
@@ -1003,8 +1016,8 @@ function init() {
     const rf = t.closest("[data-reinforce]");
     if (rf) { Object.assign(S.f, { profile: rf.dataset.reinforce, wage: String(Math.round(+rf.dataset.cap * moneyK())), ageMax: 30, min: 900, hideMine: true }); S.sort = "cb"; persist(); location.hash = "#moneyball"; return; }
     const prof = t.closest("[data-profile]"); if (prof) { setF("profile", prof.dataset.profile); location.hash = "#moneyball"; return; }
-    const open = t.closest("[data-open]"); if (open) { S.sel = +open.dataset.open; renderSheet(); return; }
-    if (t.closest("#shClose") || t.id === "scrim") { S.sel = null; renderSheet(); render(); return; }
+    const open = t.closest("[data-open]"); if (open) { S.opener = open; S.sel = +open.dataset.open; renderSheet(); $("sheet").focus({ preventScroll: true }); return; }
+    if (t.closest("#shClose") || t.id === "scrim") { S.sel = null; renderSheet(); render(); backToOpener(); return; }
     if (t.closest("#shPin")) { S.ref = S.ref === S.sel ? null : S.sel; renderSheet(); return; }
     const card = t.closest(".pc, tr[data-idx]");
     if (card && card.dataset.idx) { S.sel = +card.dataset.idx; render(); }
@@ -1012,7 +1025,7 @@ function init() {
   gSearchInit();
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("gSearch").focus(); $("gSearch").select(); return; }
-    if (e.key === "Escape" && S.sel != null) { S.sel = null; render(); return; }
+    if (e.key === "Escape" && S.sel != null) { S.sel = null; render(); backToOpener(); return; }
     if (e.target.matches("input, select")) return;
     if (e.key === "Enter" && e.target.closest(".pc")) { S.sel = +e.target.closest(".pc").dataset.idx; render(); }
   });
