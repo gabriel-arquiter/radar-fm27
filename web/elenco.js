@@ -124,16 +124,18 @@ function squadPrepared() {
 }
 
 // ---------- Elenco ----------
-function pitchXI(xi, mini = false) {
-  const dots = xi.map(s => {
-    const lv = s.r ? s.r.v : null, imp = s.r && s.r.pen >= 1;
-    return `<button class="xi-dot${s.p ? "" : " empty"}${imp ? " imp" : ""}" style="--x:${s.x};--y:${s.y};--c:${lvColor(lv)}" ${s.p ? `data-open="${s.p.idx}"` : ""}
+function pitchXI(xi, mini = false, phase = null) {
+  // com bola / sem bola: cada um vai para onde a função dele joga nessa fase, com o nome da função embaixo
+  const list = mini ? xi : phaseXI(xi, phase);
+  const dots = list.map((s, k) => {
+    const lv = s.r ? s.r.v : null, imp = (s.r && s.r.pen >= 1) || s.imp;
+    return `<button class="xi-dot${s.p ? "" : " empty"}${imp ? " imp" : ""}${phase && !mini ? " ph" : ""}" data-k="${k}" style="--x:${s.x};--y:${s.y};--c:${lvColor(lv)}" ${s.p ? `data-open="${s.p.idx}"` : ""}
       aria-label="${esc(SLOT_NAME[s.g])}: ${s.p ? esc(s.p.name) + ", nível " + lvText(lv) : "vaga sem jogador"}">
       <span class="xi-av">${s.p ? face(s.p) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num">${s.p ? lvText(lv) : "–"}</span></span>
       ${mini ? "" : `<span class="xi-name">${s.p ? esc(shortName(s.p.name)) : "sem jogador"}</span>
-      <span class="xi-pos">${esc(PROFILES[s.g].short)}${s.side ? " " + s.side : ""}${imp ? " · improvisado" : ""}</span>`}</button>`;
+      <span class="xi-pos">${phase && s.role ? esc(s.role) : `${esc(PROFILES[s.g].short)}${s.side ? " " + s.side : ""}${imp ? " · improvisado" : ""}`}</span>`}</button>`;
   }).join("");
-  return `<div class="xi-pitch${mini ? " mini" : ""}">
+  return `<div class="xi-pitch${mini ? " mini" : ""}" data-pk="xi">
     <svg class="xi-lines h" viewBox="0 0 1050 680" preserveAspectRatio="none" aria-hidden="true">
       <rect x="2" y="2" width="1046" height="676" rx="10"/><path d="M525 2v676"/><circle cx="525" cy="340" r="91"/>
       <rect x="2" y="138" width="165" height="404"/><rect x="883" y="138" width="165" height="404"/>
@@ -212,7 +214,9 @@ function pageSquad() {
   const pitchCard = `<div class="card-plain xi-card">
     <div class="xi-top"><h2 class="card-title">Time ideal pelos atributos</h2>
       <div class="seg" aria-label="Formação">${Object.keys(FORMATIONS).map(f => `<button data-formation="${f}" class="${f === fname ? "on" : ""}">${f}</button>`).join("")}</div></div>
-    ${pitchXI(xi)}
+    <div class="ph-bar">${phaseSeg()}</div>
+    ${pitchXI(xi, false, S.phase)}
+    ${phaseNote(xi)}
     <p class="note">Número = nível na posição, de 1 a 20, pelos atributos-chave dela. Improvisar perde pontos. Toque num jogador para ver os detalhes.${outNow.length ? ` <b class="out-note">Fora: ${outNow.map(p => `${esc(p.name)} (${p.injured === "True" ? `lesionado${p.injDays ? `, ${p.injDays} dias` : ""}` : "férias"})`).join(", ")}.</b>` : ""}</p>
   </div>`;
   const nKnown = sq.filter(p => p._lv[p.group] != null).length;

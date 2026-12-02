@@ -60,7 +60,7 @@ function matchdayCard(nx, A) {
         ${P.marks.length ? `<h4>Marcações</h4>${P.marks.map(m => `<div class="md-sub">${esc(shortName(m.who.name))} cuida de ${esc(shortName(m.t.r.o.name))}<small>${esc(m.t.plan ? m.t.plan[0] : "")}</small></div>`).join("")}` : ""}
         ${P.duties.length ? `<h4>Bolas paradas</h4>${P.duties.map(([k, d, a]) => `<div class="md-sub">${k}: <b>${esc(shortName(d.p.name))}</b><small>${esc(ATTR_PT[a] || a)} ${nf(attr(d.p, a), 0)}</small></div>`).join("")}` : ""}`;
   const body = view === "campo"
-    ? `<div class="md-g field"><div>${pitchXI(P.xi)}</div><div>${bench}${extra}</div></div>`
+    ? `<div class="md-g field"><div><div class="ph-bar">${phaseSeg()}</div>${pitchXI(P.xi, false, S.phase)}${phaseNote(P.xi)}</div><div>${bench}${extra}</div></div>`
     : `<div class="md-g">${starters}<div>${bench}</div><div>${extra}</div></div>`;
   return `<div class="card-plain md"><div class="xi-top"><h2 class="card-title">Escalação para o jogo · ${esc(P.fname)}</h2>
       <span class="md-tools"><span class="muted">${P.days != null ? `condição prevista para daqui a ${P.days} dia${P.days === 1 ? "" : "s"}` : ""}</span>${seg}<button class="btn sm" data-share="plan">${shareIcon()}Imagem</button></span></div>

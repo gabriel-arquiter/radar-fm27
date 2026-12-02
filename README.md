@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **01/12/2026** · **v1.3.0** ⚽ **Com bola × sem bola no campo:** o Time ideal e a escalação do jogo mostram a função de cada titular em cada fase (a que o próprio FM calcula) e o desenho que resulta (ex.: 2-3-5 com bola, 4-3-3 sem bola). Quem está fora da posição aparece com a função da vaga, marcado como improvisado.
 - **01/12/2026** · **v1.2.7** 🟢 O topo mostra só "ao vivo" enquanto o FM está conectado (a data da base fica no texto ao passar o mouse).
 - **01/12/2026** · **v1.2.5** 🛡️ Leitura do elenco e do adversário volta a esperar os campos que chegam por último (escudo, liga, nacionalidade, contrato).
 - **01/12/2026** · **v1.2.4** 🔁 O elenco é relido uma vez por dia de jogo (antes, a cada hora de jogo), o que alivia o FM. O topo mostra "base de hoje, 20:48" em vez de só o horário. A releitura completa da base caiu para ~5 minutos.

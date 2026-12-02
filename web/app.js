@@ -773,6 +773,20 @@ function referenceFor(p) {
   return leader ? { r: leader, why: "seu elenco ainda não tem jogos nesta posição; comparando com o líder do ranking" } : { r: null };
 }
 
+// Troca de fase com animação: cada jogador desliza da posição antiga para a nova (FLIP).
+function switchPhase(ph) {
+  const before = new Map();
+  document.querySelectorAll(".xi-pitch:not(.mini) .xi-dot[data-k]").forEach(d => before.set(d.closest(".xi-pitch").dataset.pk + "|" + d.dataset.k, d.getBoundingClientRect()));
+  S.phase = ph || ""; render();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll(".xi-pitch:not(.mini) .xi-dot[data-k]").forEach(d => {
+    const r0 = before.get(d.closest(".xi-pitch").dataset.pk + "|" + d.dataset.k); if (!r0) return;
+    const r1 = d.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
+    if (!dx && !dy) return;
+    d.style.transition = "none"; d.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { d.style.transition = "transform .55s cubic-bezier(.2, .8, .2, 1)"; d.style.transform = ""; }));
+  });
+}
 function renderSheet() {
   const sh = $("sheet"), scrim = $("scrim");
   const pool = S.players.length ? scoreGroup(S.f.profile, +S.f.min || 0, S.f.full) : [];
@@ -933,6 +947,7 @@ function init() {
     const mv = t.closest("[data-mt-view]"); if (mv) { e.preventDefault(); mtState().view = mv.dataset.mtView; render(); return; }
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
+    const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }
     const ms_ = t.closest("[data-mt-side]"); if (ms_) { mtState().side = ms_.dataset.mtSide; render(); return; }
     const fm_ = t.closest("[data-formation]"); if (fm_) { S.formation = fm_.dataset.formation; persist(); render(); return; }
