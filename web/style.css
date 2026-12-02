@@ -1291,3 +1291,24 @@ p, li { text-wrap: pretty; }
 .op-f small { font-size: 12px; color: var(--ink-3); } .op-f b { font-size: 22px; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .op-r { margin: 0 0 4px; font-size: 14px; color: var(--ink); }
 .tips .btn { margin-top: 12px; }
+
+/* ---------- Ao vivo: plano de trocas, banco e som ---------- */
+.lv-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.lv-snd { flex: none; }
+.lv-snd.on { background: color-mix(in srgb, var(--green) 16%, var(--card)); }
+.lv-grid.c { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lv-plan .xi-top { margin-bottom: 4px; }
+.lv-pl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); align-items: start; }
+.lv-plan .xi-top + .lv-pl { border-top: 0; }
+.lv-pl-t { justify-self: start; padding: 4px 10px; border-radius: 999px; background: var(--bg); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-pl-t.now { background: color-mix(in srgb, var(--red) 16%, transparent); }
+.lv-pl-t.ht { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.lv-pl-r p { margin: 0; font-size: 14px; line-height: 1.4; }
+.lv-pl-r p + p { margin-top: 10px; }
+.lv-pl-r small { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+.lv-pl-rule { margin-top: 10px; }
+.lv-bn { width: 100%; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; padding: 8px 6px; }
+.lv-bench .card-title + .lv-bn { border-top: 0; }
+.lv-bn:hover { background: var(--bg); }
+@media (max-width: 1100px) { .lv-grid.c { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .lv-pl { grid-template-columns: minmax(0, 1fr); gap: 6px; } }

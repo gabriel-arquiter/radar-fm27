@@ -32,9 +32,11 @@ function liveModel(L) {
     const win = s.filter(x => x.m >= min - 15 && x.c != null);
     let drain = null;
     if (win.length >= 4 && win[win.length - 1].m - win[0].m >= 5) drain = (win[0].c - win[win.length - 1].c) / (win[win.length - 1].m - win[0].m);
-    const at60 = onPitch && drain > 0.05 && p.cond > 60 ? Math.round(min + (p.cond - 60) / drain) : null;
+    const t60 = onPitch && drain > 0.05 && p.cond > 60 ? Math.round(min + (p.cond - 60) / drain) : null, at60 = t60 != null && t60 <= 95 ? t60 : null;
     const prevT = [...s].reverse().find(x => x.t != null && x.t >= 0);
-    return { ...p, sq, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch, r10, drain, at60, lastTsi: prevT ? prevT.t : null,
+    const rr = mine && p.uid != null && typeof ratingsOf === "function" ? ratingsOf(+p.uid).slice(-8).map(r => +r.rating).filter(x => x > 0) : [];
+    const avg = rr.length >= 3 ? rr.reduce((a, b) => a + b, 0) / rr.length : null;
+    return { ...p, sq, avg, nAvg: rr.length, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch, r10, drain, at60, lastTsi: prevT ? prevT.t : null,
       cameOn: p.subOn || p.inc === 1 ? (p.incMin || p.on || null) : null, wentOff: p.tsi === -1 && p.inc === 2 ? (p.incMin || null) : null };
   });
   const me = enrich(homeMine ? L.home || [] : L.away || [], true), them = enrich(homeMine ? L.away || [] : L.home || [], false);
@@ -69,7 +71,7 @@ function lvSubFor(M, p) {
   return M.bench.filter(b => b.sq && (b.g === p.g || (NEAR[p.g] || []).includes(b.g)))
     .map(b => ({ b, lv: roleLevel(b.sq, p.g) ?? 0 })).sort((a, z) => z.lv - a.lv || (z.b.cond ?? 0) - (a.b.cond ?? 0))[0] || null;
 }
-const lvSwap = (M, p) => { const s = lvSubFor(M, p); return s ? { how: `Táticas → Substituições: ${lvName(p)} sai, ${esc(shortName(s.b.name))} entra`, who: `${esc(shortName(s.b.name))} (nível ${lvText(s.lv)} na posição, ${Math.round(s.b.cond ?? 100)}% de condição)` } : null; };
+const lvSwap = (M, p) => { const s = lvSubFor(M, p); return s ? { how: `Substituições: ${lvName(p)} sai, ${esc(shortName(s.b.name))} entra`, who: `${esc(shortName(s.b.name))} (nível ${lvText(s.lv)} na posição, ${Math.round(s.b.cond ?? 100)}% de condição)` } : null; };
 
 // Decisões: cada candidata tem prioridade; a tela mostra as 3 maiores e o resto em "Outros sinais"
 function liveDecisions(M) {
@@ -78,38 +80,126 @@ function liveDecisions(M) {
   if (M.ft) return out;
   for (const p of pitch) {
     const sw = lvSwap(M, p);
-    if (p.injury) add(100, "risk", `Tirar ${lvName(p)}: lesionado`, sw ? sw.how : "Táticas → Substituições (não há reserva da posição: improvise)", `Jogar lesionado agrava a lesão.${sw ? ` Entra ${sw.who}.` : ""}`);
-    else if ((p.cond ?? 100) < 55) add(90, "risk", `Trocar ${lvName(p)}: esgotado (${Math.round(p.cond)}%)`, sw ? sw.how : "Táticas → Substituições", `Abaixo de 55% o rendimento cai e o risco de lesão sobe.${sw ? ` Entra ${sw.who}.` : ""}`);
-    else if (p.at60 != null && p.at60 - min <= 12 && min >= 50) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Táticas → Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
+    if (p.injury) add(100, "risk", `Tirar ${lvName(p)}: lesionado`, sw ? sw.how : "Substituições (não há reserva da posição: improvise)", `Jogar lesionado agrava a lesão.${sw ? ` Entra ${sw.who}.` : ""}`);
+    else if ((p.cond ?? 100) < 55) add(90, "risk", `Trocar ${lvName(p)}: esgotado (${Math.round(p.cond)}%)`, sw ? sw.how : "Substituições", `Abaixo de 55% o rendimento cai e o risco de lesão sobe.${sw ? ` Entra ${sw.who}.` : ""}`);
+    else if (p.at60 != null && p.at60 - min <= 12 && min >= 50) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
     if (p.yellow && !p.red && LV_DEF.includes(p.g)) {
       const threat = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0] && ["CA", "PON", "MEI"].includes(t.g)).sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
-      add(55 + (min >= 60 ? 10 : 0), "warn", `${lvName(p)} amarelado: tirar o risco`, `Instruções de Jogador de ${lvName(p)} → Desarme: mais contido${sw ? `, ou ${sw.how.replace("Táticas → Substituições: ", "")}` : ""}`, `Defensor com amarelo${threat ? ` contra ${lvName(threat)} (nota ${r1(threat.rating)})` : ""}: um carrinho e o time fica com 10.`);
+      add(55 + (min >= 60 ? 10 : 0), "warn", `${lvName(p)} amarelado: tirar o risco`, `Instruções de Jogador de ${lvName(p)} → Desarme: Evitar Grandes Desarmes${sw ? `, ou ${sw.how.replace("Substituições: ", "")}` : ""}`, `Defensor com amarelo${threat ? ` contra ${lvName(threat)} (nota ${r1(threat.rating)})` : ""}: um carrinho e o time fica com 10.`);
     }
     if (min >= 30 && p.rating && p.rating < 6.5 && p.r10 != null && p.r10 <= -0.2) add(50, "warn", `${lvName(p)} caindo (${r1(p.rating)}, ${nf(p.r10, 1)} em 10')`, sw ? sw.how : "Mude a função dele ou troque", `${esc(p.perf || "")}${sw ? ` Opção: ${sw.who}.` : ""}`);
+    else if (min >= 55 && p.rating && p.avg != null && p.rating < 6.7 && p.rating - p.avg <= -0.6 && !p.injury && !p.cameOn && (p.cond ?? 100) >= 55)
+      add(47, "warn", `${lvName(p)} abaixo do normal (${r1(p.rating)})`, sw ? sw.how : "Mude a função dele ou troque", `A média dele nos últimos ${p.nAvg} jogos é ${r1(p.avg)}: hoje está ${nf(p.avg - p.rating, 1)} abaixo.${sw ? ` Opção: ${sw.who}.` : ""}`);
   }
   // quem está por cima agora
-  if (min >= 15 && w10.opXg - w10.myXg >= 0.35) add(65, "risk", "Eles estão por cima nos últimos 10'", "Táticas → Mentalidade um passo mais cautelosa, ou baixe a linha de pressão", `xG nos últimos 10': ${nf(w10.opXg, 2)} deles × ${nf(w10.myXg, 2)} seus; finalizações ${w10.opSh} × ${w10.mySh}.`);
+  if (min >= 15 && w10.opXg - w10.myXg >= 0.35) add(65, "risk", "Eles estão por cima nos últimos 10'", "Tácticas → Mentalidade um passo mais cautelosa, ou baixe a linha de pressão", `xG nos últimos 10': ${nf(w10.opXg, 2)} deles × ${nf(w10.myXg, 2)} seus; finalizações ${w10.opSh} × ${w10.mySh}.`);
   else if (min >= 15 && w10.myXg - w10.opXg >= 0.35 && diff <= 0) add(35, "ok", "Você está por cima: não mexa", "Mantenha a tática; grito de incentivo se quiser", `xG nos últimos 10': ${nf(w10.myXg, 2)} × ${nf(w10.opXg, 2)}; finalizações ${w10.mySh} × ${w10.opSh}. O gol tende a sair.`);
   // placar e tempo
   const atk = M.bench.filter(b => b.sq && (b.g === "CA" || b.g === "PON" || b.g === "MEI")).sort((a, b) => (roleLevel(b.sq, b.g) ?? 0) - (roleLevel(a.sq, a.g) ?? 0))[0];
   const weakest = pitch.filter(p => ["VOL", "LAT"].includes(p.g)).sort((a, b) => (a.rating || 9) - (b.rating || 9))[0];
-  if (diff < 0 && min >= 60) add(75 + Math.min(15, min - 60), "risk", `Perdendo aos ${min}': atacar`, `Táticas → Mentalidade mais ofensiva${atk && weakest ? `; ${lvName(weakest)} sai, ${lvName(atk)} entra` : ""}`, `Faltam ${Math.max(0, 90 - min)} minutos e o xG do jogo está ${nf(M.myXg, 2)} × ${nf(M.opXg, 2)}.`);
-  if (diff === 1 && min >= 75) add(60, "warn", `Segurar o ${M.gf}×${M.ga}`, "Táticas → Mentalidade cautelosa; troque um atacante cansado por um volante", `Faltam ${Math.max(0, 90 - min)} minutos${w10.opXg > w10.myXg ? `, e eles cresceram nos últimos 10' (xG ${x2(w10.opXg)} × ${x2(w10.myXg)})` : ""}.`);
+  if (diff < 0 && min >= 60) add(75 + Math.min(15, min - 60), "risk", `Perdendo aos ${min}': atacar`, `Tácticas → Mentalidade mais ofensiva${atk && weakest ? `; ${lvName(weakest)} sai, ${lvName(atk)} entra` : ""}`, `Faltam ${Math.max(0, 90 - min)} minutos e o xG do jogo está ${nf(M.myXg, 2)} × ${nf(M.opXg, 2)}.`);
+  if (diff === 1 && min >= 75) add(60, "warn", `Segurar o ${M.gf}×${M.ga}`, "Tácticas → Mentalidade cautelosa; troque um atacante cansado por um volante", `Faltam ${Math.max(0, 90 - min)} minutos${w10.opXg > w10.myXg ? `, e eles cresceram nos últimos 10' (xG ${x2(w10.opXg)} × ${x2(w10.myXg)})` : ""}.`);
   // adversário: onde atacar e quem anular
   for (const t of them.filter(t => t.onPitch && LV_DEF.includes(t.g) && (t.cond ?? 100) < 62).slice(0, 1))
-    add(45, "ok", `Atacar em cima de ${lvName(t)} (${Math.round(t.cond)}%)`, "Instruções de Jogador do seu ponta/ala desse lado → Fintar mais; cruze por ali", `${esc((PROFILES[t.g] || {}).name || "Defensor")} deles sem fôlego${t.at60 ? `, abaixo de 60% aos ${t.at60}'` : ""}.`);
+    add(45, "ok", `Atacar em cima de ${lvName(t)} (${Math.round(t.cond)}%)`, "Instruções de Jogador do seu ponta/ala desse lado → Frequência da Finta: Fintar Mais; ataque por ali", `${esc((PROFILES[t.g] || {}).name || "Defensor")} deles sem fôlego${t.at60 ? `, abaixo de 60% aos ${t.at60}'` : ""}.`);
   for (const t of them.filter(t => t.onPitch && t.yellow && LV_DEF.includes(t.g)).slice(0, 1))
-    add(42, "ok", `${lvName(t)} deles tem amarelo`, "Seu jogador mais driblador para cima dele (Fintar mais)", "Ele não pode chegar forte: cada drible vira falta ou espaço.");
+    add(42, "ok", `${lvName(t)} deles tem amarelo`, "Seu jogador mais driblador para cima dele (Fintar Mais)", "Ele não pode chegar forte: cada drible vira falta ou espaço.");
   const danger = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0]).map(t => ({ t, s: (t.xg || 0) * 3 + (t.kp || 0) * 0.5 + (t.chances || 0) * 0.5 + Math.max(0, (t.rating || 0) - 6.8) * 2 })).sort((a, b) => b.s - a.s)[0];
   if (danger && min >= 15 && danger.s >= 1.2) {
     const mark = pitch.filter(p => p.g === (danger.t.g === "CA" ? "ZAG" : danger.t.g === "PON" ? "LAT" : "VOL")).sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
-    add(48, "warn", `Anular ${lvName(danger.t)}`, `Instruções de Adversário → ${lvName(danger.t)}: marcação apertada${mark ? ` (por ${lvName(mark)})` : ""} e pressão mais forte`, `Nota ${r1(danger.t.rating)}, xG ${nf(danger.t.xg || 0, 2)}, ${danger.t.kp || 0} passe${danger.t.kp === 1 ? "" : "s"} decisivo${danger.t.kp === 1 ? "" : "s"}, ${danger.t.chances || 0} chance${danger.t.chances === 1 ? "" : "s"} criada${danger.t.chances === 1 ? "" : "s"}.`);
+    add(48, "warn", `Anular ${lvName(danger.t)}`, `Tácticas → Adversário → ${lvName(danger.t)}: Marcar sempre apertadamente e Entrar duro no desarme${mark ? ` (quem marca: ${lvName(mark)})` : ""}`, `Nota ${r1(danger.t.rating)}, xG ${nf(danger.t.xg || 0, 2)}, ${danger.t.kp || 0} passe${danger.t.kp === 1 ? "" : "s"} decisivo${danger.t.kp === 1 ? "" : "s"}, ${danger.t.chances || 0} chance${danger.t.chances === 1 ? "" : "s"} criada${danger.t.chances === 1 ? "" : "s"}.`);
   }
   if (M.ht) {
     const talk = M.diff > 0 ? "cobrança leve (não relaxar)" : M.diff < 0 ? (M.myXg >= M.opXg ? "incentivo (vocês criam mais)" : "cobrança (eles estão melhores)") : M.myXg > M.opXg + 0.2 ? "incentivo (o time está melhor)" : M.opXg > M.myXg + 0.2 ? "cobrança (eles criaram mais)" : "calma (jogo parelho)";
     add(80, "nt", "Preleção do intervalo", `Tom de ${talk}`, `Placar ${M.gf}×${M.ga}, xG ${x2(M.myXg)} × ${x2(M.opXg)}.`);
   }
   return out.sort((a, b) => b.score - a.score);
+}
+
+// Plano de trocas: quem sai, quem entra e em que parada. Regra de jogo oficial: 5 trocas em 3 paradas,
+// e trocar no intervalo não gasta parada. A ordem vem do físico (quem chega primeiro a 60%) e da nota.
+const LV_SUBS = 5, LV_WIN = 3;
+function lvSubPlan(M) {
+  const { min } = M, first = M.period === "FirstHalf" || M.ht;
+  const wins = new Set(M.me.filter(p => p.cameOn && p.cameOn !== 45 && p.cameOn !== 46).map(p => p.cameOn)).size;
+  const subsLeft = Math.max(0, LV_SUBS - M.used), winLeft = Math.max(0, LV_WIN - wins), need = [];
+  for (const p of M.pitch) {
+    const c = p.cond ?? 100; let at = null, why = "";
+    // goleiro e quem acabou de entrar só saem por lesão ou esgotamento
+    if ((p.g === "GOL" || p.cameOn) && !p.injury && c >= 55) continue;
+    if (p.injury) { at = min; why = "lesionado"; }
+    else if (c < 55) { at = min; why = `${Math.round(c)}% de condição`; }
+    else if (p.at60 != null) { at = Math.max(min, p.at60 - 2); why = `chega a 60% de condição aos ${p.at60}'`; }
+    else if (min >= 25 && p.rating && p.avg != null && p.rating - p.avg <= -0.6) { at = Math.max(min, 60); why = `nota ${r1(p.rating)}, média ${r1(p.avg)}`; }
+    else if (min >= 25 && p.rating && p.rating < 6.3) { at = Math.max(min, 60); why = `nota ${r1(p.rating)}`; }
+    else if (p.yellow && LV_DEF.includes(p.g)) { at = Math.max(min, 65); why = "defensor com amarelo"; }
+    else if (min >= 60 && c < 66) { at = Math.max(min, 70); why = `${Math.round(c)}% de condição`; }
+    if (at == null || at > 86) continue;
+    need.push({ p, at, why, now: !!p.injury || c < 55, ht: first && !p.injury && c >= 55 && at <= 55 });
+  }
+  need.sort((a, b) => b.now - a.now || a.at - b.at);
+  const taken = new Set(), rows = [];
+  for (const n of need.slice(0, subsLeft)) {
+    const s = M.bench.filter(b => b.sq && !taken.has(b) && (b.g === n.p.g || (NEAR[n.p.g] || []).includes(b.g)))
+      .map(b => ({ b, lv: roleLevel(b.sq, n.p.g) ?? 0 })).sort((a, z) => z.lv - a.lv || (z.b.cond ?? 0) - (a.b.cond ?? 0))[0] || null;
+    if (s) taken.add(s.b);
+    rows.push({ ...n, sub: s });
+  }
+  // paradas: trocas a até 6 minutos uma da outra saem juntas; acima do limite, juntam na última parada possível
+  const ht = rows.filter(r => r.ht), wn = rows.filter(r => !r.ht).sort((a, b) => a.at - b.at), groups = [];
+  for (const r of wn) { const g = groups[groups.length - 1]; if (g && r.at - g.at <= 6) g.rows.push(r); else groups.push({ at: r.at, rows: [r] }); }
+  while (groups.length > Math.max(1, winLeft)) { const g = groups.pop(); groups[groups.length - 1].rows.push(...g.rows); }
+  return { subsLeft, winLeft, wins, over: winLeft === 0 && groups.length > 0, groups: [...(ht.length ? [{ ht: true, rows: ht }] : []), ...groups], extra: Math.max(0, need.length - subsLeft) };
+}
+function lvPlanCard(M) {
+  if (M.ft) return "";
+  const P = lvSubPlan(M), n = (k, a, b) => `${k} ${k === 1 ? a : b}`;
+  const when = g => g.ht ? "Intervalo" : g.at <= M.min + 1 ? "Agora" : `Aos ${g.at}'`;
+  const body = !P.subsLeft ? `<p class="note">Sem trocas restantes. Se alguém cansar, mude a função dele para uma de menos corrida.</p>`
+    : !P.groups.length ? `<p class="note">Nenhuma troca precisa ser planejada agora: ninguém perto de 60% de condição, sem lesão e sem nota bem abaixo da média. O plano muda sozinho se isso mudar.</p>`
+    : P.groups.map(g => `<div class="lv-pl"><span class="lv-pl-t${g.ht ? " ht" : g.at <= M.min + 1 ? " now" : ""}">${when(g)}</span><div class="lv-pl-r">${g.rows.map(r => `<p><b>${lvName(r.p)}</b> sai${r.sub ? `, <b>${esc(shortName(r.sub.b.name))}</b> entra` : ", sem reserva da posição no banco"}<small>${esc(r.why)}${r.sub ? ` · ${esc(shortName(r.sub.b.name))}: nível ${lvText(r.sub.lv)} na posição, ${Math.round(r.sub.b.cond ?? 100)}%` : ""}</small></p>`).join("")}</div></div>`).join("");
+  return `<div class="card-plain lv-plan"><div class="xi-top"><h2 class="card-title">Plano de trocas</h2><span class="muted">${n(P.subsLeft, "troca", "trocas")} e ${n(P.winLeft, "parada", "paradas")} restantes</span></div>
+    ${body}
+    ${P.over ? `<p class="note">As 3 paradas já foram usadas: estas trocas só cabem se o jogo permitir mais (amistoso costuma permitir).</p>` : ""}${P.extra ? `<p class="note">Mais ${n(P.extra, "jogador cansando", "jogadores cansando")} do que trocas restantes: os outros seguram com a função de menos corrida.</p>` : ""}
+    <p class="note lv-pl-rule">Jogo oficial: 5 trocas em 3 paradas. Trocar no intervalo não gasta parada. No FM: Substituições.</p></div>`;
+}
+
+// Banco: quem pode entrar, com a vaga em que rende mais e a condição
+function lvBenchCard(M) {
+  if (M.ft) return "";
+  const rows = M.bench.filter(b => b.sq).map(b => { const g = b.g || b.sq.group, lv = roleLevel(b.sq, g); return { b, g, lv }; }).sort((a, z) => (z.lv ?? 0) - (a.lv ?? 0));
+  if (!rows.length) return "";
+  return `<div class="card-plain lv-bench"><h2 class="card-title">Banco</h2>${rows.map(r => `<button class="lv-o lv-bn" data-open="${r.b.sq.idx}"><b>${lvName(r.b)}</b><span>${esc((PROFILES[r.g] || {}).short || "")} · nível ${lvText(r.lv)} · ${Math.round(r.b.cond ?? 100)}%${r.b.avg != null ? ` · média ${r1(r.b.avg)}` : ""}</span></button>`).join("")}</div>`;
+}
+
+// Alerta: decisão urgente nova (vermelha) toca um som e pisca o título da aba, em qualquer página do Radar
+const LV_SND = "radar.lvSound";
+let lvAudio = null;
+const lvSoundOn = () => localStorage.getItem(LV_SND) === "1";
+function lvBeep() {
+  try {
+    lvAudio = lvAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (lvAudio.state === "suspended") lvAudio.resume();
+    const t = lvAudio.currentTime;
+    [[0, 784], [0.2, 988]].forEach(([d, f]) => { const o = lvAudio.createOscillator(), g = lvAudio.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.22, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18); o.connect(g).connect(lvAudio.destination); o.start(t + d); o.stop(t + d + 0.2); });
+  } catch { }
+}
+// o navegador só libera o som depois de um clique na página: o primeiro clique destrava
+document.addEventListener("pointerdown", () => { if (lvSoundOn() && (!lvAudio || lvAudio.state === "suspended")) { try { lvAudio = lvAudio || new (window.AudioContext || window.webkitAudioContext)(); lvAudio.resume(); } catch { } } }, { passive: true });
+function lvFlash(txt) {
+  clearInterval(S._lvFl); const base = S._lvTitle || (S._lvTitle = document.title); let n = 0;
+  S._lvFl = setInterval(() => { document.title = n++ % 2 ? base : `⚠ ${txt}`; if (n > 15 || document.hasFocus()) { clearInterval(S._lvFl); document.title = base; } }, 900);
+}
+const lvKeyOf = t => String(t).replace(/<[^>]+>/g, "").replace(/[\d,.%'()×]+/g, "").trim();
+function lvAlertFrom(L) {
+  if (!L || !L.live || L.ended || L.matchStatePeriod === "FullTime") return;
+  const M = liveModel(L), dec = liveDecisions(M).filter(x => x.tone === "risk"), id = `${L.matchHomeTeamName}|${L.matchAwayTeamName}`;
+  const keys = dec.map(x => lvKeyOf(x.title));
+  if (S._lvMatch !== id) { S._lvMatch = id; S._lvSeen = new Set(keys); return; }
+  const fresh = dec.filter((x, i) => !S._lvSeen.has(keys[i])); keys.forEach(k => S._lvSeen.add(k));
+  if (!fresh.length) return;
+  lvFlash(fresh[0].title.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&"));
+  if (lvSoundOn()) lvBeep();
 }
 
 // Fim de jogo: resumo (resultado contra o xG, gols, destaques, desgaste, cartões)
@@ -176,15 +266,16 @@ function livePitch(M) {
 }
 
 // Tabela com os números de cada jogador (ordenável pelo título da coluna)
-const LV_COLS = [["rating", "Nota"], ["r10", "10'"], ["cond", "Cond."], ["at60", "60% aos"], ["xg", "xG"], ["shots", "Chutes"], ["kp", "P. dec."], ["passPct", "Passe %"], ["tackles", "Desarmes"], ["int", "Interc."], ["lost", "Perdas"], ["won", "Recup."], ["press", "Pressões"], ["dist", "Km"]];
-function liveTable(M, list) {
-  const cols = M.ft ? LV_COLS.filter(([k]) => k !== "r10" && k !== "at60") : LV_COLS;
+const LV_COLS = [["rating", "Nota"], ["avg", "Média"], ["r10", "10'"], ["cond", "Cond."], ["at60", "60% aos"], ["xg", "xG"], ["shots", "Chutes"], ["kp", "P. dec."], ["passPct", "Passe %"], ["tackles", "Desarmes"], ["int", "Interc."], ["lost", "Perdas"], ["won", "Recup."], ["press", "Pressões"], ["dist", "Km"]];
+function liveTable(M, list, mine) {
+  const cols = LV_COLS.filter(([k]) => !(M.ft && (k === "r10" || k === "at60")) && !(!mine && k === "avg"));
   const sk = S.lvSort || "rating", dir = S.lvDir || -1;
   const val = (p, k) => p[k] == null ? -1e9 * dir : +p[k];
   const rows = list.filter(p => p.onPitch || p.wentOff || p.cameOn).sort((a, b) => (b.onPitch - a.onPitch) || dir * (val(a, sk) - val(b, sk)));
   const cell = (p, k) => {
     const v = p[k];
     if (k === "rating") return `<td><span class="lv-rt" style="--c:${lvRatColor(v)}">${v ? r1(v) : "–"}</span></td>`;
+    if (k === "avg") { const d = v != null && p.rating ? p.rating - v : null; return `<td class="${d == null ? "" : d >= 0.3 ? "up" : d <= -0.3 ? "dn" : ""}" title="${v != null ? `média dos últimos ${p.nAvg} jogos` : "menos de 3 jogos com nota"}">${v != null ? r1(v) : "–"}</td>`; }
     if (k === "r10") { const r = v == null ? null : Math.round(v * 10) / 10; return `<td class="${r == null ? "" : r >= 0.1 ? "up" : r <= -0.1 ? "dn" : ""}">${r == null ? "–" : r === 0 ? "0,0" : (r > 0 ? "+" : "") + r1(r)}</td>`; }
     if (k === "cond") return `<td><span class="lv-c"><i style="width:${Math.max(0, Math.min(100, v ?? 0))}%;background:${lvCondColor(v)}"></i><b>${v != null ? Math.round(v) + "%" : "–"}</b></span></td>`;
     if (k === "at60") return `<td>${v ? `${v}'` : "–"}</td>`;
@@ -237,10 +328,14 @@ function pageLive() {
   const oppCard = `<div class="card-plain lv-opp"><h2 class="card-title">${opName}</h2>
     <h3 class="sub-title">Mais perigosos</h3>${oppThreat.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>nota ${t.rating ? r1(t.rating) : "–"} · xG ${nf(t.xg || 0, 2)} · ${t.kp || 0} passe${t.kp === 1 ? "" : "s"} decisivo${t.kp === 1 ? "" : "s"} · ${t.chances || 0} chance${t.chances === 1 ? "" : "s"}</span></div>`).join("")}
     <h3 class="sub-title">Onde atacar</h3>${oppWeak.length ? oppWeak.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>${esc((PROFILES[t.g] || {}).short || "")} · ${Math.round(t.cond ?? 0)}%${t.yellow ? " · amarelo" : ""}</span></div>`).join("") : `<p class="note">${M.ft ? "Nenhum defensor deles terminou cansado ou amarelado." : "Nenhum defensor deles cansado ou amarelado ainda."}</p>`}</div>`;
-  return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. As decisões mudam conforme o jogo.")}</div></section>
+  const snd = lvSoundOn(), sndBtn = M.ft ? "" : `<button class="btn sm lv-snd${snd ? " on" : ""}" data-lvsnd aria-pressed="${snd}"><i class="lv-dot${snd ? " on" : ""}"></i>${snd ? "Som de alerta ligado" : "Ligar som de alerta"}</button>`;
+  const plan = lvPlanCard(M), bench = lvBenchCard(M);
+  return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. Decisão urgente nova pisca o título da aba e, com o som ligado, toca um aviso.")}</div>${sndBtn}</section>
     ${bar}
-    <div class="lv-grid">${decHtml}${chart}</div>
-    <div class="lv-grid b">${pitchCard}${oppCard}</div>
-    <div class="card-plain"><div class="xi-top"><h2 class="card-title">Números do seu time</h2><span class="muted">clique no título da coluna para ordenar</span></div>${liveTable(M, M.me)}</div>
+    ${M.ft ? `<div class="lv-grid">${decHtml}${chart}</div><div class="lv-grid b">${pitchCard}${oppCard}</div>`
+      : `<div class="lv-grid">${decHtml}${plan}</div>
+    <div class="lv-grid c">${chart}${pitchCard}</div>
+    <div class="lv-grid">${oppCard}${bench || ""}</div>`}
+    <div class="card-plain"><div class="xi-top"><h2 class="card-title">Números do seu time</h2><span class="muted">clique no título da coluna para ordenar</span></div>${liveTable(M, M.me, true)}</div>
     <div class="card-plain" style="margin-top:16px"><h2 class="card-title">Números do ${opName}</h2>${liveTable(M, M.them)}</div>`;
 }

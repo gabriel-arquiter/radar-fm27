@@ -113,7 +113,7 @@ function matchdayCard(nx, A) {
       <span class="md-tools"><span class="muted">${P.days != null ? `condição prevista para daqui a ${P.days} dia${P.days === 1 ? "" : "s"}` : ""}</span>${seg}<button class="btn sm" data-share="plan">${shareIcon()}Imagem</button></span></div>
     ${body}
     ${P.xi.some(s => s.repl) ? `<p class="note out-note">${P.xi.filter(s => s.repl).map(s => `${esc(shortName(s.repl.name))} está fora (${s.repl.injured === "True" ? `lesionado${s.repl.injDays ? `, volta em ${nDias(+s.repl.injDays)}` : ""}` : "férias"}): ${esc(shortName(s.p.name))} entra na vaga.`).join(" ")}</p>` : ""}
-    <p class="note">Mesma conta do time ideal, descontando quem chega cansado, sem ritmo ou com risco de lesão. No FM: Táticas → escalação, e Bolas paradas para os batedores.</p></div>`;
+    <p class="note">Mesma conta do time ideal, descontando quem chega cansado, sem ritmo ou com risco de lesão. No FM: Tácticas → Visão Geral para escalar, e Tácticas → Bolas Paradas para os batedores.</p></div>`;
 }
 
 // ===== 2. Central de alertas (Início) =====
@@ -126,7 +126,7 @@ function alertsCard() {
   // atributos que caíram na última foto
   if (S.hist) for (const p of sq) { const e = histOf(p); const ev = e && e.events[e.events.length - 1]; if (ev && ev.d === S.hist.today) { const dn = ev.ch.filter(c => c.b < c.a); if (dn.length) L.push(["warn", `${p.name} caiu em ${dn.map(c => ATTR_PT[c.k]).join(", ")}`, "Mudança registrada hoje.", "#evolucao"]); } }
   for (const c of watchChanges()) L.push(["note", c[0], c[1], "#mercado"]);
-  if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5) L.push(["note", `Peça um relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece poucos jogadores deles.`, "#adversario"]);
+  if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5) L.push(["note", `Veja o relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece poucos jogadores deles.`, "#adversario"]);
   const tr = (S.status.training || {}).week;
   if (tr && tr.length >= 28) { const n = trainingSwapCount(); if (n) L.push(["note", `${n} troca${n === 1 ? "" : "s"} sugerida${n === 1 ? "" : "s"} no treino desta semana`, "A semana no FM está diferente do plano do Radar.", "#treino"]); }
   const lastM = (S.matches || [])[0];

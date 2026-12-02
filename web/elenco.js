@@ -493,7 +493,7 @@ function pageTraining() {
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "pre"
-    ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Calendário → Organizar amigáveis) para dar ritmo.`
+    ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}: semana de pré-temporada, com base física e entrosamento. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
@@ -510,7 +510,7 @@ function pageTraining() {
       <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext", "match"].filter(c => inPlan.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
     <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
       ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
-    <p class="note">Nome da sessão como está no FM (Treino → Calendário) e, embaixo, o que ela trabalha em português. ${gridTip}</p>
+    <p class="note">Nome da sessão como está no FM (Treino → Visão Geral → Plano de treinos) e, embaixo, o que ela trabalha em português. ${gridTip}</p>
   </div>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
@@ -526,7 +526,7 @@ function pageTraining() {
     <div class="inds">${indiv.map(({ s, w }) => `<button class="ind" data-open="${s.p.idx}">${face(s.p, "sm")}
       <span class="ind-t"><b>${esc(s.p.name)}</b><small>${esc(PROFILES[s.g].name)}</small></span>
       <span class="ind-f"><small>foco extra</small><b>${esc(ATTR_PT[w.k])}</b><span class="ind-v">${nf(w.v, 0)}<i style="width:${(w.v * 5).toFixed(0)}%;background:${lvColor(w.v)}"></i></span></span></button>`).join("")}</div>
-    <p class="note">O atributo-chave mais fraco de cada titular ${fromFM ? "da sua tática no FM" : "do time ideal"} para a vaga em que ele joga. Configure em Treino → Individual.${young.length ? ` Para ${young.slice(0, 5).map(p => esc(shortName(p.name))).join(", ")}${young.length > 5 ? ` e mais ${young.length - 5}` : ""} (até 23 anos), priorize desenvolvimento individual.` : ""}</p></div>`;
+    <p class="note">O atributo-chave mais fraco de cada titular ${fromFM ? "da sua tática no FM" : "do time ideal"} para a vaga em que ele joga. Configure em Treino → Treino Individual.${young.length ? ` Para ${young.slice(0, 5).map(p => esc(shortName(p.name))).join(", ")}${young.length > 5 ? ` e mais ${young.length - 5}` : ""} (até 23 anos), priorize desenvolvimento individual.` : ""}</p></div>`;
   return `<section class="hero"><div>${hero("treino", lead)}</div>${kp}</section>
     ${trainingDiff(plan)}
     ${grid}
@@ -765,13 +765,13 @@ function fitnessTips(sq, xi, F, nx) {
     if (!ps.length) continue;
     const reasons = [...new Set(ps.map(p => (p.injReason || "").toLowerCase()).filter(Boolean))].slice(0, 2);
     T.push([lv >= 2 ? "sell" : "", `Risco de lesão ${RISK_TXT[lv].toLowerCase()}: ${ps.length} jogador${ps.length === 1 ? "" : "es"}`, null,
-      `${ps.map(p => shortName(p.name)).join(", ")}. ${reasons.length ? `Fator principal: ${reasons.join("; ")}. ` : ""}Intensidade de treino Metade para eles (Treino → Individual) ou um dia de descanso.`]);
+      `${ps.map(p => shortName(p.name)).join(", ")}. ${reasons.length ? `Fator principal: ${reasons.join("; ")}. ` : ""}Intensidade de treino Metade para eles (Treino → Intensidade de Treino) ou um dia de descanso.`]);
   }
   const recXI = xi.filter(s => s.p && F.get(s.p).st === "rec").map(s => s.p);
   if (recXI.length) T.unshift(["", `Recuperando: ${recXI.length} titular${recXI.length === 1 ? "" : "es"}`, null,
     `${recXI.map(p => `${shortName(p.name)} (${pct(F.get(p).cond)})`).join(", ")}. Com ${nDias(days)} até o jogo, treino leve deve trazê-los de volta a 90% ou mais; reavalie na véspera.`]);
   const tiredXI = xi.filter(s => s.p && F.get(s.p).fat >= 250).map(s => s.p);
-  if (tiredXI.length) T.push(["", "Desgaste acumulado", null, `${tiredXI.map(p => p.name).join(", ")}: um dia de descanso na semana (Treino → Calendário → Descanso) evita queda de rendimento.`]);
+  if (tiredXI.length) T.push(["", "Desgaste acumulado", null, `${tiredXI.map(p => p.name).join(", ")}: um dia de descanso na semana (Treino → Visão Geral → Plano de treinos, sessão Descanso) evita queda de rendimento.`]);
   return T;
 }
 

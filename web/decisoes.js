@@ -17,12 +17,12 @@ const lastRatings = (uid, n) => ratingsOf(uid).slice(-n).map(r => r.rating);
 // ---------- Decisões do elenco ----------
 // Um veredito por jogador, com o porquê em números. O caminho no FM aparece quando há o que fazer lá.
 const DEC = {
-  renew: ["Renove já", "var(--red)", "ficha do jogador → Contrato"],
-  promote: ["Merece jogar", "var(--green)", "Tácticas → escalação"],
-  soon: ["Renovar em breve", "var(--amber)", "ficha do jogador → Contrato"],
-  sell: ["Vender ou liberar", "var(--red)", "ficha do jogador → Transferência"],
-  loan: ["Emprestar", "var(--amber)", "ficha do jogador → Transferência"],
-  dev: ["Desenvolver", "var(--blue)", "Treino → Individual"],
+  renew: ["Renove já", "var(--red)", "ficha do jogador → Contrato → Iniciar negociações contratuais"],
+  promote: ["Merece jogar", "var(--green)", "Tácticas → Visão Geral"],
+  soon: ["Renovar em breve", "var(--amber)", "ficha do jogador → Contrato → Iniciar negociações contratuais"],
+  sell: ["Vender ou liberar", "var(--red)", "ficha do jogador → Transferência → Situação de Transferência: lista de transferências → Confirmar"],
+  loan: ["Emprestar", "var(--amber)", "ficha do jogador → Transferência → aba Empréstimo: lista de empréstimos → Confirmar"],
+  dev: ["Desenvolver", "var(--blue)", "Treino → Treino Individual"],
   core: ["Titular", "var(--green)", ""],
   cover: ["Reserva útil", "var(--lime)", ""],
   expire: ["Deixe o contrato acabar", "var(--ink-3)", ""],
@@ -114,15 +114,15 @@ function todoItems() {
   if (!fromFM) add("tatica", "warn", "Time", "Leia sua tática no Radar", "Com o FM aberto em Tácticas, clique em Ler tática na tela Time. Sem isso, os avisos de escalação usam o time ideal do Radar, não quem você escala.", "Tácticas (deixe a tela aberta enquanto o Radar lê)", "#elenco");
   if (nx.opponent && days != null) for (const p of set) {
     const f = fitOf(p, days);
-    if (f.st === "out" || f.st === "hol") add(`fora-${p.uid}`, "bad", "Próximo jogo", `Tire ${p.name} do time titular`, `${f.st === "out" ? `${p.injury || "Lesionado"}, volta em ${nDias(+p.injDays || 0)}` : "De férias"}; o jogo é em ${nDias(days)}.${subTxt(p)}`, "Tácticas → escalação", "#proximo");
-    else if (days <= 3 && f.st === "rest") add(`poupe-${p.uid}`, "bad", "Próximo jogo", `Poupe ${p.name}`, `Condição ${Math.round(f.cond)}% a ${nDias(days)} do jogo.${subTxt(p)}`, "Tácticas → escalação", "#condicao");
+    if (f.st === "out" || f.st === "hol") add(`fora-${p.uid}`, "bad", "Próximo jogo", `Tire ${p.name} do time titular`, `${f.st === "out" ? `${p.injury || "Lesionado"}, volta em ${nDias(+p.injDays || 0)}` : "De férias"}; o jogo é em ${nDias(days)}.${subTxt(p)}`, "Tácticas → Visão Geral", "#proximo");
+    else if (days <= 3 && f.st === "rest") add(`poupe-${p.uid}`, "bad", "Próximo jogo", `Poupe ${p.name}`, `Condição ${Math.round(f.cond)}% a ${nDias(days)} do jogo.${subTxt(p)}`, "Tácticas → Visão Geral", "#condicao");
     else if (days <= 3 && f.st === "tired") add(`cansado-${p.uid}`, "warn", "Próximo jogo", `${p.name} pode não aguentar 90 minutos`, `Condição ${Math.round(f.cond)}%: planeje a troca no segundo tempo.`, "Tácticas → Substituições", "#condicao");
-    else if (days <= 7 && f.st === "risk") add(`risco-${p.uid}`, "warn", "Próximo jogo", `${p.name} com risco de lesão ${(RISK_TXT[f.risk] || "alto").toLowerCase()}`, `Avaliação do FM a ${nDias(days)} do jogo. ${/amist|amig/i.test(nx.competition || "") ? "É amistoso: vale poupá-lo." : "Se jogar, planeje a troca antes dos 70 minutos."}${subTxt(p)}`, "Tácticas → escalação", "#condicao");
+    else if (days <= 7 && f.st === "risk") add(`risco-${p.uid}`, "warn", "Próximo jogo", `${p.name} com risco de lesão ${(RISK_TXT[f.risk] || "alto").toLowerCase()}`, `Avaliação do FM a ${nDias(days)} do jogo. ${/amist|amig/i.test(nx.competition || "") ? "É amistoso: vale poupá-lo." : "Se jogar, planeje a troca antes dos 70 minutos."}${subTxt(p)}`, "Tácticas → Visão Geral", "#condicao");
     else if (days > 3 && f.sharp != null && f.sharp < 60) add(`ritmo-${p.uid}`, "warn", "Próximo jogo", `${p.name} está sem ritmo de jogo`, `Ritmo ${Math.round(f.sharp)}%. Escale-o num amistoso ou no time B antes do jogo.`, "", "#condicao");
   }
   // reserva melhor que o titular na mesma vaga
   const D = squadDecisions();
-  for (const d of D.filter(d => d.k === "promote").slice(0, 2)) add(`sobe-${d.p.uid}`, "warn", "Time", `Teste ${d.p.name} no lugar de ${d.near.s.name}`, d.why.replace(/ Teste-o no time\.$/, ""), "Tácticas → escalação", "#decisoes");
+  for (const d of D.filter(d => d.k === "promote").slice(0, 2)) add(`sobe-${d.p.uid}`, "warn", "Time", `Teste ${d.p.name} no lugar de ${d.near.s.name}`, d.why.replace(/ Teste-o no time\.$/, ""), "Tácticas → Visão Geral", "#decisoes");
   // titular em má fase (3 notas seguidas baixas)
   for (const p of set) { const r = lastRatings(p.uid, 3); if (r.length === 3 && avgN(r) < 6.5) add(`fase-${p.uid}`, "note", "Forma", `${p.name} em má fase`, `Notas ${r.map(r1).join(", ")} nos últimos 3 jogos.${subTxt(p)}`, "", "#partidas"); }
   // contratos
@@ -139,7 +139,7 @@ function todoItems() {
   const tr = (S.status.training || {}).week;
   if (tr && tr.length >= 28) { const n = trainingSwapCount(); if (n) add("treino", "note", "Treino", `Ajuste o treino da semana: ${n} troca${n === 1 ? "" : "s"}`, "A semana no FM está diferente do plano do Radar para este jogo.", "Treino → Visão Geral, ou o botão Aplicar no Radar", "#treino"); }
   if (nx.opponent && days != null && days <= 7 && (S.opp || []).length && (S.opp || []).filter(known).length < (S.opp || []).length * .5)
-    add("relatorio", "warn", "Adversário", `Peça um relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece ${(S.opp || []).filter(known).length} de ${(S.opp || []).length} jogadores deles.`, "Recrutamento → Adversário", "#adversario");
+    add("relatorio", "warn", "Adversário", `Veja o relatório do ${nx.opponent}`, `Jogo em ${nDias(days)} e o olheiro conhece ${(S.opp || []).filter(known).length} de ${(S.opp || []).length} jogadores deles.`, "Tácticas → Adversário → Ver Relatório da equipa", "#adversario");
   if (S.hist) for (const p of sq) { const e = histOf(p), ev = e && e.events[e.events.length - 1]; if (ev && ev.d === S.hist.today) { const dn = ev.ch.filter(c => c.b < c.a); if (dn.length) add(`caiu-${p.uid}-${ev.d}`, "note", "Evolução", `${p.name} caiu em ${dn.map(c => ATTR_PT[c.k]).join(", ")}`, "Mudança registrada hoje. Se continuar caindo, veja carga de treino e minutos.", "", "#evolucao"); } }
   for (const c of watchChanges()) add(`obs-${c[0]}`, "note", "Mercado", c[0], c[1], "", "#observados");
   const lastM = (S.matches || [])[0];

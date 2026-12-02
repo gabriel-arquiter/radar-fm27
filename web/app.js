@@ -215,7 +215,7 @@ async function poll() {
     // calendário e tabela relidos
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
-    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); if (["aovivo", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
+    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
@@ -729,7 +729,7 @@ function rivalTips(mine, opp, nx) {
   if (myMidSta != null && opMidSta != null && myMidSta - opMidSta >= 1.5) T.push(["Segundo tempo", `Seu meio tem mais fôlego (${nf(myMidSta, 1)} x ${nf(opMidSta, 1)} de resistência). Aumente a intensidade depois do intervalo.`]);
   if (opDefHead != null && myAtkHead != null && opDefHead - myAtkHead >= 1.5) T.push(["Bola no chão", `A defesa deles cabeceia melhor que o seu ataque (${nf(opDefHead, 1)} x ${nf(myAtkHead, 1)}). Prefira tabelas e passes rasteiros a cruzamentos altos.`]);
   const k = opp.filter(known).length;
-  if (opp.length && k / opp.length < .6) T.push(["Mande observar", `Seus olheiros só conhecem ${k} de ${opp.length} jogadores do ${esc(nx.opponent || "adversário")}. Peça um relatório do time antes do jogo: com mais atributos visíveis, esta análise fica mais precisa.`]);
+  if (opp.length && k / opp.length < .6) T.push(["Mande observar", `Seus olheiros só conhecem ${k} de ${opp.length} jogadores do ${esc(nx.opponent || "adversário")}. Abra o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) antes do jogo: com mais atributos visíveis, esta análise fica mais precisa.`]);
   if (!T.length) T.push(["Jogo equilibrado", "Os setores se equivalem nos atributos que o Radar compara. Decida pelos detalhes: bola parada, banco e condição física."]);
   return T;
 }
@@ -747,7 +747,7 @@ function pageRival() {
   // o que falta para a análise ficar completa
   const gaps = [];
   if (opp.length && A.statN < opp.length / 3) gaps.push(A.avgAge != null && A.avgAge < 20 ? "Elenco de base, sem jogos profissionais na base de dados: a análise usa idade, reputação e o que o olheiro já viu." : `${A.statN === 1 ? "Só 1" : A.statN ? `Só ${A.statN}` : "Nenhum"} de ${opp.length} jogadores ${A.statN === 1 ? "tem" : "têm"} estatística na base. Use o botão de reler a base (a seta circular no topo) depois de algumas rodadas.`);
-  if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Recrutamento → Adversário (relatório do próximo jogo) antes da partida.`);
+  if (opp.length && A.known < opp.length * .6) gaps.push(`O olheiro conhece ${A.known} de ${opp.length}. No FM: Tácticas → Adversário → Ver Relatório da equipa, antes da partida.`);
   const planCard = `<div class="card-plain tips gp"><h2 class="card-title">Plano de jogo</h2>
     ${plan.map(([k, t, d]) => `<div class="tip gp-i"><small>${esc(k)}</small><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}
     ${gaps.length ? `<div class="gp-gap"><b>Para a análise ficar mais precisa</b>${gaps.map(g => `<p>${esc(g)}</p>`).join("")}</div>` : ""}</div>`;
@@ -803,7 +803,7 @@ function pageRival() {
     <div class="fin-grid b astart" style="margin-top:16px">${style}${h2h || (tips.length ? `<div class="card-plain tips"><h2 class="card-title">Atributos: onde a diferença aparece</h2>${tips.map(([t, d]) => `<div class="tip"><b>${esc(t)}</b><p>${d}</p></div>`).join("")}</div>` : "")}</div>
     ${opp.filter(known).length >= opp.length * .3 ? `<h2 class="section-title">Setor contra setor</h2>
     <div class="sectors">${sectors}</div>` : `<p class="note" style="margin-top:16px">Setor contra setor aparece quando o olheiro conhecer pelo menos 30% do elenco deles (hoje: ${opp.filter(known).length} de ${opp.length}).</p>`}
-    ${foldSec("adv-el", `Elenco do ${esc(nx.opponent)} (${opp.length})`, (oppCards ? `<div class="opps">${oppCards}</div>` : "") + (blind.length ?`<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Peça um relatório do adversário (Recrutamento) para ver os atributos.</p>` : ""), "atributos por jogador, pelo que o olheiro viu")}
+    ${foldSec("adv-el", `Elenco do ${esc(nx.opponent)} (${opp.length})`, (oppCards ? `<div class="opps">${oppCards}</div>` : "") + (blind.length ?`<p class="note blind">${blind.length} jogador${blind.length === 1 ? "" : "es"} sem dados do olheiro: ${blind.map(r => esc(shortName(r.o.name))).join(", ")}. Abra o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) para ver os atributos.</p>` : ""), "atributos por jogador, pelo que o olheiro viu")}
     ${!oppCards && !blind.length ? stateCard("Elenco ainda não lido", "O Radar lê o elenco do adversário logo depois do seu.") : ""}
     ${leagueXray()}`;
 }
@@ -1036,6 +1036,7 @@ function init() {
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) applyTraining(true); return; }
     const sw = t.closest("[data-swap]"); if (sw) { S.trainOff = S.trainOff || new Set(); sw.checked ? S.trainOff.delete(sw.dataset.swap) : S.trainOff.add(sw.dataset.swap); S.trainConfirm = false; render(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    if (t.closest("[data-lvsnd]")) { const on = !lvSoundOn(); localStorage.setItem(LV_SND, on ? "1" : "0"); if (on) lvBeep(); render(); return; }
     const lvs = t.closest("[data-lvsort]"); if (lvs) { const k = lvs.dataset.lvsort; S.lvDir = S.lvSort === k ? -(S.lvDir || -1) : -1; S.lvSort = k; render(); return; }
     const tph = t.closest("[data-tph]"); if (tph) { switchPhase(tph.dataset.tph, "tph"); return; }
     const mdv = t.closest("[data-md-view]"); if (mdv) { S.mdView = mdv.dataset.mdView; render(); return; }

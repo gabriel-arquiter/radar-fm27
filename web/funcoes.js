@@ -286,26 +286,26 @@ function piSuggest(d, p, g) {
   // [peça do FM, () => [sugestão, já-está-assim, motivo, impacto] ou falso]; impacto = distância do atributo ao limite
   const mn = (...ks) => Math.min(...ks.map(A));
   const R = [
-    [/frequ[eê]ncia da finta/i, () => field && A("Dribbling") >= 13 && (A("Flair") >= 12 || A("Agility") >= 13) && ["Fintar mais", /mais/i, `${L("Dribbling")}, ${L("Flair")}`, A("Dribbling") - 12]
-      || ["MEI", "PON", "CA", "LAT"].includes(g) && A("Dribbling") <= 8 && ["Fintar menos", /menos/i, L("Dribbling"), 9 - A("Dribbling")]],
-    [/^remates$/i, () => ["MC", "MEI", "PON", "VOL"].includes(g) && A("LongShots") >= 13 && ["Rematar mais (de fora da área)", /mais/i, L("LongShots"), A("LongShots") - 12]
-      || ["MC", "MEI", "PON"].includes(g) && A("LongShots") <= 8 && ["Rematar menos de fora", /menos/i, L("LongShots"), 9 - A("LongShots")]],
-    [/risco do passe/i, () => field && A("Vision") >= 13 && A("Passing") >= 13 && ["Correr mais riscos", /mais/i, `${L("Vision")}, ${L("Passing")}`, mn("Vision", "Passing") - 12]
-      || field && (A("Passing") <= 9 || A("Decisions") <= 8) && ["Correr menos riscos", /menos/i, `${L("Passing")}, ${L("Decisions")}`, Math.max(10 - A("Passing"), 9 - A("Decisions"))]],
-    [/estrat[eé]gia de passe/i, () => field && A("Passing") <= 9 && ["Passes mais curtos", /curt/i, L("Passing"), 10 - A("Passing")]
-      || field && A("Passing") >= 14 && A("Vision") >= 13 && ["Passes mais directos", /direct/i, `${L("Passing")}, ${L("Vision")}`, mn("Passing", "Vision") - 12]],
-    [/desmarca/i, () => att && A("Movement") >= 13 && A("Pace") >= 13 && A("Stamina") >= 12 && ["Fazer mais arrancadas", /mais/i, `${L("Movement")}, ${L("Pace")}, ${L("Stamina")}`, mn("Movement", "Pace") - 12]
+    [/frequ[eê]ncia da finta/i, () => field && A("Dribbling") >= 13 && (A("Flair") >= 12 || A("Agility") >= 13) && ["Fintar Mais", /mais/i, `${L("Dribbling")}, ${L("Flair")}`, A("Dribbling") - 12]
+      || ["MEI", "PON", "CA", "LAT"].includes(g) && A("Dribbling") <= 8 && ["Fintar Menos", /menos/i, L("Dribbling"), 9 - A("Dribbling")]],
+    [/^remates$/i, () => ["MC", "MEI", "PON", "VOL"].includes(g) && A("LongShots") >= 13 && ["Rematar Mais", /mais/i, L("LongShots"), A("LongShots") - 12]
+      || ["MC", "MEI", "PON"].includes(g) && A("LongShots") <= 8 && ["Rematar Menos", /menos/i, L("LongShots"), 9 - A("LongShots")]],
+    [/risco do passe/i, () => field && A("Vision") >= 13 && A("Passing") >= 13 && ["Correr Mais Riscos", /mais/i, `${L("Vision")}, ${L("Passing")}`, mn("Vision", "Passing") - 12]
+      || field && (A("Passing") <= 9 || A("Decisions") <= 8) && ["Correr Menos Riscos", /menos/i, `${L("Passing")}, ${L("Decisions")}`, Math.max(10 - A("Passing"), 9 - A("Decisions"))]],
+    [/estrat[eé]gia de passe/i, () => field && A("Passing") <= 9 && ["Mais curtos", /curt/i, L("Passing"), 10 - A("Passing")]
+      || field && A("Passing") >= 14 && A("Vision") >= 13 && ["Mais directos", /direct/i, `${L("Passing")}, ${L("Vision")}`, mn("Passing", "Vision") - 12]],
+    [/desmarca/i, () => att && A("Movement") >= 13 && A("Pace") >= 13 && A("Stamina") >= 12 && ["Fazer Mais Arrancadas", /mais/i, `${L("Movement")}, ${L("Pace")}, ${L("Stamina")}`, mn("Movement", "Pace") - 12]
       || field && (A("Stamina") <= 9 || A("WorkRate") <= 8) && ["Fazer menos corridas", /menos/i, `${L("Stamina")}, ${L("WorkRate")}`, Math.max(10 - A("Stamina"), 9 - A("WorkRate"))]],
-    [/segura a bola/i, () => g === "CA" && A("Strength") >= 14 && A("Composure") >= 12 && ["Sim (segurar a bola)", /sim/i, `${L("Strength")}, ${L("Composure")}`, A("Strength") - 13]],
+    [/segura a bola/i, () => g === "CA" && A("Strength") >= 14 && A("Composure") >= 12 && ["Sim", /sim/i, `${L("Strength")}, ${L("Composure")}`, A("Strength") - 13]],
     [/cruzamento desde|estrat[eé]gia de cruzamento/i, () => wide && A("Crossing") >= 13 && ["Cruzar mais", /mais|cedo|linha/i, L("Crossing"), A("Crossing") - 12]
-      || wide && A("Crossing") <= 8 && ["Cruzar menos", /menos/i, L("Crossing"), 9 - A("Crossing")]],
-    [/liberdade de movimento/i, () => ["MEI", "PON", "CA"].includes(g) && A("Flair") >= 13 && A("Decisions") >= 12 && ["Mais liberdade de movimento", /liberd|desloc|vague/i, `${L("Flair")}, ${L("Decisions")}`, A("Flair") - 12]],
+      || wide && A("Crossing") <= 8 && ["Cruzar Menos Vezes", /menos/i, L("Crossing"), 9 - A("Crossing")]],
+    [/liberdade de movimento/i, () => ["MEI", "PON", "CA"].includes(g) && A("Flair") >= 13 && A("Decisions") >= 12 && ["Deambular da posição", /deambul|liberd|desloc|vague/i, `${L("Flair")}, ${L("Decisions")}`, A("Flair") - 12]],
     [/largura ofensiva/i, () => wide && A("Crossing") >= 13 && A("Pace") >= 13 && ["Mais largo", /larg|abert/i, `${L("Crossing")}, ${L("Pace")}`, mn("Crossing", "Pace") - 12]],
-    [/iniciar press/i, () => field && A("WorkRate") >= 13 && A("Stamina") >= 13 && ["Com maior frequência", /maior|mais/i, `${L("WorkRate")}, ${L("Stamina")}`, mn("WorkRate", "Stamina") - 12]
-      || field && (A("WorkRate") <= 8 || A("Stamina") <= 8) && ["Com menor frequência", /menor|menos/i, `${L("WorkRate")}, ${L("Stamina")}`, Math.max(9 - A("WorkRate"), 9 - A("Stamina"))]],
-    [/^marca[çc][aã]o$/i, () => def && A("Marking") >= 13 && A("Strength") >= 12 && ["Marcação mais apertada", /apert/i, `${L("Marking")}, ${L("Strength")}`, A("Marking") - 12]],
-    [/^desarme$/i, () => def && A("Tackling") >= 14 && A("Aggression") >= 12 && ["Desarmes mais fortes", /dur|fort|agress/i, `${L("Tackling")}, ${L("Aggression")}`, A("Tackling") - 13]
-      || field && A("Tackling") <= 10 && A("Aggression") >= 14 && ["Desarmes mais contidos", /contid|menos|suav/i, `${L("Tackling")} com ${L("Aggression")}: risco de cartão`, A("Aggression") - 13]],
+    [/iniciar press/i, () => field && A("WorkRate") >= 13 && A("Stamina") >= 13 && ["Com Mais Frequência", /maior|mais/i, `${L("WorkRate")}, ${L("Stamina")}`, mn("WorkRate", "Stamina") - 12]
+      || field && (A("WorkRate") <= 8 || A("Stamina") <= 8) && ["Com Menor Frequência", /menor|menos/i, `${L("WorkRate")}, ${L("Stamina")}`, Math.max(9 - A("WorkRate"), 9 - A("Stamina"))]],
+    [/^marca[çc][aã]o$/i, () => def && A("Marking") >= 13 && A("Strength") >= 12 && ["Marcar Mais Em Cima", /apert|em cima/i, `${L("Marking")}, ${L("Strength")}`, A("Marking") - 12]],
+    [/^desarme$/i, () => def && A("Tackling") >= 14 && A("Aggression") >= 12 && ["Desarme Mais Duro", /dur|fort|agress/i, `${L("Tackling")}, ${L("Aggression")}`, A("Tackling") - 13]
+      || field && A("Tackling") <= 10 && A("Aggression") >= 14 && ["Evitar Grandes Desarmes", /evitar|contid|menos|suav/i, `${L("Tackling")} com ${L("Aggression")}: risco de cartão`, A("Aggression") - 13]],
   ];
   const out = [];
   for (const tile of d.pi) {
@@ -327,7 +327,7 @@ function tacticInsights(t) {
     const opp = S.opp || [], oN = esc(((S.status || {}).next || {}).opponent || "adversário"), k = opp.filter(known).length;
     const tira = `tire o "Chegar Ainda Mais Longe" de ${nm(goFit[0])}`;
     if (!opp.length) return { ...base, act: `Se o adversário for rápido na frente: ${tira}` };
-    if (k / opp.length < .6) return { act: `Peça o relatório do ${oN} antes de decidir: se o ataque deles for rápido, ${tira}`, where: "Recrutamento → Adversário", why: `${base.why} Os olheiros conhecem ${k} de ${opp.length} jogadores deles: sem a velocidade do ataque, não dá para saber se a defesa fica exposta.` };
+    if (k / opp.length < .6) return { act: `Abra o relatório do ${oN} antes de decidir: se o ataque deles for rápido, ${tira}`, where: "Tácticas → Adversário → Ver Relatório da equipa", why: `${base.why} Os olheiros conhecem ${k} de ${opp.length} jogadores deles: sem a velocidade do ataque, não dá para saber se a defesa fica exposta.` };
     const opA = sectorAvg(opp, sectorOf("atk"), "Pace"), myD = sectorAvg(squadPrepared(), sectorOf("def"), "Pace");
     if (opA != null && myD != null && opA - myD >= 1.5) return { ...base, act: tira[0].toUpperCase() + tira.slice(1), why: `${base.why} Os atacantes do ${oN} são mais rápidos que a sua defesa (${nf(opA, 1)} × ${nf(myD, 1)} de velocidade).` };
     return { ...base, act: null };
