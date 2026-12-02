@@ -17,10 +17,10 @@ public static class TacticRead
     public static volatile bool Requested;
     public static volatile string State = "parado";
     public static volatile string Error = "";
-    public static volatile int Rev;
+    public static volatile int Rev; public static volatile string Progress = "";
     static int step; static readonly Stopwatch sw = new();
     static int bi; static bool navigated;
-    static string prevName = "", cand = ""; static long candAt, closedAt = -1; static bool retried;
+    static string prevName = "", cand = ""; static long candAt, closedAt = -1; static bool retried, tabClicked; static int closeTries; static string tilesPrev = "";
     // rótulo da posição que o FM mostra no painel ("Aplicar a") para cada código de vaga
     public static string PosLabel(string slot)
     {
@@ -51,7 +51,7 @@ public static class TacticRead
             lastFor = f; last = null;
             try { if (File.Exists(f)) last = JsonSerializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(f)); } catch { }
         }
-        return new { state = State, error = Error, rev = Rev, tactic = last };
+        return new { state = State, error = Error, rev = Rev, progress = Progress, tactic = last };
     }
 
     // Ficha da função aberta no painel do FM, lida na ordem da tela: capacidade, traços da função, descrição,
@@ -93,6 +93,36 @@ public static class TacticRead
     }
     // fecha a ficha da função só se ela estiver aberta: o mesmo "X" sem ficha fecharia a tela de Tácticas
     static void CloseRolePanel() { if (Find(e => e.name == "selected-tactic-name" && UiScan.Shown(e)) != null) UiScan.ClosePanel(); }
+    // Peças do painel de Instruções de Jogador visíveis: título, opção escolhida e cadeado (instrução que a função não deixa mudar)
+    static List<Dictionary<string, object>> ReadTiles()
+    {
+        var r = new List<Dictionary<string, object>>();
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || d > 90) return;
+            try { if (e.resolvedStyle.display == DisplayStyle.None) return; } catch { }
+            if (e.name == "TileVariables")
+            {
+                string t = "", v = ""; bool lk = false;
+                void In(VisualElement c, int dd) { if (c == null || dd > 30) return; if (c.name == "title-text" && t == "") t = Clean(OwnText(c)); else if (c.name == "name" && v == "") v = Clean(OwnText(c)); else if (c.name == "lock-visible") { try { lk = c.resolvedStyle.display != DisplayStyle.None; } catch { } } int n2 = 0; try { n2 = c.hierarchy.childCount; } catch { } for (int k = 0; k < n2; k++) { try { In(c.hierarchy[k], dd + 1); } catch { } } }
+                In(e, 0);
+                if (t != "") r.Add(new Dictionary<string, object> { ["t"] = t, ["v"] = v, ["lock"] = lk });
+                return;
+            }
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < n; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppInterop.Runtime.Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        return r;
+    }
+    static void ClickTab(string container)
+    {
+        var c = Find(e => e.name == container && UiScan.Shown(e)); if (c == null) return;
+        VisualElement b = null;
+        void Go(VisualElement e, int d) { if (e == null || b != null || d > 10) return; string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { } if (tn == "SIButton") { b = e; return; } int n = 0; try { n = e.hierarchy.childCount; } catch { } for (int k = 0; k < n && b == null; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } } }
+        Go(c, 0);
+        try { b?.TryCast<SI.Bindable.SIButton>()?.SimulateButtonClick(false); } catch { }
+    }
     static string Clean(string t) => Regex.Replace(t ?? "", "<[^>]+>", "").Trim();
     static VisualElement Find(Func<VisualElement, bool> pred)
     {
@@ -105,7 +135,7 @@ public static class TacticRead
 
     public static void Tick(string humanClub, string humanName)
     {
-        if (Requested && State != "lendo") { Requested = false; club = humanClub; manager = humanName; Error = ""; State = "lendo"; step = 0; navigated = false; sw.Restart(); }
+        if (Requested && State != "lendo") { Requested = false; club = humanClub; manager = humanName; Error = ""; State = "lendo"; step = 0; navigated = false; closeTries = 0; sw.Restart(); }
         if (State != "lendo") return;
         try { Step(); }
         catch (Exception e) { Error = "erro inesperado: " + (e.InnerException ?? e).Message; State = "erro"; }
@@ -122,6 +152,11 @@ public static class TacticRead
             case 0:   // a tela de Tácticas está aberta? se não, abre pelo menu do FM
             {
                 if (sw.ElapsedMilliseconds < 300) return;
+                // painéis do FM abertos por cima (instruções ou ficha de função): fecha antes de começar
+                if (Find(e => e.name == "TileVariables" && UiScan.Shown(e)) != null || Find(e => e.name == "selected-tactic-name" && UiScan.Shown(e)) != null)
+                {
+                    if (closeTries++ < 4) { UiScan.ClosePanel(); sw.Restart(); return; }
+                }
                 if (UiScan.ClickText("Ambos").StartsWith("clicado")) { step = 1; sw.Restart(); return; }
                 if (!navigated) { navigated = true; UiScan.ClickText("TÁCTICAS"); sw.Restart(); return; }
                 if (sw.ElapsedMilliseconds > 6000) { Error = "não achei o campo da tática: abra no FM Tácticas → Esquema Táctico"; State = "erro"; }
@@ -148,6 +183,7 @@ public static class TacticRead
             case 2:   // abre a ficha de cada função (painel lateral) e lê o nome completo e a capacidade do jogador
             {
                 if (bi >= spots.Count) { CloseRolePanel(); sw.Restart(); step = 4; return; }
+                Progress = $"{spots[bi].player}: {(spots[bi].pitch == 0 ? "com bola" : "sem bola")} ({bi + 1} de {spots.Count})";
                 spots[bi].btn.TryCast<SI.Bindable.SIButton>()?.SimulateButtonClick(false);
                 sw.Restart(); step = 3;
                 return;
@@ -178,11 +214,34 @@ public static class TacticRead
                     d["role"] = nm; prevName = nm;
                     ReadPanel(d);
                 }
-                cand = ""; retried = false; bi++;
+                cand = ""; retried = false;
+                // na ficha com bola, abre também as Instruções de Jogador completas (as duas fases)
+                if (ok && sp.pitch == 0 && UiScan.ClickText("Instruções de Jogador").StartsWith("clicado")) { sw.Restart(); tilesPrev = ""; step = 10; return; }
+                bi++;
                 // fecha a ficha e só abre a próxima depois que ela sumir: assim nunca se lê a ficha anterior
                 CloseRolePanel(); sw.Restart(); step = 5;
                 return;
             }
+            case 10:  // painel de instruções aberto: aba "Com posse de bola"
+            case 11:  // aba "Sem posse de bola"
+            {
+                if (sw.ElapsedMilliseconds < 150) return;
+                if (sw.ElapsedMilliseconds < 1000 && !tabClicked) { ClickTab(step == 10 ? "PlayerInstructionGroupsInPossessionTileCompositionSet" : "PlayerInstructionGroupsOutOfPossessionTileCompositionSet"); tabClicked = true; return; }
+                if (sw.ElapsedMilliseconds < 600) return;
+                var tiles = ReadTiles(); var sig = string.Join("|", tiles.Select(x => x["t"] + "=" + x["v"]));
+                if ((tiles.Count == 0 || sig != tilesPrev) && sw.ElapsedMilliseconds < 4000) { tilesPrev = sig; return; }   // espera ficar igual em duas leituras
+                var who = byPlayer[spots[bi].player];
+                if (tiles.Count > 0 && who.TryGetValue(step == 10 ? "ip" : "oop", out var ph)) ((Dictionary<string, object>)ph)["pi"] = tiles;
+                tabClicked = false; tilesPrev = "";
+                if (step == 10) { step = 11; sw.Restart(); return; }
+                // fecha o painel de instruções (só se estiver aberto) e depois a ficha da função
+                if (Find(e => e.name == "TileVariables" && UiScan.Shown(e)) != null) UiScan.ClosePanel();
+                sw.Restart(); step = 12; return;
+            }
+            case 12:
+                if (sw.ElapsedMilliseconds < 400) return;
+                if (Find(e => e.name == "TileVariables" && UiScan.Shown(e)) != null && sw.ElapsedMilliseconds < 3000) return;
+                bi++; CloseRolePanel(); sw.Restart(); step = 5; return;
             case 5:
                 if (sw.ElapsedMilliseconds < 150) return;
                 if (Find(e => e.name == "selected-tactic-name" && UiScan.Shown(e)) != null && sw.ElapsedMilliseconds < 3000) { closedAt = -1; return; }
@@ -210,6 +269,7 @@ public static class TacticRead
                 }
                 catch { }
                 Error = miss > 0 ? $"{miss} função(ões) sem o nome completo" : "";
+                spots = null; UiScan.Collect();
                 Rev++; State = "pronto";
                 return;
             }

@@ -222,7 +222,7 @@ public static class UiScan
     }
     public static string ClickText(string text)
     {
-        var b = Buttons().FirstOrDefault(x => x.text == text);
+        var all = Buttons().Where(x => x.text == text).ToList(); var b = all.FirstOrDefault(x => Shown(x.btn)); if (b.btn == null && all.Count > 0) b = all[0];
         if (b.btn == null) return "não achei botão com o texto: " + text;
         try { b.btn.SimulateButtonClick(false); return "clicado: " + text; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
     }
@@ -418,13 +418,63 @@ public static class UiScan
         var l = Pitches(); if (k < 0 || k >= l.Count || l[k].btn == null) return "não há";
         try { l[k].btn.TryCast<SI.Bindable.SIButton>().SimulateButtonClick(false); return $"clicado {l[k].player} {l[k].abbr}"; } catch (Exception e) { return "erro: " + (e.InnerException ?? e).Message; }
     }
+    // Subárvore de um elemento (diagnóstico): acha o k-ésimo elemento com o nome, sobe "up" níveis e lista tipos, nomes, visibilidade e texto
+    public static string SubTree(string name, int k, int up)
+    {
+        var hits = new List<VisualElement>();
+        void F(VisualElement e, int d) { if (e == null || d > 90) return; if (e.name == name) hits.Add(e); int n = 0; try { n = e.hierarchy.childCount; } catch { } for (int i = 0; i < n; i++) { try { F(e.hierarchy[i], d + 1); } catch { } } }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) F(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
+        if (k >= hits.Count) return $"só {hits.Count}";
+        VisualElement r = hits[k]; for (int i = 0; i < up && r.parent != null; i++) r = r.parent;
+        var sb = new StringBuilder();
+        void G(VisualElement e, int d)
+        {
+            if (e == null || d > 14) return;
+            string tn = ""; try { tn = e.GetIl2CppType()?.Name ?? ""; } catch { }
+            string vis = ""; try { vis = e.resolvedStyle.display == DisplayStyle.None ? " [none]" : e.resolvedStyle.visibility == Visibility.Hidden ? " [hidden]" : e.resolvedStyle.opacity < 0.05f ? " [transp]" : ""; } catch { }
+            string own = ""; try { own = e.TryCast<TextElement>()?.text ?? ""; } catch { }
+            sb.AppendLine(new string(' ', d * 2) + tn + "#" + e.name + vis + (own != "" ? " «" + own + "»" : "") + (e.ClassListContains("") ? "" : ""));
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int i = 0; i < n; i++) { try { G(e.hierarchy[i], d + 1); } catch { } }
+        }
+        G(r, 0);
+        return sb.ToString();
+    }
+    // Solta os objetos criados pelas varreduras da tela: cada elemento lido vira um "embrulho" que segura o objeto do jogo
+    // até o coletor rodar; sem isso a memória do FM cresce a cada leitura.
+    public static string Collect()
+    {
+        var before = GC.GetTotalMemory(false);
+        Matched.Clear(); Cards.Clear(); CalendarCards.Clear();
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        try { Il2CppSystem.GC.Collect(); } catch { }
+        return $"gerenciada: {before / 1048576} MB → {GC.GetTotalMemory(true) / 1048576} MB";
+    }
     public static readonly List<VisualElement> Matched = new();   // elementos achados pelo filtro da última leitura
     // Fecha o painel aberto por cima da tela (o "X"), pelo mesmo evento do botão
+    // Só o botão cujo evento é fechar o painel (o "Continuar" do FM tem o mesmo nome e avançaria o jogo)
+    static bool IsCloseButton(VisualElement e)
+    {
+        var sb = new StringBuilder(); int f = 0;
+        try { InspectElement(e, "SIButton", "", sb, "", ref f, 10); } catch { return false; } finally { Matched.Clear(); }
+        var t = sb.ToString();
+        return t.Contains("PanelHistoryClose") && !t.Contains("Continue") && !t.Contains("Holiday") && !t.Contains("Processing");
+    }
     public static bool ClosePanel()
     {
-        Dump("PanelHistoryClose", 5);
-        foreach (var e in Matched) { try { var b = e.TryCast<SI.Bindable.SIButton>(); if (b != null) { b.SimulateButtonClick(false); return true; } } catch { } }
-        return false;
+        // o "X" dos painéis do FM: SIButton "buttons-controls-pc-default" dentro de "input-switch" (evento PanelHistoryClose).
+        // Procura só pelo nome, sem ler eventos por reflexão (a varredura completa pesa na memória do FM).
+        SI.Bindable.SIButton hit = null;
+        void Go(VisualElement e, int d)
+        {
+            if (e == null || hit != null || d > 90) return;
+            if (e.name == "buttons-controls-pc-default" && e.parent?.name == "input-switch" && Shown(e) && IsCloseButton(e)) { try { hit = e.TryCast<SI.Bindable.SIButton>(); } catch { } if (hit != null) return; }
+            int n = 0; try { n = e.hierarchy.childCount; } catch { }
+            for (int k = 0; k < n && hit == null; k++) { try { Go(e.hierarchy[k], d + 1); } catch { } }
+        }
+        try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) { Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); if (hit != null) break; } } catch { }
+        if (hit == null) return false;
+        try { hit.SimulateButtonClick(false); return true; } catch { return false; }
     }
 
     public static string PickerSelect(int i)

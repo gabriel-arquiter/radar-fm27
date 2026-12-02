@@ -260,18 +260,27 @@ const INSTR_NEEDS = [
   [/fintar mais/i, ["Dribbling", "Flair"], "fintar mais pede drible e criatividade"],
   [/rematar (mais )?de (mais )?longe|remates de longe/i, ["LongShots"], "chutar de longe pede chute de longe"],
   [/pressionar mais|press[aã]o com mais frequ/i, ["WorkRate", "Stamina"], "pressionar mais pede empenho e resistência"],
-  [/segurar (a )?bola/i, ["Strength", "Composure"], "segurar a bola de costas pede força e compostura"],
+  [/segurar (a )?bola|segura a bola: sim/i, ["Strength", "Composure"], "segurar a bola de costas pede força e compostura"],
   [/cruzar mais/i, ["Crossing"], "cruzar mais pede cruzamento"],
+  [/rematar mais/i, ["Finishing", "LongShots"], "chutar mais vezes pede finalização e chute de longe"],
+  [/mais directos|passes? directos?/i, ["Passing", "Vision"], "passe mais direto pede passe e visão de jogo"],
+  [/fazer mais corridas|mais desmarca|mais arrancadas/i, ["Movement", "Stamina"], "mais corridas sem bola pede movimentação e fôlego"],
   [/marcar mais apertado|marca[çc][aã]o apertada/i, ["Marking", "Pace"], "marcar em cima pede marcação e velocidade"],
   [/desarmes? mais (fortes|duros)|entradas mais duras/i, ["Tackling", "Aggression"], "carrinho forte pede desarme (e arrisca cartões)"],
 ];
 const has = (arr, re) => (arr || []).some(x => re.test(x));
+// Instruções de Jogador completas (painel do FM): só as que fogem do padrão; cadeado = a função define, não dá para mudar
+const PI_DEFAULT = /^(padrão|normal|não|respeitar o posicionamento t[aá]c?tico)$/i;
+const piTitle = t => { const s = String(t || "").toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+const piSet = d => ((d && d.pi) || []).filter(x => x.v && !PI_DEFAULT.test(x.v));
+// tudo o que o jogador recebe de instrução numa fase (painel completo; se não houver, o resumo da ficha da função)
+const instrOf = d => d ? [...new Set([...(d.instructions || []), ...piSet(d).map(x => `${piTitle(x.t)}: ${x.v}`)])] : [];
 function tacticInsights(t) {
   const P = (t.players || []).filter(x => x.ip && x.oop), out = [];
   const nm = x => esc(shortName(x.player)), list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a.join("");
   const field = P.filter(x => x.ip.slot !== "GK");
   // 1) Quem segura atrás quando o time tem a bola (resto defensivo)
-  const goers = field.filter(x => has(x.ip.traits, /chega-se mais à frente|avança|ameaça de golo/i) || has(x.ip.instructions, /chegar ainda mais longe/i));
+  const goers = field.filter(x => has(x.ip.traits, /chega-se mais à frente|avança|ameaça de golo/i) || has(instrOf(x.ip), /chegar ainda mais longe/i));
   const holders = field.filter(x => !goers.includes(x) && (slotGroup(x.ip.slot) === "ZAG" || has(x.ip.traits, /mantém posição|com cuidado|cauteloso|perto do md/i)));
   const weakHolder = holders.find(x => tatFitIdx(x.ip.fit) >= 0 && tatFitIdx(x.ip.fit) <= 1);
   if (holders.length <= 3) out.push({ k: "risk", t: `Com a bola, só ${holders.length} ficam atrás`, d: `${list(holders.map(nm))} seguram a posição; ${list(goers.map(nm))} ${goers.length === 1 ? "sobe" : "sobem"}. Num contra-ataque rápido a defesa fica exposta${weakHolder ? `, e ${nm(weakHolder)} tem capacidade ${esc(weakHolder.ip.fit.toLowerCase())} como ${esc(weakHolder.ip.role)}` : ""}. Se o adversário for rápido na frente, tire o "Chegar Ainda Mais Longe" de um dos alas.` });
@@ -299,16 +308,26 @@ function tacticInsights(t) {
     out.push({ k: i === 0 ? "risk" : "warn", t: `${nm(x)}: capacidade ${esc(d.fit.toLowerCase())} como ${esc(d.role)} (${k === "ip" ? "com" : "sem"} bola)`,
       d: alt ? `Na mesma vaga o FM o vê melhor como ${esc(alt)}.` : `${best ? `O FM o vê melhor como ${esc(best)}, função de outra vaga. ` : ""}Outras funções da vaga: ${esc(opts.filter(o => fold(o) !== fold(d.role)).join(", ") || "–")}. Se nenhuma servir, outro jogador rende mais nessa vaga.` });
   }
-  // 6) Instrução individual que o jogador não tem atributo para cumprir
-  for (const x of P) for (const k of ["ip", "oop"]) for (const ins of x[k].instructions || []) {
-    const rule = INSTR_NEEDS.find(r => r[0].test(ins)); if (!rule) continue;
-    const p = squadByName(x.player); if (!p) continue;
-    const low = rule[1].map(a => [a, attr(p, a)]).filter(([, v]) => v != null && v < 11);
-    if (low.length) out.push({ k: "warn", t: `${nm(x)}: "${esc(ins)}" sem atributo para isso`, d: `${rule[2]}: ${low.map(([a, v]) => `${esc(ATTR_PT[a] || a)} ${v}`).join(", ")}.` });
+  // 6) Instruções que pedem atributo que o jogador não tem (agrupadas: um item por jogador e por exigência)
+  const hits = new Map();
+  for (const x of P) for (const k of ["ip", "oop"]) {
+    const d = x[k], p = squadByName(x.player); if (!p) continue;
+    const items = [...(d.instructions || []).map(s => ({ s, lock: null })), ...piSet(d).map(i => ({ s: `${piTitle(i.t)}: ${i.v}`, v: i.v, lock: i.lock }))];
+    for (const it of items) {
+      const ri = INSTR_NEEDS.findIndex(r => r[0].test(it.s)); if (ri < 0) continue;
+      const low = INSTR_NEEDS[ri][1].map(a => [a, attr(p, a)]).filter(([, v]) => v != null && v < 11); if (!low.length) continue;
+      const key = x.player + "|" + ri, h = hits.get(key) || { x, k, rule: INSTR_NEEDS[ri], low, names: [], lock: true };
+      const label = it.v && !/^(sim|não)$/i.test(it.v) ? it.v : it.s; if (!h.names.length) h.names.push(label);
+      if (it.lock !== null) { h.pi = true; h.lock = h.lock && it.lock; } hits.set(key, h);
+    }
+  }
+  if (hits.size) {
+    const rows = [...hits.values()].map(h => `<span class="ti-row"><b>${nm(h.x)}</b> · ${h.names.map(esc).join(", ")} → ${h.low.map(([a, v]) => `${esc(ATTR_PT[a] || a)} ${v}`).join(", ")}${!h.pi ? "" : h.lock ? ` <em>(vem da função ${esc(h.x[h.k].role)}: se pesar, troque a função)</em>` : " <em>(instrução sua: dá para tirar)</em>"}</span>`);
+    out.push({ k: "warn", t: `Instruções que pedem mais do que o jogador tem (${hits.size})`, d: rows.join("") });
   }
   // 7) Atributo-chave muito baixo na função (o FM lista os atributos-chave de cada função)
   const lows = [];
-  for (const x of P) for (const k of ["ip", "oop"]) for (const a of x[k].keyAttrs || []) if (a.value && a.value <= 7) lows.push([x, k, a]);
+  for (const x of P) for (const k of ["ip", "oop"]) for (const a of x[k].keyAttrs || []) if (a.value && a.value <= 7 && !lows.some(l => l[0] === x && l[2].name === a.name)) lows.push([x, k, a]);
   lows.sort((a, b) => a[2].value - b[2].value);
   if (lows.length) out.push({ k: "warn", t: "Atributos-chave fracos na função", d: lows.slice(0, 5).map(([x, k, a]) => `${nm(x)}: ${esc(a.name)} ${a.value} (${esc(x[k].role)})`).join(" · ") + "." });
   // 8) Resumo da capacidade
@@ -331,12 +350,17 @@ function tacticCard() {
   const cards = (t.players || []).slice().sort((a, b) => (b.ip ? b.ip.y : 0) - (a.ip ? a.ip.y : 0)).map(x => {
     const p = squadByName(x.player);
     const line = (d, lab) => d && d.role ? `<div class="tp-l"><small>${lab}</small><span><i class="fitdot" style="background:${tatFitColor(d.fit)}"></i><b>${esc(d.role)}</b></span><em>${esc(d.fit || "")} · ${esc(slotLabel(d.slot))}</em></div>` : "";
-    const instr = [...new Set([...(x.ip && x.ip.instructions || []), ...(x.oop && x.oop.instructions || [])])];
+    const instrBlock = (d, lab) => {
+      if (!d) return "";
+      if (d.pi) { const set = piSet(d); return set.length ? `<div class="tp-pi"><small>${lab}</small>${set.map(i => `<span class="chip${i.lock ? " lk" : ""}" title="${esc(piTitle(i.t))}${i.lock ? " (definido pela função)" : ""}"><em>${esc(piTitle(i.t))}</em> ${esc(i.v)}</span>`).join("")}</div>` : ""; }
+      return (d.instructions || []).length ? `<div class="tp-pi"><small>${lab}</small>${d.instructions.map(i => `<span class="chip">${esc(i)}</span>`).join("")}</div>` : "";
+    };
+    const instrHtml = instrBlock(x.ip, "Com bola") + instrBlock(x.oop, "Sem bola");
     const weak = [...(x.ip && x.ip.keyAttrs || []), ...(x.oop && x.oop.keyAttrs || [])].filter((a, i, arr) => arr.findIndex(b => b.name === a.name) === i && a.value && a.value <= 9).sort((a, b) => a.value - b.value).slice(0, 3);
     return `<div class="tp">
       <div class="tp-h">${p ? `<button class="md-p" data-open="${p.idx}">${face(p, "sm")}<span>${esc(x.player)}</span></button>` : `<span class="md-p"><span>${esc(x.player)}</span></span>`}</div>
       ${line(x.ip, "Com bola")}${line(x.oop, "Sem bola")}
-      ${instr.length ? `<div class="tp-i">${instr.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : `<div class="tp-i"><span class="muted">sem instruções individuais</span></div>`}
+      ${instrHtml || `<div class="tp-i"><span class="muted">sem instruções fora do padrão</span></div>`}
       ${weak.length ? `<div class="tp-w">Fraco na função: ${weak.map(a => `${esc(a.name)} <b>${a.value}</b>`).join(" · ")}</div>` : ""}</div>`;
   }).join("");
   return `<div class="card-plain tat">

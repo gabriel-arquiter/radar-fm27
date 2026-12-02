@@ -161,6 +161,7 @@ public static class TrainApply
                         if (card.btn != null && Norm(card.text) != Norm(c.Name)) { done--; failed++; Log($"✗ {Label(c)}: o FM não aceitou {c.Name} (ficou {card.text})"); }
                     }
                 }
+                UiScan.Collect();
                 State = failed > 0 ? "concluído com falhas" : "concluído";
                 step = 0;
                 return;
