@@ -449,13 +449,13 @@ function pageTraining() {
       <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext"].map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
     <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
       ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
-    <p class="note">Nome em português e, embaixo, o nome da sessão no jogo (Treino → Calendário). ${mode === "pre" ? "Nas semanas finais de pré-temporada, troque o Físico pesado por Físico e aumente o tático." : "Se houver dois jogos na semana, troque o Físico por Recuperação e corte uma sessão tática."}</p>
+    <p class="note">Nome da sessão como está no FM (Treino → Calendário) e, embaixo, o que ela trabalha em português. ${mode === "pre" ? "Nas semanas finais de pré-temporada, troque o Físico pesado por Físico e aumente o tático." : "Se houver dois jogos na semana, troque o Físico por Recuperação e corte uma sessão tática."}</p>
   </div>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
-    ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· ${esc(u.tat)}</span></b><p>${esc(u.name)} é o ponto mais fraco do time ideal (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
-    ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· ${esc(s)}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
-      : `<div class="tip"><b>Integração do grupo <span class="muted">· Team Bonding</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
+    ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco do time ideal (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
+    ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
+      : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
   </div>`;
   const units5 = `<div class="card-plain"><h2 class="card-title">O time ideal por fase do jogo</h2>
@@ -514,8 +514,9 @@ function pageMoney() {
   }
   const renew = sq.filter(p => xiSet.has(p) && (p.age || 99) <= 29 && p.end && p.end <= plusMonths(gameDay(), 12));
   const alerts = `<div class="card-plain tips"><h2 class="card-title">Alertas</h2>
-    ${renew.length ? `<div class="tip alert renew"><b>Renove logo: ${renew.length} titular${renew.length === 1 ? "" : "es"} até 29 anos</b>
-      <p>${renew.map(p => `<button class="link" data-open="${p.idx}">${esc(p.name)}</button> (${esc(p.contractEnd)})`).join(", ")}. Nos últimos 6 meses de contrato eles podem assinar pré-contrato com outro clube.</p></div>` : ""}
+    ${renew.length ? (() => { const first = renew.slice().sort((a, b) => a.end - b.end)[0], open6 = plusMonths(first.end, -6), soon = open6 <= gameDay();
+      return `<div class="tip alert renew"><b>${soon ? "Renove já" : "Renove até " + fmtDate(open6)}: ${renew.length} titular${renew.length === 1 ? "" : "es"} até 29 anos</b>
+      <p>${renew.map(p => `<button class="link" data-open="${p.idx}">${esc(p.name)}</button> (${esc(p.contractEnd)})`).join(", ")}. ${soon ? "Já estão nos últimos 6 meses de contrato: outros clubes podem oferecer pré-contrato." : `A partir de ${fmtDate(open6)} entram nos últimos 6 meses, quando outros clubes podem oferecer pré-contrato.`}</p></div>`; })() : ""}
     ${A.length ? A.map(([k, p, t, d]) => `<div class="tip alert ${k}"><b>${esc(t)}: <button class="link" data-open="${p.idx}">${esc(p.name)}</button></b><p>${esc(d)}</p></div>`).join("")
       : renew.length ? "" : `<div class="tip"><b>Sem alertas</b><p>Nenhum salário fora da curva para o que o jogador rende.</p></div>`}</div>`;
   // Contratos por data de fim
@@ -562,7 +563,7 @@ function homeTeam() {
     ${card("#elenco", "Onde reforçar", w0 ? esc(SLOT_NAME[w0.g]) : "Equilibrado", w0 ? (w0.p ? `${esc(w0.p.name)} joga ${w0.r.pen >= 1 ? "improvisado" : "abaixo da média"}` : "vaga sem jogador") : "nenhuma vaga muito abaixo",
       r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · nota ${Math.round(r.score)}</small></span></span>` : "")}
     ${card("#treino", days != null && days <= 10 ? "Semana de jogo" : "Pré-temporada", units[0] ? esc(SESSION[units[0].tat][0]) : "–", units[0] ? `${esc(units[0].name)} é o ponto mais fraco (${lvText(units[0].v)})` : "",
-      `<span class="hc-tags">${[...new Set(units.slice(0, 2).map(u => u.tat))].map(t => `<span class="chip">${esc(t)}</span>`).join("")}</span>`)}
+      `<span class="hc-tags">${[...new Set(units.slice(0, 2).map(u => u.tat))].map(t => `<span class="chip">${esc(SESSION[t] ? SESSION[t][0] : t)}</span>`).join("")}</span>`)}
     ${card("#financas", `Folha ${moneyAdj()}`, moneyKpi(total * moneyK()), top ? `${esc(top.name)} leva ${Math.round(100 * (top.wage || 0) / (total || 1))}% da folha` : "",
       `<span class="hc-bar">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).map(p => `<i style="flex:${p.wage || 0}" title="${esc(p.name)}"></i>`).join("")}<i class="rest" style="flex:${Math.max(0, total - sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).reduce((a, p) => a + (p.wage || 0), 0))}"></i></span>`)}
     ${(() => {
@@ -596,7 +597,10 @@ function fitOf(p, days) {
   const m = /\((\d+)\/(\d+) minutos\)/.exec(p.loadText || "");
   f.min = m ? +m[1] : null;
   const near = days != null && days <= 3;
-  f.st = f.out ? "out" : f.hol ? "hol" : f.cond != null && f.cond < 80 ? (near ? "rest" : "rec") : f.cond != null && f.cond < 90 ? (near ? "tired" : "rec")
+  // longe do jogo (mais de uma semana), condição de 65% para cima volta sozinha: conta como pronto
+  const far = days == null || days > 7;
+  f.st = f.out ? "out" : f.hol ? "hol" : far && f.cond != null && f.cond >= 65 ? (f.risk >= 2 ? "risk" : f.sharp != null && f.sharp < 70 ? "sharp" : "ok")
+    : f.cond != null && f.cond < 80 ? (near ? "rest" : "rec") : f.cond != null && f.cond < 90 ? (near ? "tired" : "rec")
     : f.risk >= 2 ? "risk" : f.sharp != null && f.sharp < 70 ? "sharp" : f.risk >= 1 ? "risk" : "ok";
   return f;
 }
@@ -625,7 +629,8 @@ function fitnessTips(sq, xi, F, nx) {
         : `Faltam ${days} dias: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
   } else if (lowS.length) T.push(["", `Precisam de minutos: ${lowS.length}`, null, `${lowS.map(p => `${shortName(p.name)} (${pct(F.get(p).sharp)}${xiSet.has(p) ? ", titular" : ""})`).join(", ")}. Ritmo de jogo abaixo de 70%: amistoso ou time B.`]);
   // risco de lesão: um aviso por nível, com os nomes (em vez de uma linha igual por jogador)
-  for (let lv = 3; lv >= 1; lv--) {
+  // longe do jogo, só o risco alto ou maior vira aviso
+  for (let lv = 3; lv >= (days == null || days > 7 ? 2 : 1); lv--) {
     const ps = sq.filter(p => Math.min(3, F.get(p).risk) === lv && !F.get(p).out);
     if (!ps.length) continue;
     const reasons = [...new Set(ps.map(p => (p.injReason || "").toLowerCase()).filter(Boolean))].slice(0, 2);

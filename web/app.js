@@ -375,8 +375,8 @@ function warmGroups() {
   };
   setTimeout(step, 0);
 }
-// Teto realista de salário: 1,5× o maior salário do seu elenco (o clube não paga muito acima disso)
-function realCap() { const top = Math.max(0, ...(S.squad || []).map(p => p.wage || 0)); return top > 0 ? top * 1.5 : 0; }
+// Teto realista de salário: o maior salário do seu elenco (o mesmo teto do Plano de mercado e do Time)
+function realCap() { const top = Math.max(0, ...(S.squad || []).map(p => p.wage || 0)); return top > 0 ? top : 0; }
 function listFor(page, f = S.f, sort = S.sort) {
   // Observados: todos os que você marcou, de qualquer posição (o filtro de perfil não esconde ninguém)
   const base = page === "observados" ? [...new Set(GROUP_ORDER.flatMap(g => scoreGroup(g, 0, false)))] : scoreGroup(f.profile, +f.min || 0, f.full);
@@ -388,7 +388,7 @@ function listFor(page, f = S.f, sort = S.sort) {
     (!nat || (p.nation || "").toLowerCase().includes(nat)) &&
     (!f.hideMine || !p.mine) && (page === "observados" || !S.hidden.has(keyOf(p))) &&
     (!q || (p.name || "").toLowerCase().includes(q) || (p.club || "").toLowerCase().includes(q)));
-  // "Cabe no orçamento" (padrão): salário até 1,5× o maior do seu elenco; a lista mundial fica no botão "Referência mundial"
+  // "Cabe no orçamento" (padrão): salário até o maior do seu elenco; a lista mundial fica no botão "Referência mundial"
   if (f.real !== false && page !== "observados") { const cap = realCap(); if (cap) list = list.filter(p => (p.wage || 0) <= cap); }
   if (page === "contratos") list = list.filter(p => p.end && p.end <= contractCutoff());
   if (page === "jovens") list = list.filter(p => (p.age ?? 99) <= 21);
@@ -602,11 +602,11 @@ function filterBar(page) {
   return `<div class="filterbar">
     <label class="pill sel profile"><select data-f="profile" aria-label="Perfil">${GROUP_ORDER.map(g => `<option value="${g}"${f.profile === g ? " selected" : ""}>${PROFILES[g].name}</option>`).join("")}</select></label>
     <label class="pill"><span class="k">Min.</span><input type="number" data-f="min" value="${esc(f.min)}" step="90" min="0" aria-label="Minutos mínimos"></label>
-    <label class="pill"><span class="k">Idade</span><input type="number" data-f="ageMin" value="${esc(f.ageMin)}" aria-label="Idade mínima">–<input type="number" data-f="ageMax" value="${esc(f.ageMax)}" aria-label="Idade máxima"></label>
+    <label class="pill"><span class="k">Idade</span><input type="number" data-f="ageMin" value="${esc(f.ageMin)}" aria-label="Idade mínima">–<input type="number" data-f="ageMax" value="${esc(page === "jovens" ? Math.min(+f.ageMax || 21, 21) : f.ageMax)}" aria-label="Idade máxima"></label>
     <label class="pill"><span class="k">Salário até</span><input type="number" data-f="wage" value="${esc(f.wage)}" placeholder="livre" aria-label="Salário máximo (${esc(moneyCfg().sym)} por ${esc(moneyPer())})" title="${esc(moneyCfg().sym)} por ${esc(moneyPer())}" style="width:58px"><small class="muted">${esc(moneyCfg().sym)}/${esc(moneyPer())}</small></label>
     <label class="pill"><span class="k">Divisão</span><input type="text" data-f="div" value="${esc(f.div)}" placeholder="todas" style="width:76px"></label>
     <label class="pill"><span class="k">País</span><input type="text" data-f="nation" value="${esc(f.nation)}" placeholder="todos" style="width:58px"></label>
-    <span class="seg real-seg" role="group" aria-label="Quem mostrar"><button data-real="1" class="${f.real !== false ? "on" : ""}" aria-pressed="${f.real !== false}">Cabe no orçamento</button><button data-real="0" class="${f.real === false ? "on" : ""}" aria-pressed="${f.real === false}">Referência mundial</button></span>
+    <span class="seg real-seg" role="group" aria-label="Quem mostrar"><button data-real="1" class="${f.real !== false ? "on" : ""}" aria-pressed="${f.real !== false}">Cabe no orçamento${realCap() ? ` · até ${money(realCap())}` : ""}</button><button data-real="0" class="${f.real === false ? "on" : ""}" aria-pressed="${f.real === false}">Referência mundial</button></span>
     <button class="chip-toggle" data-toggle="full" aria-pressed="${f.full}">Estatística completa</button>
     <button class="chip-toggle" data-toggle="hideMine" aria-pressed="${f.hideMine}">Sem o meu clube</button>
   </div>`;
@@ -668,7 +668,7 @@ function pageList(page) {
   const tabs = `<nav class="subtabs" aria-label="Moneyball">${MB_TABS.map(([k, l]) => `<a href="#${k}" class="${S.page === k ? "on" : ""}">${l}${k === "observados" && S.watch.size ? `<span class="dotcount">${S.watch.size}</span>` : ""}</a>`).join("")}
     <span class="spacer"></span>
     <label class="pill search"><svg><use href="#i-search"/></svg><input type="search" id="fSearch" data-f="q" value="${esc(S.f.q)}" placeholder="Buscar jogador ou clube (Ctrl+K)"></label></nav>`;
-  return `<section class="hero"><div>${hero(page)}</div>${kp}</section>${tabs}${filterBar(page)}${toolbar}${results}`;
+  return `<section class="hero"><div>${hero(page)}</div>${page === "observados" ? "" : kp}</section>${tabs}${page === "observados" ? "" : filterBar(page)}${toolbar}${results}`;
 }
 
 // ---------- Adversário ----------

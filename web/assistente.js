@@ -5,10 +5,18 @@
 const condOnMatchDay = (p, days) => p.cond == null || p.cond < 0 ? null : Math.min(100, p.cond + 8 * Math.max(0, days ?? 0));
 function matchdayPlan(nx, A) {
   const sq = squadPrepared(), days = daysToMatch(nx);
-  const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
+  let fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
   // penalidade no nível: condição prevista baixa, ritmo baixo, risco de lesão
   const pen = p => { const c = condOnMatchDay(p, days), s = p.sharp; return (c != null && c < 90 ? (90 - c) / 6 : 0) + (s != null && s < 60 ? 1 : 0) + ((p.injRisk || 0) >= 2 ? 1 : 0); };
-  const xi = bestXI(sq, fname, true, pen), inXI = new Set(xi.map(s => s.p).filter(Boolean));
+  // a escalação é a sua tática no FM (quando lida): o Radar só sugere trocas sobre ela
+  let xi = null;
+  const tt = (S.tactic || {}).tactic;
+  if (tt && (tt.players || []).length >= 9) {
+    const tx = tacticXI(tt, "ip").filter(s => s.p && s.p.injured !== "True" && s.p.holiday !== "True");
+    if (tx.length >= 9) { xi = tx.map(s => { const side = s.y < 38 ? "E" : s.y > 62 ? "D" : ""; return { g: s.g, side, x: s.x, y: s.y, p: s.p, r: slotValue(s.p, [s.g, side]) }; }); fname = "sua tática no FM"; }
+  }
+  if (!xi) xi = bestXI(sq, fname, true, pen);
+  const inXI = new Set(xi.map(s => s.p).filter(Boolean));
   const avail = sq.filter(p => p.injured !== "True" && p.holiday !== "True" && !inXI.has(p));
   // banco: goleiro reserva primeiro, depois o melhor de cada setor e os demais por nível
   const lvOf = p => p._lv[p.group] ?? 0;

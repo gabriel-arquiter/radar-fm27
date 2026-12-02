@@ -190,7 +190,7 @@ function matchInsights(m, mine, opp) {
 function statRows(m) {
   const H = m.sides.home, A = m.sides.away, pt = s => (s.passThirds || {}), po = s => (s.possThirds || {});
   const rows = [
-    ["Gols", m.homeScore, m.awayScore, 0], ["xG (gols esperados)", m.homeXg, m.awayXg, 2], ["Chutes", m.homeShots, m.awayShots, 0],
+    ["Gols", m.homeScore, m.awayScore, 0], ["xG (gols esperados)", m.homeXg, m.awayXg, 2], ["Chutes", ((m.sides.home || {}).shots || {}).ShotAttempts ?? m.homeShots, ((m.sides.away || {}).shots || {}).ShotAttempts ?? m.awayShots, 0],
     ["No alvo", m.homeSot, m.awaySot, 0], ["Posse de bola (%)", m.homePoss, m.awayPoss, 0],
     ["Passes certos", pt(H).PassCompleted, pt(A).PassCompleted, 0], ["Passes certos no terço final", pt(H).FinalThirdPassesCompleted, pt(A).FinalThirdPassesCompleted, 0],
     ["Posse no terço final (%)", po(H).FinalThirdPossession, po(A).FinalThirdPossession, 0],

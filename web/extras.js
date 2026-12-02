@@ -20,9 +20,10 @@ function calendarTips(fx) {
   const T = [], real = fx.filter(x => !x.friendly);
   for (let i = 1; i < real.length; i++) {
     const gap = Math.round((real[i].d - real[i - 1].d) / 864e5);
-    if (gap <= 3) { T.push(["warn", `Dois jogos em ${gap} dia${gap === 1 ? "" : "s"}`, `${real[i - 1].opp} (${fmtD(real[i - 1].f.day).slice(0, 5)}) e ${real[i].opp} (${fmtD(real[i].f.day).slice(0, 5)}): rode o time. A aba Elenco → Minutagem mostra quem poupar.`]); break; }
+    if (gap <= 3) { T.push(["warn", `Dois jogos em ${gap} dia${gap === 1 ? "" : "s"}`, `${real[i - 1].opp} (${fmtD(real[i - 1].f.day).slice(0, 5)}) e ${real[i].opp} (${fmtD(real[i].f.day).slice(0, 5)}): rode o time. A aba Próximo jogo → Rodízio mostra quem poupar.`]); break; }
   }
-  const hard = real.slice(0, 3).filter(x => x.r >= 1.15);
+  // conselho de véspera só quando a sequência começa nas próximas 2 semanas
+  const hard = real.slice(0, 3).filter(x => x.r >= 1.15 && x.days != null && x.days <= 14);
   if (hard.length >= 2) T.push(["bad", "Sequência dura pela frente", `${hard.map(x => x.opp).join(" e ")} nos próximos jogos: chegue com os titulares descansados e treino leve na véspera.`]);
   const easy = real.findIndex(x => x.r <= .85);
   if (easy >= 0 && real[easy + 1] && real[easy + 1].r >= 1.15) T.push(["note", `Poupe contra o ${real[easy].opp}`, `Jogo favorável antes do ${real[easy + 1].opp} (difícil): dá para descansar titulares e dar minutos a reservas.`]);
@@ -174,7 +175,8 @@ function minutesData() {
     const lastTwo = ms.slice(0, 2).every(m => ((m.sides[m.mine] || {}).lu || []).some(x => x.uid === p.uid && !(x.ev || []).includes(6)));
     let v;
     if (p.injured === "True") v = ["Lesionado", "", "Fora: volta pela aba Condição."];
-    else if (N >= 2 && lastTwo && (fit.st === "rest" || fit.st === "tired" || (p.age || 0) >= 32 || (p.load || 0) >= 2)) v = ["Poupar", "bad", `${st} jogo${st === 1 ? "" : "s"} como titular seguido${(p.age || 0) >= 32 ? `, ${p.age} anos` : ""}${p.cond != null ? `, condição ${Math.round(p.cond)}%` : ""}: descanse num jogo mais fácil.`];
+    // poupar só com jogo perto (até 10 dias): na pré-temporada, jogar os amistosos seguidos é o normal
+    else if (N >= 2 && lastTwo && days != null && days <= 10 && (fit.st === "rest" || fit.st === "tired" || (p.age || 0) >= 32 || (p.load || 0) >= 2)) v = ["Poupar", "bad", `${st} jogo${st === 1 ? "" : "s"} como titular seguido${(p.age || 0) >= 32 ? `, ${p.age} anos` : ""}${p.cond != null ? `, condição ${Math.round(p.cond)}%` : ""}: descanse num jogo mais fácil.`];
     else if (p.sharp != null && p.sharp < 70) v = ["Dar minutos", "warn", `Ritmo ${Math.round(p.sharp)}%: 45 a 60 minutos no próximo amistoso ou jogo fácil.`];
     else if ((p.age || 99) <= 21 && N >= 3 && share < .15) v = ["Sem espaço", "warn", "Jovem sem jogar: empréstimo ou minutos no time B para seguir evoluindo."];
     else if (N >= 3 && share < .2 && (p.wage || 0) > 0) v = ["Pouco usado", "", "Pode reclamar de falta de jogos: converse ou negocie."];
