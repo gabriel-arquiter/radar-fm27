@@ -83,9 +83,14 @@ function alertsCard() {
   if (tr && tr.length >= 28) { const n = trainingSwapCount(); if (n) L.push(["note", `${n} troca${n === 1 ? "" : "s"} sugerida${n === 1 ? "" : "s"} no treino desta semana`, "A semana no FM está diferente do plano do Radar.", "#treino"]); }
   const lastM = (S.matches || [])[0];
   if (lastM && lastM.day && S.hist && dayDiff(lastM.day, S.hist.today) <= 2) L.push(["note", "Partida nova analisada", `${lastM.home} ${lastM.homeScore}×${lastM.awayScore} ${lastM.away}: notas, xG e o que a partida diz.`, "#partidas"]);
-  if (!L.length) return `<div class="alerts quiet"><b>Tudo em ordem</b><span class="muted">Nenhum alerta para hoje.</span></div>`;
-  const ord = { bad: 0, warn: 1, note: 2 };
-  return `<div class="alerts"><h2 class="card-title">Hoje no Radar</h2>${L.sort((a, b) => ord[a[0]] - ord[b[0]]).slice(0, 7).map(([k, t, d, h]) => `<a class="al ${k}" href="${h}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</div>`;
+  if (!L.length) return `<section class="answers"><div class="ans ok"><span class="ans-k">Hoje</span><b class="ans-v">Tudo em ordem</b><span class="ans-w">Nenhum alerta: lesões, contratos, treino e adversário estão em dia.</span></div></section>`;
+  const ord = { bad: 0, warn: 1, note: 2 }, tone = { bad: "risk", warn: "warn", note: "nt" };
+  const where = { "#condicao": "Condição", "#financas": "Contratos", "#evolucao": "Evolução", "#mercado": "Mercado", "#adversario": "Adversário", "#treino": "Treino", "#partidas": "Partidas" };
+  L.sort((a, b) => ord[a[0]] - ord[b[0]]);
+  // os 4 mais importantes em destaque, clicáveis; o resto numa lista curta
+  const top = L.slice(0, 4), rest = L.slice(4, 10);
+  return `<section class="answers" aria-label="Hoje">${top.map(([k, t, d, h]) => `<a class="ans ${tone[k]}" href="${h}"><span class="ans-k">${esc(where[h] || "Hoje")}</span><b class="ans-v">${esc(t)}</b><span class="ans-w">${esc(d)}</span></a>`).join("")}</section>
+    ${rest.length ? `<div class="alerts"><h2 class="card-title">Mais avisos</h2>${rest.map(([k, t, d, h]) => `<a class="al ${k}" href="${h}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</div>` : ""}`;
 }
 function trainingSwapCount() {
   const sq = squadPrepared(); if (!sq.length) return 0;
@@ -96,7 +101,7 @@ function trainingSwapCount() {
   const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
   const wk = (S.status.training || {}).week || [], dow = (gameDay().getDay() + 6) % 7;
   let n = 0;
-  for (let i = 0; dow + i < 7 && i < plan.length; i++) plan[i][1].forEach((k, j) => { if (normS(wk[(dow + i) * 4 + 1 + j] || "") !== normS(fmName(k))) n++; });
+  for (let i = 0; dow + i < 7 && i < plan.length; i++) plan[i][1].forEach((k, j) => { const from = wk[(dow + i) * 4 + 1 + j] || "", to = fmName(k); if (normS(from) !== normS(to) && !/^jogo$/i.test(from) && !/^jogo$/i.test(to)) n++; });
   return n;
 }
 

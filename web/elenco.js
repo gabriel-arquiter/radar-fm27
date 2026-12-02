@@ -688,7 +688,7 @@ function pageFitness() {
 
 // ---------- Abas do Elenco ----------
 const EL_TABS = [["elenco", "Time ideal"], ["condicao", "Condição"], ["minutagem", "Minutagem"], ["evolucao", "Evolução"]];
-const elTabs = () => `<nav class="subtabs" aria-label="Elenco">${EL_TABS.map(([k, l]) => `<a href="#${k}" class="${S.page === k ? "on" : ""}">${l}</a>`).join("")}</nav>`;
+const elTabs = () => groupTabs();
 
 // ---------- Evolução dos atributos ----------
 // O Radar guarda os atributos do elenco sempre que algum muda (e condição/ritmo de cada dia de jogo): /api/history.

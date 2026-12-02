@@ -52,7 +52,7 @@ const PROFILES = {
 const GROUP_ORDER = ["GOL", "ZAG", "LAT", "VOL", "MC", "MEI", "PON", "CA"];
 
 const PAGES = {
-  inicio: { thin: "Seu", bold: "Radar" },
+  inicio: { thin: "Hoje no", bold: "Radar" },
   moneyball: { thin: "Seu", bold: "Moneyball", lead: p => `${p.plural[0].toUpperCase() + p.plural.slice(1)} ranqueados pelo que fizeram na temporada, contra a mesma posição.` },
   contratos: { thin: "Fim de", bold: "contrato", lead: () => `Contratos que terminam até ${fmtDate(contractCutoff())} (6 meses): dá para oferecer pré-contrato.` },
   jovens: { thin: "Jovens", bold: "promessas", lead: p => `Até 21 anos, avaliados contra todos os ${p.plural}.` },
@@ -65,11 +65,12 @@ const PAGES = {
   minutagem: { thin: "Minutagem e", bold: "rodízio" },
   partidas: { thin: "Suas", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
+  proximo: { thin: "Próximo", bold: "jogo" },
   mercado: { thin: "Plano de", bold: "mercado" },
   financas: { thin: "Suas", bold: "finanças" },
   datahub: { thin: "Data", bold: "Hub" },
 };
-const MB_TABS = [["moneyball", "Ranking"], ["mercado", "Plano de mercado"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
+const MB_TABS = [["mercado", "Plano de mercado"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
 
 // ---------- Utilidades ----------
 const $ = id => document.getElementById(id);
@@ -178,7 +179,7 @@ const S = {
   page: "inicio", view: saved.view || "cards", sort: "score", pageNo: 0,
   sel: null, animSel: null, ref: null, formation: saved.formation || "4-3-3", tab: "h2h", list: [], listKey: "",
   watch: new Set(saved.watch || []), hidden: new Set(saved.hidden || []),
-  f: Object.assign({ profile: "CA", min: 900, ageMin: 16, ageMax: 33, wage: "", div: "", nation: "", full: true, hideMine: true, q: "" }, saved.f || {}),
+  f: Object.assign({ profile: "CA", min: 900, ageMin: 16, ageMax: 33, wage: "", div: "", nation: "", full: true, hideMine: true, real: true, q: "" }, saved.f || {}),
 };
 const persist = () => localStorage.setItem("radar.v2", JSON.stringify({ view: S.view, formation: S.formation, hub: S.hub, watch: [...S.watch], hidden: [...S.hidden], f: { ...S.f, q: "" } }));
 const keyOf = p => p.uid || p.idx;
@@ -374,8 +375,11 @@ function warmGroups() {
   };
   setTimeout(step, 0);
 }
+// Teto realista de salário: 1,5× o maior salário do seu elenco (o clube não paga muito acima disso)
+function realCap() { const top = Math.max(0, ...(S.squad || []).map(p => p.wage || 0)); return top > 0 ? top * 1.5 : 0; }
 function listFor(page, f = S.f, sort = S.sort) {
-  const base = scoreGroup(f.profile, +f.min || 0, f.full);
+  // Observados: todos os que você marcou, de qualquer posição (o filtro de perfil não esconde ninguém)
+  const base = page === "observados" ? [...new Set(GROUP_ORDER.flatMap(g => scoreGroup(g, 0, false)))] : scoreGroup(f.profile, +f.min || 0, f.full);
   const q = (f.q || "").trim().toLowerCase(), div = f.div.trim().toLowerCase(), nat = f.nation.trim().toLowerCase();
   const wage = f.wage === "" ? Infinity : +f.wage / moneyK();   // filtro digitado na moeda do jogo, por período
   let list = base.filter(p =>
@@ -384,6 +388,8 @@ function listFor(page, f = S.f, sort = S.sort) {
     (!nat || (p.nation || "").toLowerCase().includes(nat)) &&
     (!f.hideMine || !p.mine) && (page === "observados" || !S.hidden.has(keyOf(p))) &&
     (!q || (p.name || "").toLowerCase().includes(q) || (p.club || "").toLowerCase().includes(q)));
+  // "Cabe no orçamento" (padrão): salário até 1,5× o maior do seu elenco; a lista mundial fica no botão "Referência mundial"
+  if (f.real !== false && page !== "observados") { const cap = realCap(); if (cap) list = list.filter(p => (p.wage || 0) <= cap); }
   if (page === "contratos") list = list.filter(p => p.end && p.end <= contractCutoff());
   if (page === "jovens") list = list.filter(p => (p.age ?? 99) <= 21);
   if (page === "observados") list = list.filter(p => S.watch.has(keyOf(p)));
@@ -497,7 +503,7 @@ function noDataState() {
 // ---------- Páginas ----------
 function render() {
   S.opp = oppFor(S.status && S.status.next);   // o próximo jogo pode ter mudado desde a última leitura do adversário
-  const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : EL_TABS.some(t => t[0] === S.page) ? "elenco" : S.page;
+  const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : groupOfPage(S.page) || S.page;
   document.querySelectorAll(".navpill a").forEach(a => a.classList.toggle("on", a.dataset.page === navPage));
   const v = $("view");
   if (S.page === "inicio") v.innerHTML = pageHome();
@@ -508,11 +514,14 @@ function render() {
   else if (S.page === "evolucao") v.innerHTML = pageEvolution();
   else if (S.page === "partidas") v.innerHTML = pageMatches();
   else if (S.page === "aovivo") v.innerHTML = pageLive();
+  else if (S.page === "proximo") v.innerHTML = pageNext();
   else if (S.page === "mercado") v.innerHTML = pageMarket();
   else if (S.page === "minutagem") v.innerHTML = pageMinutes();
   else if (S.page === "financas") v.innerHTML = pageMoney();
   else if (S.page === "datahub") v.innerHTML = pageHub();
   else v.innerHTML = pageList(S.page);
+  // páginas de um grupo sem abas próprias (Adversário, Partidas, Data Hub, Finanças): as abas do grupo entram depois do título
+  if (groupOfPage(S.page) && !v.querySelector(".subtabs")) { const h = v.querySelector(".hero"); if (h) h.insertAdjacentHTML("afterend", groupTabs()); }
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
   requestAnimationFrame(declutter);
   renderSheet();
@@ -551,17 +560,17 @@ function pageHome() {
     body = `<div class="home-grid">${findCard}${rivalCard(nx)}</div>
       ${tableCard() ? `<div class="home-grid astart" style="margin-top:16px">${calendarCard()}${tableCard()}</div>` : calendarCard() ? `<div style="margin-top:16px">${calendarCard()}</div>` : ""}
       ${homeTeam()}
-      <h2 class="section-title">Melhor de cada posição</h2>
+      <h2 class="section-title">Melhor de cada posição que cabe no seu orçamento</h2>
       <div class="profile-tiles">${GROUP_ORDER.map(g => {
         // posição ainda não calculada nesta base: aparece depois, sem segurar a tela (warmGroups)
         if (!scoreCache.has(`${g}|${+S.f.min || 0}|${S.f.full}|${S.loadedAt}`)) { warmGroups(); return `<div class="tile skel" aria-hidden="true"><span class="t-row"><span class="badge-pos sm">${PROFILES[g].short}</span><span class="t-n">calculando…</span></span><span class="t-s"></span></div>`; }
-        const best = listFor("moneyball", { ...S.f, profile: g }, "score").list[0];
+        const best = listFor("moneyball", { ...S.f, profile: g, real: true }, "score").list[0];
         return `<button class="tile" data-profile="${g}" aria-label="${PROFILES[g].name}"><span class="t-row">${best ? `<span class="face-wrap">${face(best, "sm")}<span class="badge-pos xs">${PROFILES[g].short}</span></span>` : `<span class="badge-pos sm">${PROFILES[g].short}</span>`}
           <span class="t-n">${best ? esc(best.name) : "–"}</span></span>
           <span class="t-s"><span>${best ? esc(best.club || "") : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
       }).join("")}</div>`;
   }
-  return `<section class="hero"><div>${hero("inicio", st.club ? `Tudo aqui vem do seu save: ${st.source === "do disco" ? `última leitura em ${st.lastScanEnd}` : "lido ao vivo"}.` : "")}</div>${kp}</section>${alertsCard()}${body}`;
+  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${alertsCard()}${body}`;
 }
 
 const oppClubUid = () => ((S.opp || []).find(p => p.clubUid) || {}).clubUid;
@@ -597,6 +606,7 @@ function filterBar(page) {
     <label class="pill"><span class="k">Salário até</span><input type="number" data-f="wage" value="${esc(f.wage)}" placeholder="livre" aria-label="Salário máximo (${esc(moneyCfg().sym)} por ${esc(moneyPer())})" title="${esc(moneyCfg().sym)} por ${esc(moneyPer())}" style="width:58px"><small class="muted">${esc(moneyCfg().sym)}/${esc(moneyPer())}</small></label>
     <label class="pill"><span class="k">Divisão</span><input type="text" data-f="div" value="${esc(f.div)}" placeholder="todas" style="width:76px"></label>
     <label class="pill"><span class="k">País</span><input type="text" data-f="nation" value="${esc(f.nation)}" placeholder="todos" style="width:58px"></label>
+    <span class="seg real-seg" role="group" aria-label="Quem mostrar"><button data-real="1" class="${f.real !== false ? "on" : ""}" aria-pressed="${f.real !== false}">Cabe no orçamento</button><button data-real="0" class="${f.real === false ? "on" : ""}" aria-pressed="${f.real === false}">Referência mundial</button></span>
     <button class="chip-toggle" data-toggle="full" aria-pressed="${f.full}">Estatística completa</button>
     <button class="chip-toggle" data-toggle="hideMine" aria-pressed="${f.hideMine}">Sem o meu clube</button>
   </div>`;
@@ -940,6 +950,7 @@ function init() {
     const watch = t.closest("[data-watch]"); if (watch) { e.stopPropagation(); toggleWatch(+watch.dataset.watch); return; }
     const hide = t.closest("[data-hide]");
     if (hide) { e.stopPropagation(); const p = S.byIdx.get(+hide.dataset.hide); if (p) { S.hidden.add(keyOf(p)); persist(); render(); } return; }
+    const rl = t.closest("[data-real]"); if (rl) { setF("real", rl.dataset.real === "1"); render(); return; }
     const tog = t.closest("[data-toggle]"); if (tog) { setF(tog.dataset.toggle, !S.f[tog.dataset.toggle]); render(); return; }
     const sort = t.closest("[data-sort]"); if (sort) { S.sort = sort.dataset.sort; render(); return; }
     const vw = t.closest("[data-view]"); if (vw) { S.view = vw.dataset.view; persist(); render(); return; }
