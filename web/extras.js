@@ -111,9 +111,9 @@ function postMatch(m) {
   const res = gf > ga ? "Vitória" : gf < ga ? "Derrota" : "Empate", dx = (xf || 0) - (xa || 0);
   const verdict = res === "Vitória" && dx >= 0 ? ["Plano funcionou", "good", `Venceu e criou mais (xG ${x2(xf)} × ${x2(xa)}).`]
     : res === "Vitória" ? ["Venceu, mas com sorte", "warn", `O adversário criou mais (xG ${x2(xa)} × ${x2(xf)}).`]
-    : res === "Derrota" && dx > .3 ? ["Merecia mais", "warn", `Criou mais (xG ${x2(xf)} × ${x2(xa)}), faltou finalizar.`]
+    : res === "Derrota" && dx > .3 ? ["Merecia mais", "warn", `Criou mais (xG ${x2(xf)} × ${x2(xa)}). ${finishRead(m, mine)}`]
     : res === "Derrota" ? ["Plano não funcionou", "bad", `Perdeu e criou menos (xG ${x2(xf)} × ${x2(xa)}).`]
-    : dx >= .3 ? ["Empate com gosto de pouco", "warn", `Criou mais (xG ${x2(xf)} × ${x2(xa)}).`] : ["Empate justo", "", `xG ${x2(xf)} × ${x2(xa)}.`];
+    : dx >= .3 ? ["Empate com gosto de pouco", "warn", `Criou mais (xG ${x2(xf)} × ${x2(xa)}). ${finishRead(m, mine)}`] : ["Empate justo", "", `xG ${x2(xf)} × ${x2(xa)}.`];
   // sem plano guardado, o veredito fala só do resultado
   if (!P) { verdict[0] = { "Plano funcionou": "Vitória merecida", "Plano não funcionou": "Derrota merecida" }[verdict[0]] || verdict[0]; return { P, verdict, res }; }
   const rate = u => (lu.find(r => r.uid === u) || {}).rating;

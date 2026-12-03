@@ -143,13 +143,18 @@ function alertsCard() {
 function trainingSwapCount() {
   const sq = squadPrepared(); if (!sq.length) return 0;
   const nx = S.status.next || {}, fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const days = daysToMatch(nx), mode = days == null || days > 10 ? "pre" : "match";
-  const units = unitScores(bestXI(sq, fname, true)), tat = [...new Set(units.map(u => u.tat))];
+  const { mode, days } = trainMode(nx);
+  const xi0 = bestXI(sq, fname, true), units = unitScores(trainXI(sq, xi0)), tat = [...new Set(units.map(u => u.tat))];
   const prep = matchPrepFor(nx.opponent ? rivalTips(sq, S.opp || [], nx) : [], nx);
   const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
   const wk = (S.status.training || {}).week || [], dow = (gameDay().getDay() + 6) % 7;
   let n = 0;
-  for (let i = 0; dow + i < 7 && i < plan.length; i++) plan[i][1].forEach((k, j) => { const from = wk[(dow + i) * 4 + 1 + j] || "", to = fmName(k); if (normS(from) !== normS(to) && !/^jogo$/i.test(from) && !/^jogo$/i.test(to)) n++; });
+  // a mesma leitura do Treino: o calendário lido na tela de treino vale mais que o resumo da semana
+  const base = gameDay(), iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  for (let i = 0; dow + i < 7 && i < plan.length; i++) {
+    const live = (S.trainCal || {})[iso(i)], fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4);
+    plan[i][1].forEach((k, j) => { const from = fmS[j] || "", to = fmName(k); if (normS(from) !== normS(to) && !/^jogo$/i.test(from) && !/^jogo$/i.test(to)) n++; });
+  }
   return n;
 }
 
@@ -201,13 +206,13 @@ function pageMarket() {
   }).join("") + (endSoon.length ? `<div class="tip"><b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));
-  const wcard = `<div class="card-plain tips"><h2 class="card-title">Seus observados</h2>
+  const wcard = `<div class="card-plain tips" data-fit="3" data-fit-item=".tip"><h2 class="card-title">Seus observados</h2>
     ${wc.length ? wc.map(c => `<div class="tip alert renew"><b>${esc(c[0])}</b><p>${esc(c[1])}</p></div>`).join("") : ""}
     ${watched.length ? watched.slice(0, 8).map(p => `<div class="tip"><b><button class="link" data-open="${p.idx}">${esc(p.name)}</button></b><p>${esc(p.club || "Sem clube")} · contrato ${esc(p.contractEnd || "–")} · ${p.wage > 0 ? money(p.wage) : "sem salário"}</p></div>`).join("")
       : `<div class="tip"><p>Marque jogadores com a estrela para o Radar avisar quando mudarem de clube, renovarem ou ficarem livres.</p></div>`}</div>`;
   setTimeout(saveWatchSnap, 0);
   return `${head}<div class="mk-grid">${slots}</div>
-    <div class="fin-grid b astart" style="margin-top:16px"><div class="card-plain tips"><h2 class="card-title">Sucessão</h2>${heirs || `<div class="tip"><p>Nenhum titular com 32 anos ou mais, nem no auge com contrato no último ano.</p></div>`}</div>${wcard}</div>`;
+    ${pair(`<div class="card-plain tips" data-fit="2" data-fit-item=".tip"><h2 class="card-title">Sucessão</h2>${heirs || `<div class="tip"><p>Nenhum titular com 32 anos ou mais, nem no auge com contrato no último ano.</p></div>`}</div>`, true, wcard, wc.length || watched.length)}`;
 }
 
 // ===== 4. Plano dos jovens =====

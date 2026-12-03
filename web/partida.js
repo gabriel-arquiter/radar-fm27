@@ -158,6 +158,21 @@ function cardsLine(m, side) {
     subs.length ? `<span>${subs.length} substituiç${subs.length === 1 ? "ão" : "ões"}</span>` : ""].filter(Boolean).join(" · ");
 }
 
+// Por que o placar ficou abaixo do xG: pontaria (chutes no alvo) ou o goleiro deles.
+// 16 no alvo em 28 finalizações não é "faltou finalizar": é o goleiro adversário pegando.
+function finishRead(m, mine) {
+  const opp = mine === "home" ? "away" : "home", s = ((m.sides || {})[mine] || {}).shots || {};
+  const n = s.ShotAttempts ?? m[mine + "Shots"], on = s.ShotsOnTarget ?? m[mine + "Sot"];
+  if (!n || on == null) return "";
+  const O = (m.sides || {})[opp] || {}, gkA = (O.ac || []).slice().sort((a, b) => a.y - b.y)[0];
+  const gk = gkA ? (O.lu || []).find(r => r.uid === gkA.uid) : null;
+  const gkTxt = gk ? `${shortName(gk.name)}${gk.rating ? ` (nota ${r1(gk.rating)})` : ""}` : "";
+  const q = s.ExpectedGoals != null ? s.ExpectedGoals / n : null;
+  if (on / n >= 0.4) return `Pontaria não faltou: ${on} de ${n} finalizações foram no alvo e pararam no goleiro deles${gkTxt ? `, ${gkTxt}` : ""}.${q != null && q < 0.1 ? ` Eram chutes defensáveis (${x2(q)} de xG por chute): chegue mais perto antes de finalizar.` : " Repita o jogo: com essa produção os gols vêm."}`;
+  if (on / n < 0.3) return `Faltou pontaria: só ${on} de ${n} finalizações no alvo.`;
+  return `${on} de ${n} finalizações no alvo, pontaria normal${gkTxt ? `; o goleiro deles, ${gkTxt}, fez a diferença` : ""}.`;
+}
+
 // Leituras automáticas da partida.
 function matchInsights(m, mine, opp) {
   const I = [], M = m.sides[mine], O = m.sides[opp], ms = M.shots || {}, os = O.shots || {};
@@ -167,8 +182,8 @@ function matchInsights(m, mine, opp) {
     const fair = (gm - go) * (xm - xo) > 0 || (gm === go && Math.abs(xm - xo) < .4);
     I.push([fair ? "ok" : "warn", `${res} ${fair ? "coerente com o xG" : "contra o que o xG indica"}`,
       `xG ${x2(xm)} × ${x2(xo)}. ${fair ? "O placar refletiu as chances criadas." : gm > go ? "O time aproveitou melhor as chances do que o normal; não conte com isso sempre."
-      : gm < go ? "O time criou o suficiente; o resultado pesou na finalização ou no goleiro adversário."
-      : xm > xo ? "O time criou mais e merecia vencer; faltou finalização." : "O adversário criou mais; o empate saiu barato."}`]);
+      : gm < go ? `O time criou o suficiente para vencer. ${finishRead(m, mine)}`
+      : xm > xo ? `O time criou mais e merecia vencer. ${finishRead(m, mine)}` : "O adversário criou mais; o empate saiu barato."}`]);
   }
   const pm_ = ms.ShotAttempts ? ms.ExpectedGoals / ms.ShotAttempts : null, po_ = os.ShotAttempts ? os.ExpectedGoals / os.ShotAttempts : null;
   if (pm_ != null && po_ != null) { const low = lowShotQ(pm_, po_);
@@ -331,17 +346,73 @@ function pageMatches() {
     ${foldSec("pt-maps", "Mapas da partida", `<div class="fin-grid b">${net}${posCard}</div><div style="margin-top:16px">${shots}</div>`, "rede de passes, posição média e chutes por zona")}`;
 }
 
-// Seletor de partidas: setas, lista agrupada por competição e a forma recente. Mesmo tamanho com 2 ou 200 jogos.
+// Lista de partidas: abre, filtra (busca e competição), anda com as setas e fecha com Esc ou clique fora
+function mtClose(pop) { pop.hidden = true; const b = pop.previousElementSibling; if (b) b.setAttribute("aria-expanded", "false"); }
+function mtOpen(pop) {
+  pop.hidden = false; pop.previousElementSibling.setAttribute("aria-expanded", "true");
+  const on = pop.querySelector(".mt-row.on"); if (on) on.scrollIntoView({ block: "nearest" });
+  (pop.querySelector("[data-mt-q]") || on || pop.querySelector(".mt-row")).focus();
+}
+function mtFilter(pop) {
+  const q = fold((pop.querySelector("[data-mt-q]") || {}).value || "").trim().split(/\s+/).filter(Boolean), c = pop.dataset.c || "";
+  let n = 0;
+  for (const r of pop.querySelectorAll(".mt-row")) { const ok = (!c || r.dataset.mtC === c) && q.every(t => r.dataset.mtK.includes(t)); r.hidden = !ok; n += ok; }
+  const filtered = q.length || c;
+  pop.querySelectorAll(".mt-m").forEach(m => { m.hidden = !!filtered; });
+  pop.querySelector(".mt-none").hidden = n > 0;
+}
+document.addEventListener("click", e => {
+  const t = e.target, btn = t.closest("[data-mt-open]");
+  for (const p of document.querySelectorAll(".mt-pop:not([hidden])")) if (!p.contains(t) && p.previousElementSibling !== btn) mtClose(p);
+  if (btn) { const pop = btn.nextElementSibling; if (pop.hidden) mtOpen(pop); else mtClose(pop); return; }
+  const chip = t.closest("[data-mt-chip]");
+  if (chip) { const pop = chip.closest(".mt-pop"); pop.dataset.c = chip.dataset.mtChip; pop.querySelectorAll("[data-mt-chip]").forEach(x => x.setAttribute("aria-pressed", String(x === chip))); mtFilter(pop); }
+});
+document.addEventListener("input", e => { const q = e.target.closest && e.target.closest("[data-mt-q]"); if (q) mtFilter(q.closest(".mt-pop")); });
+document.addEventListener("keydown", e => {
+  const wrap = e.target.closest && e.target.closest(".mt-pick"); if (!wrap) return;
+  const pop = wrap.querySelector(".mt-pop");
+  if (e.key === "Escape" && !pop.hidden) { e.preventDefault(); mtClose(pop); wrap.querySelector("[data-mt-open]").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (pop.hidden) { mtOpen(pop); return; }
+    const rows = [...pop.querySelectorAll(".mt-row")].filter(r => !r.hidden); if (!rows.length) return;
+    const i = rows.indexOf(document.activeElement), d = e.key === "ArrowDown" ? 1 : -1;
+    rows[i < 0 ? (d > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + d))].focus();
+  } else if (e.key === "Enter" && e.target.matches("[data-mt-q]")) { const r = [...pop.querySelectorAll(".mt-row")].find(x => !x.hidden); if (r) { e.preventDefault(); r.click(); } }
+});
+
+// Seletor de partidas: setas, lista própria (escudo, placar, xG, busca e competição) e a forma recente. Mesmo tamanho com 2 ou 200 jogos.
 function matchPicker(ms, cur) {
   const res = x => { const a = x[x.mine + "Score"], b = x[otherSide(x.mine) + "Score"]; return a == null || b == null ? "" : a > b ? "V" : a < b ? "D" : "E"; };
   const label = x => `${x.day ? fmtD(x.day) : ""} · ${x.mine === "away" ? "fora, " : ""}${x.mine === "home" ? x.away : x.home} ${x[x.mine + "Score"] ?? ""}×${x[otherSide(x.mine) + "Score"] ?? ""}`;
-  const groups = [];
-  ms.forEach((x, i) => { const c = compPt(x.comp) || "Outras"; let g = groups.find(g => g[0] === c); if (!g) groups.push(g = [c, []]); g[1].push([x, i]); });
+  const opp = x => x.mine === "home" ? x.away : x.home, os = x => otherSide(x.mine);
+  const sc = x => `${x[x.mine + "Score"] ?? ""}×${x[os(x) + "Score"] ?? ""}`, cp = x => compPt(x.comp) || "Outras";
+  const comps = [...new Set(ms.map(cp))], c = ms[cur];
+  const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  let lastM = "";
+  const rows = ms.map((x, i) => {
+    const d = x.day ? new Date(x.day + "T12:00:00") : null, mk = d ? `${MES[d.getMonth()]} ${d.getFullYear()}` : "";
+    const head = mk && mk !== lastM ? `<div class="mt-m">${mk}</div>` : ""; lastM = mk || lastM;
+    return `${head}<button type="button" role="option" class="mt-row${i === cur ? " on" : ""}" aria-selected="${i === cur}" data-mt-i="${i}" data-mt-c="${esc(cp(x))}" data-mt-k="${esc(fold(`${opp(x)} ${cp(x)} ${x.mine === "home" ? "casa" : "fora"}`))}">
+      <span class="fr ${res(x)}">${res(x) || "–"}</span>
+      <span class="mt-d">${d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}` : ""}<small>${d ? ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] : ""}</small></span>
+      <span class="mt-o">${crest(x[os(x) + "Uid"], "xs")}<span><b>${esc(opp(x))}</b><small>${x.mine === "home" ? "Casa" : "Fora"} · ${esc(cp(x))}</small></span></span>
+      <span class="mt-sx"><b>${sc(x)}</b><small>xG ${x2(x[x.mine + "Xg"] || 0)} × ${x2(x[os(x) + "Xg"] || 0)}</small></span></button>`;
+  }).join("");
+  const pickHtml = `<div class="mt-pick">
+    <button type="button" class="mt-cur" data-mt-open aria-haspopup="listbox" aria-expanded="false" aria-label="Escolher partida: ${esc(label(c))}">
+      <span class="fr ${res(c)}">${res(c) || "–"}</span>
+      <span class="mt-o">${crest(c[os(c) + "Uid"], "xs")}<span><b>${esc(opp(c))} ${sc(c)}</b><small>${c.day ? fmtD(c.day) : ""} · ${c.mine === "home" ? "Casa" : "Fora"} · ${esc(cp(c))}</small></span></span><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="mt-pop" hidden>
+      ${ms.length > 6 || comps.length > 1 ? `<div class="mt-pop-h">${ms.length > 6 ? `<input type="search" data-mt-q placeholder="Buscar adversário ou competição" aria-label="Buscar partida">` : ""}
+        ${comps.length > 1 ? `<div class="mt-chips"><button type="button" class="chip-toggle" data-mt-chip="" aria-pressed="true">Todas (${ms.length})</button>${comps.map(k => `<button type="button" class="chip-toggle" data-mt-chip="${esc(k)}" aria-pressed="false">${esc(k)} (${ms.filter(x => cp(x) === k).length})</button>`).join("")}</div>` : ""}</div>` : ""}
+      <div class="mt-list" role="listbox" aria-label="Partidas lidas">${rows}<p class="mt-none" hidden>Nenhuma partida com esse nome.</p></div>
+    </div></div>`;
   const older = Math.min(cur + 1, ms.length - 1), newer = Math.max(cur - 1, 0);
   const form = ms.slice(0, 10).map((x, i) => [x, i]).reverse();
   return `<div class="mt-nav">
     <button class="round sm" data-mt-i="${older}" ${cur >= ms.length - 1 ? "disabled" : ""} aria-label="Partida anterior"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M15 6l-6 6 6 6"/></svg></button>
-    <label class="pill sel mt-sel"><select data-mt-sel aria-label="Escolher partida">${groups.map(([c, xs]) => `<optgroup label="${esc(c)}">${xs.map(([x, i]) => `<option value="${i}"${i === cur ? " selected" : ""}>${esc(label(x))}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    ${pickHtml}
     <button class="round sm" data-mt-i="${newer}" ${cur <= 0 ? "disabled" : ""} aria-label="Próxima partida"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M9 6l6 6-6 6"/></svg></button>
     <i class="mt-br"></i>
     <span class="mt-form" aria-label="Últimos resultados, do mais antigo ao mais recente">${form.map(([x, i]) => `<button data-mt-i="${i}" class="fr ${res(x)}${i === cur ? " on" : ""}" title="${esc(label(x))}">${res(x) || "–"}</button>`).join("")}</span>

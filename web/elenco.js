@@ -427,6 +427,18 @@ function matchPrepFor(tips, nx) {
   return out;
 }
 
+// Tipo de semana, o mesmo no Treino e no Hoje:
+// "off" = intertemporada (estreia oficial a mais de 6 semanas: técnico, tático e desenvolvimento, carga física moderada),
+// "pre" = pré-temporada (até 6 semanas antes da estreia, ou sem jogo perto) e "match" = semana de jogo.
+function trainMode(nx) {
+  const firstReal = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).find(x => !x.friendly && (x.days == null || x.days >= 0));
+  const dReal = firstReal ? firstReal.days : null, days = daysToMatch(nx);
+  const calm = days == null || days > 10 || (isFriendly(nx.competition) && dReal != null && dReal > 21);
+  const mode = !calm ? "match" : dReal != null && dReal > 42 ? "off" : "pre";
+  let preStart = null; if (firstReal && firstReal.d) { preStart = new Date(firstReal.d); preStart.setDate(preStart.getDate() - 42); }
+  return { mode, days, dReal, firstReal, preStart };
+}
+
 function weekPlan(mode, tat, prep, cup, days) {
   const T1 = tat[0] || "Build Up", T2 = tat[1] || "Out Of Possession Shape";
   const P = prep.map(x => x[0]);
@@ -444,7 +456,12 @@ function weekPlan(mode, tat, prep, cup, days) {
   const out = [];
   for (let i = 0; i < 7; i++) {
     let ss, tag = "";
-    if (mode === "pre") {
+    if (mode === "off") {
+      // intertemporada: técnico e tático, desenvolvimento individual, físico moderado, fim de semana livre
+      const dd = new Date(base); dd.setDate(dd.getDate() + i);
+      ss = [[T1, "Individual Development", "Rest"], ["Conditioning", "Possession Ball Work", "Individual Development"], [T2, "Attacking Ball Work", "Rest"],
+        ["Light Conditioning", "Defensive Ball Work", "Individual Development"], [T1, "Possession Ball Work", "Team Bonding"], ["Rest", "Rest", "Rest"], ["Rest", "Rest", "Rest"]][(dd.getDay() + 6) % 7];
+    } else if (mode === "pre") {
       // grade por dia da semana (segunda a domingo): carga no começo, sábado leve, domingo de folga
       const dd = new Date(base); dd.setDate(dd.getDate() + i);
       ss = [["Conditioning", T1, "Team Bonding"], ["Heavy Conditioning", "Possession Ball Work", "Rest"], [T2, "Conditioning", "Individual Development"],
@@ -459,11 +476,11 @@ function weekPlan(mode, tat, prep, cup, days) {
       else { ss = ["Conditioning", T1, "Individual Development"]; tag = d < 0 ? `D+${-d}` : ""; }
     }
     // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)
-    if (mode === "pre" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
+    if (mode !== "match" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
     if (games.has(i)) { ss = ["Rest", "Match", "Rest"]; tag = games.get(i); }
     else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" ? "Rest" : "Individual Development"]; tag = tag ? tag + " · após o jogo" : "após o jogo"; }
     else ss = ss.map(x => x === "Recovery" ? "Rest" : x);
-    out.push([lab(i, mode === "pre" && !games.has(i) && !games.has(i - 1) && tag !== "véspera" ? "" : tag), ss]);
+    out.push([lab(i, mode !== "match" && !games.has(i) && !games.has(i - 1) && tag !== "véspera" ? "" : tag), ss]);
   }
   return out;
 }
@@ -484,16 +501,18 @@ function pageTraining() {
   const xi0 = bestXI(sq, fname, true), xi = trainXI(sq, xi0), fromFM = xi !== xi0, tName = ((S.tactic || {}).tactic || {}).name || "";
   const units = unitScores(xi);
   const tat = [...new Set(units.map(u => u.tat))];
-  const firstReal = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).find(x => !x.friendly), dReal = firstReal ? firstReal.days : null;
-  const days = daysToMatch(nx);
-  const mode = days == null || days > 10 || (isFriendly(nx.competition) && dReal != null && dReal > 21) ? "pre" : "match";
+  const { mode, days, dReal, firstReal, preStart } = trainMode(nx);
+  const preD = preStart ? fmtD(`${preStart.getFullYear()}-${String(preStart.getMonth() + 1).padStart(2, "0")}-${String(preStart.getDate()).padStart(2, "0")}`).slice(0, 5) : "";
+  const realTxt = firstReal ? `${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)}` : "";
   const tips = nx.opponent ? rivalTips(sq, S.opp || [], nx) : [];
   const prep = matchPrepFor(tips, nx);
   const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
   const old = sq.filter(p => (p.age || 0) >= 32), young = sq.filter(p => (p.age || 99) <= 23);
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
-  const lead = mode === "pre"
+  const lead = mode === "off"
+    ? `Próximo jogo oficial em ${nDias(dReal)} (${realTxt}). Até ${preD} é intertemporada: treino técnico e tático, desenvolvimento individual e carga física moderada, para o elenco evoluir sem acumular desgaste. A pré-temporada começa em ${preD}, 6 semanas antes da estreia, com carga física e de 4 a 6 amistosos. Até lá, um amistoso a cada duas semanas segura o ritmo de jogo (Portal → Calendário).`
+    : mode === "pre"
     ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}${dReal != null && dReal > 21 ? ` e estreia oficial em ${nDias(dReal)}` : ""}: semana de pré-temporada, com base física e entrosamento. O amistoso entra como jogo de ritmo, sem preparação específica. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
     : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
   const kp = `<div class="kpis">
@@ -503,11 +522,13 @@ function pageTraining() {
   </div>`;
   const planS = plan.flatMap(([, ss]) => ss), inPlan = new Set(planS.map(s => (SESSION[s] || [0, "dev"])[1]));
   const fisS = planS.find(s => (SESSION[s] || [])[1] === "fis");
-  const gridTip = mode === "pre"
+  const gridTip = mode === "off"
+    ? `Sem "${fmName("Heavy Conditioning")}" agora: com ${nDias(dReal)} até a estreia, carga pesada só gasta o elenco e aumenta o risco de lesão. Ela volta na pré-temporada, a partir de ${preD}. O fim de semana fica livre; num sábado com amistoso, o Radar já põe véspera leve e recuperação depois.`
+    : mode === "pre"
     ? (planS.includes("Heavy Conditioning") ? (dReal != null && dReal <= 14 ? `Faltam ${nDias(dReal)} para a estreia: já nesta semana troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.` : `A carga pesada é para agora${dReal != null ? `, com ${nDias(dReal)} até a estreia` : ""}. Nas duas últimas semanas antes dela, troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.`) : "Nas duas últimas semanas antes da estreia, aumente o tático.")
     : `Se houver dois jogos na semana, ${fisS ? `troque "${esc(fmName(fisS))}" por "${fmName("Recovery")}" e ` : ""}corte uma sessão tática.`;
   const grid = `<div class="card-plain week">
-    <div class="xi-top"><h2 class="card-title">Plano do Radar: ${mode === "pre" ? "semana de pré-temporada" : "semana do jogo"}</h2>
+    <div class="xi-top"><h2 class="card-title">Plano do Radar: ${mode === "off" ? "semana de intertemporada" : mode === "pre" ? "semana de pré-temporada" : "semana do jogo"}</h2>
       <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext", "match"].filter(c => inPlan.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
     <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
       ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
@@ -517,6 +538,7 @@ function pageTraining() {
     <h2 class="card-title">Por que essas sessões</h2>
     ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco ${fromFM ? "do seu time no FM" : "do time ideal"} (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
     ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
+      : mode === "off" ? `<div class="tip"><b>Desenvolvimento individual <span class="muted">· no FM: Desenvolvimento individual</span></b><p>Sem jogo, o treino rende mais em atributo: é a melhor época para evoluir o elenco${young.length ? `, principalmente os jovens (${young.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")})` : ""}. Confira o foco de cada um em Treino → Treino Individual.</p></div>`
       : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
   </div>`;

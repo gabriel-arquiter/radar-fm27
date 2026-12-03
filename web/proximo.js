@@ -90,33 +90,56 @@ function pageNext() {
 }
 
 // ---------- Busca global (topo, Ctrl+K): seu elenco primeiro, depois a base inteira ----------
+// Palavras em qualquer ordem e sem acento, no nome, clube, país ou posição ("ze paulo", "zag macae", "cabo verde gol").
+// Ordem: nome igual, nome que começa assim, palavras do nome que começam assim, nome que contém; depois mais minutos.
+const GS_RECENT = "radar.gsRecent";
+const gsKey = p => p._gs || (p._gs = { n: fold(p.name), h: " " + fold(`${p.name} ${p.club || ""} ${p.nation || ""} ${posShort(p.pos)} ${(PROFILES[p.group] || {}).short || ""}`).replace(/[^a-z0-9]+/g, " ") });
 function gSearchFind(q) {
-  const k = fold(q.trim()); if (k.length < 2) return [];
+  const toks = fold(q.trim()).split(/\s+/).filter(Boolean), k = toks.join(" "); if (k.length < 2) return [];
   const sq = squadPrepared(), mineUid = new Set(sq.map(p => p.uid).filter(Boolean));
-  const hit = p => fold(p.name).includes(k);
-  const a = sq.filter(hit).map(p => ({ p, mine: true }));
-  const b = (S.players || []).filter(p => !mineUid.has(p.uid) && (hit(p) || fold(p.club).includes(k))).sort((x, y) => (y.minutes || 0) - (x.minutes || 0)).slice(0, 12 - Math.min(a.length, 6)).map(p => ({ p, mine: false }));
-  return [...a.slice(0, 6), ...b];
+  // cada palavra digitada casa com o começo de uma palavra (nome, clube, país, posição); com 4+ letras vale em qualquer ponto
+  const rank = p => { const g = gsKey(p); if (!toks.every(t => g.h.includes(" " + t) || (t.length >= 4 && g.h.includes(t)))) return 0;
+    if (g.n === k) return 5; if (g.n.startsWith(k)) return 4;
+    const ws = g.n.split(/\s+/); if (toks.every(t => ws.some(w => w.startsWith(t)))) return 3;
+    return g.n.includes(k) ? 2 : 1; };
+  const a = sq.map(p => ({ p, mine: true, r: rank(p) })).filter(z => z.r).sort((x, y) => y.r - x.r);
+  const b = []; for (const p of S.players || []) { if (mineUid.has(p.uid)) continue; const r = rank(p); if (r) b.push({ p, mine: false, r }); }
+  b.sort((x, y) => y.r - x.r || (y.p.minutes || 0) - (x.p.minutes || 0));
+  const out = [...a.slice(0, 6), ...b.slice(0, 14 - Math.min(a.length, 6))]; out.total = a.length + b.length; return out;
+}
+function gsRecent() {
+  let u = []; try { u = JSON.parse(localStorage.getItem(GS_RECENT) || "[]"); } catch { }
+  const all = [...squadPrepared(), ...(S.players || [])];
+  return u.map(id => { const p = all.find(z => z.uid === id); return p ? { p, mine: !!(S.squad || []).find(z => z.uid === id) } : null; }).filter(Boolean);
+}
+function gsRemember(p) {
+  if (!p || !p.uid) return; let u = []; try { u = JSON.parse(localStorage.getItem(GS_RECENT) || "[]"); } catch { }
+  localStorage.setItem(GS_RECENT, JSON.stringify([p.uid, ...u.filter(x => x !== p.uid)].slice(0, 6)));
 }
 function gSearchInit() {
   const inp = $("gSearch"), box = $("gRes"); let sel = 0, res = [];
   const close = () => { box.hidden = true; inp.setAttribute("aria-expanded", "false"); };
   const draw = () => {
-    res = gSearchFind(inp.value);
-    if (!inp.value.trim()) { close(); return; }
-    box.innerHTML = res.length ? res.map((r, i) => { const p = r.p; return `<button role="option" class="g-it${i === sel ? " on" : ""}" aria-selected="${i === sel}" data-open="${p.idx}" data-gi="${i}">${face(p, "xs")}<span><b>${esc(p.name)}</b><small>${r.mine ? "Seu elenco" : esc(p.club || "Sem clube")} · ${esc(posShort(p.pos) || "")}${p.age ? ` · ${p.age} anos` : ""}</small></span></button>`; }).join("")
+    const empty = !inp.value.trim();
+    res = empty ? gsRecent() : gSearchFind(inp.value);
+    if (empty && !res.length) { close(); return; }
+    const item = (r, i) => { const p = r.p; return `<button role="option" class="g-it${i === sel ? " on" : ""}" aria-selected="${i === sel}" data-open="${p.idx}" data-gi="${i}">${face(p, "xs")}<span><b>${esc(p.name)}</b><small>${r.mine ? "Seu elenco" : esc(p.club || "Sem clube")} · ${esc(posShort(p.pos) || "")}${p.age ? ` · ${p.age} anos` : ""}${!r.mine && p.nation ? ` · ${esc(p.nation)}` : ""}</small></span></button>`; };
+    const nM = res.filter(r => r.mine).length;
+    box.innerHTML = res.length ? (empty ? `<p class="g-h">Abertos recentemente</p>${res.map(item).join("")}`
+      : `${nM ? `<p class="g-h">Seu elenco</p>${res.slice(0, nM).map(item).join("")}` : ""}${res.length > nM ? `<p class="g-h">Na base${res.total > res.length ? ` · ${res.length} de ${res.total.toLocaleString("pt-BR")}, os com mais minutos` : ""}</p>${res.slice(nM).map((r, j) => item(r, j + nM)).join("")}` : ""}`)
       : `<p class="g-none">${fold(inp.value.trim()).length < 2 ? "Digite pelo menos 2 letras." : `Ninguém com "${esc(inp.value.trim())}" no elenco nem na base.`}</p>`;
     box.hidden = false; inp.setAttribute("aria-expanded", "true");
   };
-  inp.addEventListener("input", () => { sel = 0; draw(); });
-  inp.addEventListener("focus", () => { if (inp.value.trim()) draw(); });
+  let tq = 0;
+  inp.addEventListener("input", () => { sel = 0; clearTimeout(tq); tq = setTimeout(draw, 70); });
+  inp.addEventListener("focus", () => draw());
   inp.addEventListener("keydown", e => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!res.length) return; sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + res.length) % res.length; draw(); }
-    else if (e.key === "Enter" && res[sel]) { e.preventDefault(); S.sel = res[sel].p.idx; close(); inp.blur(); renderSheet(); }
+    else if (e.key === "Enter" && res[sel]) { e.preventDefault(); gsRemember(res[sel].p); S.sel = res[sel].p.idx; close(); inp.blur(); renderSheet(); }
     else if (e.key === "Escape") { close(); inp.blur(); }
   });
   box.addEventListener("mousedown", e => e.preventDefault());   // não perde o foco antes do clique
-  box.addEventListener("click", () => { close(); inp.blur(); });  // o clique em [data-open] abre o jogador (handler global)
+  box.addEventListener("click", e => { const it = e.target.closest("[data-gi]"); if (it && res[+it.dataset.gi]) gsRemember(res[+it.dataset.gi].p); close(); inp.blur(); });  // o clique em [data-open] abre o jogador (handler global)
   inp.addEventListener("blur", () => setTimeout(close, 120));
 }
 

@@ -361,7 +361,7 @@ window.addEventListener("resize", () => requestAnimationFrame(declutter));
 function fitPairs() {
   const lists = [...document.querySelectorAll("#view [data-fit]")].filter(l => !l.dataset.fitOpen);
   const itemsOf = l => [...l.children].filter(x => x.matches(l.dataset.fitItem || "*"));
-  for (const l of lists) { itemsOf(l).forEach(x => x.style.display = ""); if (l._fitBtn) l._fitBtn.remove(); l._fitBtn = null; }
+  for (const l of lists) { l.style.display = ""; itemsOf(l).forEach(x => x.style.display = ""); if (l._fitBtn) l._fitBtn.remove(); l._fitBtn = null; }
   for (const l of lists) {
     let cell = l.closest(".card-plain"); if (!cell) continue;
     if (cell.parentElement.classList.contains("stack")) cell = cell.parentElement;
@@ -370,7 +370,7 @@ function fitPairs() {
     const sibs = [...grid.children].filter(s => s !== cell && s.offsetHeight && Math.abs(s.getBoundingClientRect().top - top) < 8);
     if (!sibs.length) continue;
     grid.style.alignItems = "start";
-    const target = Math.max(...sibs.map(s => s.offsetHeight)), items = itemsOf(l), min = +l.dataset.fit || 3;
+    const target = Math.max(...sibs.map(s => s.offsetHeight)), items = itemsOf(l), min = l.dataset.fit === "0" ? 0 : +l.dataset.fit || 3;
     if (cell.offsetHeight > target + 2 && items.length > min) {
       let btn = null;
       if (!("fitQuiet" in l.dataset)) {

@@ -153,6 +153,22 @@ function todoItems() {
   return L.sort((a, b) => ord[a.tone] - ord[b.tone]);
 }
 
+// Agenda até a estreia oficial (com o cartão "Antes de continuar" curto): fase de hoje, amistosos marcados,
+// início da pré-temporada, reta final e a estreia. Os itens opcionais saem primeiro quando falta altura.
+function seasonAgenda() {
+  const { mode, dReal, firstReal, preStart } = trainMode((S.status || {}).next || {});
+  if (!firstReal || dReal == null || dReal <= 7) return "";
+  const today = gameDay(), iso = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  const R = [[0, iso(today), mode === "off" ? "Intertemporada" : "Pré-temporada", mode === "off" ? "Técnico, tático e desenvolvimento; físico moderado" : "Carga física, entrosamento e amistosos", false]];
+  for (const x of ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => x.friendly && x.days >= 0 && x.days < dReal))
+    R.push([x.days, x.f.day, `Amistoso: ${x.opp}`, x.home ? "Em casa" : "Fora", true]);
+  if (mode === "off" && preStart) R.push([Math.round((preStart - today) / 864e5), iso(preStart), "Começa a pré-temporada", "Carga física e de 4 a 6 amistosos até a estreia", false]);
+  if (dReal > 14) { const f = new Date(firstReal.d); f.setDate(f.getDate() - 14); R.push([dReal - 14, iso(f), "Reta final", "Menos físico, mais tático e bola parada", true]); }
+  R.push([dReal, firstReal.f.day, `Estreia: ${firstReal.opp}`, `${firstReal.home ? "Casa" : "Fora"} · ${compPt(firstReal.comp)}`, false]);
+  R.sort((a, b) => a[0] - b[0]);
+  return `<div class="do-ag" data-fit="0" data-fit-item=".ag-r.opt" data-fit-quiet><small>Até a estreia · ${nDias(dReal)}</small>${R.map(([n, day, t, w, opt]) => `<a class="ag-r${opt ? " opt" : ""}" href="${/^Estreia|^Amistoso/.test(t) ? "#proximo" : "#treino"}">
+    <span class="ag-d"><b>${n === 0 ? "Hoje" : fmtD(day).slice(0, 5)}</b><small>${n === 0 ? fmtD(day).slice(0, 5) : `em ${n} dias`}</small></span><span class="ag-t"><b>${esc(t)}</b><small>${esc(w)}</small></span></a>`).join("")}</div>`;
+}
 function todoCard() {
   const all = todoItems(); if (!(S.squad || []).length) return "";
   const dn = doneIds(), open = all.filter(x => !dn.has(x.id)), done = all.filter(x => dn.has(x.id));
@@ -164,7 +180,8 @@ function todoCard() {
       <span class="muted">${open.length ? `${open.length} para fazer` : "nada pendente"}${done.length ? ` · ${done.length} feita${done.length === 1 ? "" : "s"} hoje` : ""}</span></div>
     ${open.length ? `<ol class="do-list">${top.map(x => row(x)).join("")}</ol>` : `<p class="do-ok"><b>Tudo em dia.</b> Pode continuar no FM: escalação, treino, contratos e adversário estão como o Radar sugere.</p>`}
     ${more.length ? foldSec("do-mais", `Mais ${more.length} ${more.length === 1 ? "item" : "itens"}`, `<ol class="do-list">${more.map(x => row(x)).join("")}</ol>`) : ""}
-    ${done.length ? foldSec("do-feitos", `Feitas hoje (${done.length})`, `<ol class="do-list">${done.map(x => row(x, true)).join("")}</ol>`) : ""}</section>`;
+    ${done.length ? foldSec("do-feitos", `Feitas hoje (${done.length})`, `<ol class="do-list">${done.map(x => row(x, true)).join("")}</ol>`) : ""}
+    ${open.length <= 2 ? seasonAgenda() : ""}</section>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-todo]"); if (!b) return;
@@ -190,7 +207,9 @@ function formCard() {
   const sum = k => R.reduce((a, r) => a + r[k], 0);
   const xf = sum("xf") / n, xa = sum("xa") / n, gf = sum("f") / n, ga = sum("a") / n;
   // o que os números pedem
-  const read = gf + 0.4 < xf ? `Cria ${x2(xf)} de xG por jogo e marca ${x2(gf)}: as chances existem, falta finalizar.`
+  const shotsOf = r => ((r.m.sides[r.m.mine] || {}).shots || {}), nSh = R.reduce((a, r) => a + (shotsOf(r).ShotAttempts || 0), 0), nOn = R.reduce((a, r) => a + (shotsOf(r).ShotsOnTarget || 0), 0);
+  const aim = nSh ? nOn / nSh : null;
+  const read = gf + 0.4 < xf ? `Cria ${x2(xf)} de xG por jogo e marca ${x2(gf)}. ${aim != null && aim >= 0.4 ? `Pontaria não falta (${nOn} de ${nSh} finalizações no alvo): os goleiros deles estão pegando; finalize de mais perto.` : aim != null && aim < 0.3 ? `Falta pontaria: ${nOn} de ${nSh} finalizações no alvo.` : "As chances existem; os gols vêm se o time mantiver a produção."}`
     : ga > xa + 0.4 ? `Sofre ${x2(ga)} gols por jogo com só ${x2(xa)} de xG contra: o goleiro e a última linha estão pagando caro.`
     : xa > xf ? `O adversário cria mais (${x2(xa)} × ${x2(xf)} de xG): o time precisa ficar mais com a bola ou se proteger melhor.`
     : xf >= 1.5 && xa <= 0.8 ? `Domina os jogos: ${x2(xf)} de xG a favor e ${x2(xa)} contra por jogo.`
