@@ -707,6 +707,29 @@ public class Engine
         }
     }
 
+    // O código do clube é um campo em dois níveis que às vezes não chega (jogo ocupado). Sem ele a tela perde
+    // o escudo: completa com o último código visto (elenco anterior ou o guardado no PC) e guarda o novo quando vier.
+    void FillClubUid(List<Dictionary<string, object>> list)
+    {
+        object cu = list.Select(r => r.TryGetValue("clubUid", out var v) ? v : null).FirstOrDefault(v => v != null);
+        if (cu != null)
+        {
+            try { if (Notes.Get(HumanClub, HumanName, "meta") is var m && !m.Contains($"\"clubUid\":{Convert.ToString(cu, CultureInfo.InvariantCulture)}")) Notes.Set(HumanClub, HumanName, "meta", "clubUid", Convert.ToString(cu, CultureInfo.InvariantCulture)); } catch { }
+            return;
+        }
+        cu = Squad.Select(r => r.TryGetValue("clubUid", out var v) ? v : null).FirstOrDefault(v => v != null);
+        if (cu == null)
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(Notes.Get(HumanClub, HumanName, "meta"));
+                if (doc.RootElement.TryGetProperty("clubUid", out var e) && e.TryGetDouble(out var d)) cu = d;
+            }
+            catch { }
+        }
+        if (cu != null) foreach (var r in list) if (!r.ContainsKey("clubUid")) r["clubUid"] = cu;
+    }
+
     void Finish(Batch c)
     {
         if (c.Prefix == "radar.sq")
@@ -722,6 +745,7 @@ public class Engine
                 if (Squad.Count > 0) return;
             }
             else squadTries = 0;
+            FillClubUid(list);
             Squad = list;
             SquadRev++;
             LeagueRequested = true;

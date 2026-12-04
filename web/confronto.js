@@ -116,12 +116,14 @@ function matchModel(P, O, nx, home, days) {
   let adj = 0;
   if (myC != null && opC != null) adj += (myC - opC) / 100;
   if (mySh != null && opSh != null) adj += (mySh - opSh) / 200;
-  const h = home ? .12 : -.12, lm = 1.3 * Math.exp(d + adj + h), lo = 1.3 * Math.exp(-d - adj - h);
+  const h = home ? .12 : -.12, rawLm = 1.3 * Math.exp(d + adj + h), rawLo = 1.3 * Math.exp(-d - adj - h);
+  // calibragem pelo placar de acertos: o modelo corrige o próprio viés de gols depois de jogos conferidos
+  const K = typeof predCalib === "function" ? predCalib() : { f: 1, a: 1, n: 0 }, lm = rawLm * K.f, lo = rawLo * K.a;
   let pW = 0, pD = 0, pL = 0; const sc = [];
   for (let i = 0; i <= 7; i++) for (let j = 0; j <= 7; j++) { const p = poissonP(lm, i) * poissonP(lo, j); sc.push([i, j, p]); if (i > j) pW += p; else if (i === j) pD += p; else pL += p; }
   const t = pW + pD + pL; pW /= t; pD /= t; pL /= t;
   sc.sort((a, b) => b[2] - a[2]);
-  return { mode, myL, opL, opN, myC, opC, mySh, opSh, lm, lo, pW, pD, pL, top: sc.slice(0, 3) };
+  return { mode, myL, opL, opN, myC, opC, mySh, opSh, lm, lo, rawLm, rawLo, calib: K, pW, pD, pL, top: sc.slice(0, 3) };
 }
 
 // ===== Bola parada =====

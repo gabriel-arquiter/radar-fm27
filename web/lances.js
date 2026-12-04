@@ -23,7 +23,7 @@ const lcPl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Qual página ganha a faixa (Próximo jogo e Time usam a faixa de respostas, que já sai neste formato)
 function lancesFor(page) {
-  try { predSave(); } catch (e) { console.warn("previsão", e); }
+  try { predSync(); predSave(); } catch (e) { console.warn("previsão", e); }
   const f = LANCES[page] || (["moneyball", "contratos", "jovens", "observados"].includes(page) ? () => lcList(page) : null);
   if (!f) return "";
   const items = f(); return items && items.length ? lancesBand(items) : "";
@@ -220,17 +220,41 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
 // A previsão fica gravada até o jogo aparecer nas partidas lidas; a última leitura antes do jogo é a que vale.
 const predKey = () => `radar.pred.${S.status.club || ""}`;
 function predLoad() { try { return JSON.parse(localStorage.getItem(predKey()) || "{}") || {}; } catch { return {}; } }
-function predMatchOf(p) { return (S.matches || []).find(m => m.mine && m.day === p.day); }
+// Cópia no PC (plugin 2.25+): a tela lê de lá ao abrir e grava cada previsão nova nos dois lugares.
+// Plugin antigo (o FM ainda não reiniciou): /api/kv não existe e fica só o navegador.
+function kvSet(ns, k, v) { return fetch(`/api/kv/${ns}/set/${encodeURIComponent(k)}/${encodeURIComponent(v == null ? "" : JSON.stringify(v))}`, { headers: { "X-Radar": "1" } }).then(r => r.ok).catch(() => false); }
+function predSync() {
+  const club = S.status.club; if (!club || S._predSync === club) return; S._predSync = club;
+  fetch("/api/kv/pred").then(r => r.ok ? r.json() : null).then(srv => {
+    if (!srv || typeof srv !== "object") return;
+    S._kvOk = true;
+    const loc = predLoad(), all = { ...loc, ...srv };
+    try { localStorage.setItem(predKey(), JSON.stringify(all)); } catch { }
+    for (const k of Object.keys(loc)) if (!srv[k]) kvSet("pred", k, loc[k]);   // leva para o PC o que só estava no navegador
+    if (Object.keys(srv).some(k => !loc[k])) render();
+  }).catch(() => {});
+}
+// o jogo da previsão: mesmo dia, ou até 2 dias de diferença contra o mesmo adversário (o FM às vezes remarca)
+function predMatchOf(p) {
+  const ms = (S.matches || []).filter(m => m.mine && m.day);
+  return ms.find(m => m.day === p.day && (!p.opp || (m.mine === "home" ? m.away : m.home) === p.opp))
+    || (p.opp ? ms.find(m => (m.mine === "home" ? m.away : m.home) === p.opp && Math.abs(dayDiff(m.day, p.day)) <= 2) : null);
+}
 function predSave() {
-  const nx = S.status.next || {}; if (!nx.opponent) return;
+  const nx = S.status.next || {}; if (!nx.opponent || S.status.live) return;   // durante a partida a previsão fica congelada
   let C = null; try { C = cxData(); } catch { return; }
   if (!C || !C.M || !C.x || !C.x.f || !C.x.f.day) return;
   const day = C.x.f.day, k = `${day}|${C.x.opp}`, P = predLoad();
-  if (predMatchOf({ day })) return;                       // jogo já jogado: a previsão fica congelada
+  if (predMatchOf({ day, opp: C.x.opp })) return;          // jogo já jogado: a previsão fica congelada
+  // jogo remarcado: a previsão antiga do mesmo adversário (até 2 dias de diferença, ainda sem resultado) sai
+  let removed = false;
+  for (const [ok, op] of Object.entries(P)) if (ok !== k && op.opp === C.x.opp && Math.abs(dayDiff(op.day, day)) <= 2 && !predMatchOf(op)) { delete P[ok]; removed = true; if (S._kvOk) kvSet("pred", ok, null); }
   const M = C.M, top = M.top && M.top[0] ? [M.top[0][0], M.top[0][1]] : null;
-  const rec = { day, opp: C.x.opp, home: !!C.home, w: +M.pW.toFixed(3), d: +M.pD.toFixed(3), l: +M.pL.toFixed(3), top, mode: M.mode, at: S.status.gameDate || "" };
-  const old = P[k]; if (old && old.w === rec.w && old.d === rec.d && JSON.stringify(old.top) === JSON.stringify(rec.top)) return;
-  P[k] = rec;
+  const rec = { day, opp: C.x.opp, home: !!C.home, w: +M.pW.toFixed(3), d: +M.pD.toFixed(3), l: +M.pL.toFixed(3), top, mode: M.mode, at: S.status.gameDate || "",
+    lm: M.rawLm != null ? +M.rawLm.toFixed(3) : null, lo: M.rawLo != null ? +M.rawLo.toFixed(3) : null };
+  const old = P[k], same = old && old.w === rec.w && old.d === rec.d && old.lm === rec.lm && JSON.stringify(old.top) === JSON.stringify(rec.top);
+  if (same && !removed) return;
+  if (!same) { P[k] = rec; if (S._kvOk) kvSet("pred", k, rec); }
   const ks = Object.keys(P).sort(); while (ks.length > 120) delete P[ks.shift()];   // guarda as últimas 120
   try { localStorage.setItem(predKey(), JSON.stringify(P)); } catch { }
 }
@@ -251,5 +275,65 @@ function predLance() {
   const hit = R.filter(r => r.hit).length, ex = R.filter(r => r.exact).length, last = R[0];
   return { k: `Previsões do Radar · ${R.length} jogo${R.length === 1 ? "" : "s"}`, tone: hit / R.length >= .5 ? "pro" : "warn", n: `${hit}<sup>/${R.length}</sup>`,
     v: `acertos do resultado${ex ? ` · ${ex} placar${ex === 1 ? "" : "es"} exato${ex === 1 ? "" : "s"}` : ""}`,
-    why: `Último: contra o ${esc(last.p.opp)} o Radar deu ${PRED_TXT[last.pick]} (${Math.round(100 * last.p[last.pick])}%)${last.p.top ? `, placar mais provável ${last.p.top[0]}×${last.p.top[1]}` : ""}; deu ${last.gf}×${last.ga}.${last.hit ? " Acertou." : ` O ${PRED_TXT[last.real]} tinha ${Math.round(100 * last.prob)}%.`}` };
+    why: `${(() => { const K = predCalib(); return K.n >= 3 && (Math.abs(K.f - 1) >= .03 || Math.abs(K.a - 1) >= .03) ? `Ajustado ao seu save: gols seus ×${nf(K.f, 2)}, deles ×${nf(K.a, 2)}. ` : ""; })()}Último: contra o ${esc(last.p.opp)} o Radar deu ${PRED_TXT[last.pick]} (${Math.round(100 * last.p[last.pick])}%)${last.p.top ? `, placar mais provável ${last.p.top[0]}×${last.p.top[1]}` : ""}; deu ${last.gf}×${last.ga}.${last.hit ? " Acertou." : ` O ${PRED_TXT[last.real]} tinha ${Math.round(100 * last.prob)}%.`}` };
+}
+
+// ===== Oportunidades do mercado (Hoje) =====
+// Para as 3 vagas mais fracas do seu time: quem está sem clube, quem já aceita pré-contrato e quem apareceu
+// ou subiu desde o dia anterior do jogo (foto guardada a cada dia), sempre dentro do orçamento.
+const mktKey = () => `radar.mkt.${S.status.club || ""}`;
+function oppsData() {
+  const X = lcXI(); if (!X || !S.players.length) return null;
+  const cap = Math.max(...X.sq.map(p => p.wage || 0), 1), weak = weakSlots(X.xi).list.slice(0, 3);
+  if (!weak.length) return { items: [], weak };
+  const m6 = plusMonths(gameDay(), 6), day = S.status.gameDate || "";
+  let snap = {}; try { snap = JSON.parse(localStorage.getItem(mktKey()) || "{}") || {}; } catch { }
+  if (snap.day !== day) { snap = { day, prev: snap.cur || null, cur: {} }; }
+  const prev = snap.prev, seen = new Set(), items = [];
+  for (const w of weak) {
+    const pool = scoreGroup(w.g, 900, true).filter(p => !p.mine && (p.age ?? 99) <= 30 && p.score >= 62 && (!(p.wage > 0) || p.wage <= cap * 1.3));
+    const top = pool.slice().sort((a, b) => b.cb - a.cb || b.score - a.score).slice(0, 10);
+    for (const p of pool) {
+      const end = parseDate(p.contractEnd), free = !p.club || /sem clube/i.test(p.club), pre = !free && end && end <= m6;
+      const old = prev && prev[p.uid], isNew = prev && top.includes(p) && old == null, up = prev && old != null && p.score - old >= 4;
+      snap.cur[p.uid] = Math.round(p.score);
+      if (seen.has(p.uid) || !(free || pre || isNew || up)) continue;
+      seen.add(p.uid);
+      const kind = free ? ["Sem clube", "pro", "Assina hoje, sem pagar transferência."] : pre ? ["Pré-contrato", "pro", `Contrato até ${p.contractEnd}: dá para acertar agora e levar de graça no fim.`]
+        : up ? ["Subiu", "warn", `Índice ${old} → ${Math.round(p.score)} desde ontem no jogo.`] : ["Novo no radar", "nt", "Entrou hoje entre os melhores custo-benefício da vaga."];
+      items.push({ p, w, kind, rank: (free ? 0 : pre ? 1 : up ? 2 : 3) * 1000 - p.score });
+    }
+  }
+  try { localStorage.setItem(mktKey(), JSON.stringify(snap)); } catch { }
+  const per = {}, pick = items.sort((a, b) => a.rank - b.rank).filter(x => (per[x.w.g] = (per[x.w.g] || 0) + 1) <= 2);   // no máximo 2 por vaga
+  return { items: pick.slice(0, 6), weak, first: !prev };
+}
+function oppsCard() {
+  const D = oppsData(); if (!D || !D.weak.length) return "";
+  const slot = w => `${(PROFILES[w.g] || {}).short || w.g}`;
+  const rows = D.items.map(({ p, w, kind }) => `<button class="op-r" data-open="${p.idx}">${face(p, "sm")}
+    <span class="op-n"><b>${esc(p.name)}</b><small>${crest(p.clubUid, "xs")}${esc(p.club || "Sem clube")} · ${p.age} anos · ${p.wage > 0 ? money(p.wage) : "sem salário"}</small><small class="op-w">${esc(kind[2])}</small></span>
+    <span class="op-t"><span class="why ${kind[1] === "pro" ? "pro" : kind[1] === "warn" ? "con" : ""}">${esc(kind[0])}</span><small>para ${esc(slot(w))}</small></span>
+    <span class="score-pill">${Math.round(p.score)}</span></button>`).join("");
+  return `<div class="card-plain op" style="margin-top:16px"><div class="xi-top"><h2 class="card-title">Oportunidades do mercado</h2>
+    <span class="muted">para ${D.weak.map(w => esc((SLOT_NAME[w.g] || w.g).toLowerCase())).join(", ")} · no seu orçamento</span></div>
+    ${rows || `<p class="muted">Nada novo hoje: ninguém sem clube, em fim de contrato ou subindo nessas vagas.${D.first ? " A partir de amanhã no jogo, o Radar também mostra quem apareceu ou subiu desde o dia anterior." : ""}</p>`}
+    <p class="note">No FM: ficha do jogador → Transferência → Fazer proposta (ou Contrato → Oferecer contrato, para quem está sem clube ou em pré-contrato).</p></div>`;
+}
+
+// Calibragem: gols reais ÷ gols esperados pelo modelo cru, nos jogos conferidos. Puxada para 1 com poucos
+// jogos (peso n/(n+8)) e presa entre 0,75 e 1,30: o modelo aprende com o save sem sair do razoável.
+function predCalib() {
+  const day = S.status.gameDate || "", key = `${day}|${(S.matches || []).length}`;
+  if (S._calib && S._calib.key === key) return S._calib.v;
+  let v = { f: 1, a: 1, n: 0 };
+  try {
+    const R = predScore().filter(r => r.p.lm > 0 && r.p.lo > 0), n = R.length;
+    if (n >= 3) {
+      const gf = R.reduce((s, r) => s + r.gf, 0), ga = R.reduce((s, r) => s + r.ga, 0), ef = R.reduce((s, r) => s + r.p.lm, 0), ea = R.reduce((s, r) => s + r.p.lo, 0);
+      const w = n / (n + 8), clamp = x => Math.max(.75, Math.min(1.3, x));
+      v = { f: clamp(1 + w * (gf / ef - 1)), a: clamp(1 + w * (ga / ea - 1)), n, gf, ga, ef, ea };
+    }
+  } catch { }
+  S._calib = { key, v }; return v;
 }

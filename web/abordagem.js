@@ -243,7 +243,8 @@ function fxOdds(x, isNext) {
   if (lm == null) {
     const f = x.f, a = +(x.home ? f.homeRep : f.awayRep) || 0, b = +(x.home ? f.awayRep : f.homeRep) || 0;
     const d = a && b ? -.35 * Math.log(b / a) : 0, h = x.home ? .12 : -.12;
-    lm = 1.3 * Math.exp(d + h); lo = 1.3 * Math.exp(-d - h);
+    const K = typeof predCalib === "function" ? predCalib() : { f: 1, a: 1 };
+    lm = 1.3 * Math.exp(d + h) * K.f; lo = 1.3 * Math.exp(-d - h) * K.a;
   }
   const dist = {}; let pW = 0, pD = 0, pL = 0, top = [0, 0, 0];
   for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {

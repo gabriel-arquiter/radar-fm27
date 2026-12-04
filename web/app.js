@@ -65,6 +65,7 @@ const PAGES = {
   minutagem: { thin: "Rodízio e", bold: "minutagem" },
   partidas: { thin: "Análise das", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
+  painel: { thin: "Painel", bold: "ao vivo" },
   proximo: { thin: "Próximo", bold: "jogo" },
   mercado: { thin: "Plano de", bold: "mercado" },
   financas: { thin: "Folha e", bold: "contratos" },
@@ -224,7 +225,7 @@ async function poll() {
     // calendário e tabela relidos
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
-    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
+    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
     // partida nova lida
@@ -535,6 +536,7 @@ function render() {
   const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : groupOfPage(S.page) || S.page;
   document.querySelectorAll(".navpill a").forEach(a => a.classList.toggle("on", a.dataset.page === navPage));
   const v = $("view");
+  document.body.classList.toggle("hud-mode", S.page === "painel");
   // uma página que quebre não derruba o Radar: mostra o aviso com o erro e o resto continua
   let html = "";
   try {
@@ -546,6 +548,7 @@ function render() {
     else if (S.page === "evolucao") html = pageEvolution();
     else if (S.page === "partidas") html = pageMatches();
     else if (S.page === "aovivo") html = pageLive();
+    else if (S.page === "painel") html = pageHud();
     else if (S.page === "proximo") html = pageNext();
     else if (S.page === "mercado") html = pageMarket();
     else if (S.page === "minutagem") html = pageMinutes();
@@ -614,7 +617,7 @@ function pageHome() {
           <span class="t-s"><span>${best ? esc(best.club || "") : ""}${best && weakLeague(best) ? ` <small class="t-w">liga fraca</small>` : ""}</span><b>${best ? Math.round(best.score) : ""}</b></span></button>`;
       }).join("")}</div>`;
   }
-  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${(() => { const t = todoCard(), f = formCard(); return t || f ? `<div class="home-top${f ? "" : " one"}">${t}${f}</div>` : ""; })()}${body}`;
+  return `<section class="hero"><div>${hero("inicio", st.club ? `${st.club}${st.gameDate ? ` · ${st.gameDate}` : ""}` : "")}</div></section>${liveBanner()}${(() => { const t = todoCard(), f = formCard(); return t || f ? `<div class="home-top${f ? "" : " one"}">${t}${f}</div>` : ""; })()}${S.players.length ? (() => { try { return oppsCard(); } catch (e) { console.warn("oportunidades", e); return ""; } })() : ""}${body}`;
 }
 
 // Dois cartões lado a lado só quando os dois têm conteúdo; senão, um embaixo do outro, cada um na largura toda
@@ -1069,6 +1072,7 @@ function init() {
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) applyTraining(true); return; }
     const sw = t.closest("[data-swap]"); if (sw) { S.trainOff = S.trainOff || new Set(); sw.checked ? S.trainOff.delete(sw.dataset.swap) : S.trainOff.add(sw.dataset.swap); S.trainConfirm = false; render(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    if (t.closest("[data-lvntf]")) { lvToggleNotify(); return; }
     if (t.closest("[data-lvsnd]")) { const on = !lvSoundOn(); localStorage.setItem(LV_SND, on ? "1" : "0"); if (on) lvBeep(); render(); return; }
     const lvs = t.closest("[data-lvsort]"); if (lvs) { const k = lvs.dataset.lvsort; S.lvDir = S.lvSort === k ? -(S.lvDir || -1) : -1; S.lvSort = k; render(); return; }
     const tph = t.closest("[data-tph]"); if (tph) { switchPhase(tph.dataset.tph, "tph"); return; }

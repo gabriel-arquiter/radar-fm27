@@ -107,6 +107,7 @@ public class Server
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
                 else if ((url.StartsWith("/api/train/apply/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 else res = Route(url);
                 var (status, type, body) = res;
                 // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
@@ -125,6 +126,21 @@ public class Server
             }
             catch { }
         }
+    }
+
+    // /api/kv/<ns>                     → o dicionário inteiro desse espaço
+    // /api/kv/<ns>/set/<chave>/<valor>  → grava (chave e valor codificados em separado; valor vazio apaga). Só da própria página.
+    (string, string, byte[]) Kv(string target, string head)
+    {
+        var parts = target.Split('?')[0].Split('/');   // "", "api", "kv", ns, ["set", chave, valor]
+        var bad = ("400 Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("pedido inválido"));
+        if (parts.Length < 4 || !Notes.ValidNs(parts[3])) return bad;
+        string club = engine.HumanClub, mgr = engine.HumanName;
+        if (parts.Length == 4) return ("200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Notes.Get(club, mgr, parts[3])));
+        if (parts.Length != 7 || parts[4] != "set") return bad;
+        if (Header(head, "X-Radar") != "1") return ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+        bool ok = Notes.Set(club, mgr, parts[3], Uri.UnescapeDataString(parts[5]), Uri.UnescapeDataString(parts[6]));
+        return ok ? Json(new { ok = true }) : bad;
     }
 
     static string ReadHead(NetworkStream s)
