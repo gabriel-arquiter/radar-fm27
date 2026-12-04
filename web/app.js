@@ -543,6 +543,8 @@ function render() {
   else v.innerHTML = pageList(S.page);
   // páginas de um grupo sem abas próprias (Adversário, Partidas, Data Hub, Finanças): as abas do grupo entram depois do título
   if (groupOfPage(S.page) && !v.querySelector(".subtabs")) { const h = v.querySelector(".hero"); if (h) h.insertAdjacentHTML("afterend", groupTabs()); }
+  // faixa "Radar vê": os 3 lances da página, logo abaixo das abas
+  try { const lc = lancesFor(S.page); if (lc) { const t = v.querySelector(".subtabs") || v.querySelector(".hero"); if (t) t.insertAdjacentHTML("afterend", lc); } } catch (e) { console.warn("lances", e); }
   if (!S._foldHook) { S._foldHook = 1; document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-fold]")) { S.folds = S.folds || {}; S.folds[d.dataset.fold] = d.open; } }, true); }
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
   requestAnimationFrame(declutter);

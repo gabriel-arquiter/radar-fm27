@@ -24,7 +24,7 @@ function foldSec(key, title, html, sub = "") {
 // Faixa de respostas: 1 a 4 linhas grandes, cada uma um verbo, nomes e o motivo curto
 function answerStrip(items) {
   const list = items.filter(Boolean); if (!list.length) return "";
-  return `<section class="answers" aria-label="Resumo">${list.map(i => `<div class="ans ${i.tone || ""}"><span class="ans-k">${esc(i.k)}</span><b class="ans-v">${i.v}</b>${i.why ? `<span class="ans-w">${i.why}</span>` : ""}</div>`).join("")}</section>`;
+  return lancesBand(list.map(i => ({ ...i, tone: i.tone === "ok" ? "pro" : i.tone })), { max: 4, cls: "lc-ans" });
 }
 
 function pageNext() {

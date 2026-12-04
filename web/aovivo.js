@@ -295,20 +295,25 @@ function lvLastMatch() {
   const res = a > b ? "Vitória" : a < b ? "Derrota" : "Empate";
   return `<a class="card-plain lv-last" href="#partidas"><small>Último jogo</small><b>${res} ${a}×${b} contra o ${esc(me === "home" ? m.away : m.home)}</b><span class="muted">${[compPt(m.comp), m.day ? fmtD(m.day) : ""].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m[me + "Xg"] || 0)} × ${x2(m[op + "Xg"] || 0)}</span><span class="btn">Ver a análise<svg><use href="#i-arrow"/></svg></span></a>`;
 }
+// Números do placar na ordem casa × fora, com o seu lado em destaque
+function lvPair(mine, theirs, label, homeMine) {
+  const m = `<b>${mine}</b>`, t = `<em>${theirs}</em>`;
+  return `<span>${homeMine ? m : t}<i>×</i>${homeMine ? t : m}<small>${label}</small></span>`;
+}
 function pageLive() {
   const L = S.live || {};
   if (!S.live && ((S.status && S.status.live) || !S._liveTried)) { S._liveTried = 1; getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
   if (!L.live && !L.ended && L.matchStatePeriod !== "FullTime") return `<section class="hero"><div>${hero("aovivo", "Durante a partida no FM, esta tela vira o seu banco de reservas: quem está por cima, quem vai cansar e quando, e as decisões do momento.")}</div></section>
     ${stateCard("Nenhum jogo agora", "Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos.")}
     ${lvLastMatch()}`;
-  const M = liveModel(L), hUid = L["homeTeam.UniqueId"], aUid = L["awayTeam.UniqueId"];
+  const M = liveModel(L), hUid = L["homeTeam.UniqueId"], aUid = L["awayTeam.UniqueId"], homeMine = L.isHomeTeamHuman !== false;
   const top = M.w10.myXg - M.w10.opXg, mood = M.hist.length < 3 || M.ft ? "" : top >= 0.15 ? `<span class="lv-mood me">Últimos 10': você por cima</span>` : top <= -0.15 ? `<span class="lv-mood op">Últimos 10': eles por cima</span>` : `<span class="lv-mood">Últimos 10': equilibrado</span>`;
   const bar = `<div class="card-plain lv-bar">
-    <div class="lv-team">${hUid ? crest(hUid) : ""}<b>${esc(L.matchHomeTeamName || "")}</b></div>
+    <div class="lv-team h">${hUid ? crest(hUid) : ""}<b>${esc(L.matchHomeTeamName || "")}</b></div>
     <div class="lv-mid"><div class="lv-num">${L.matchHomeScore ?? 0}<span>×</span>${L.matchAwayScore ?? 0}</div>
       <div class="lv-clock">${M.ft ? "Fim de jogo" : `<i class="lv-dot on"></i>${esc(L.matchTime || "")} · ${esc(LV_PERIOD[M.period] || M.period)}`}</div></div>
     <div class="lv-team r">${aUid ? crest(aUid) : ""}<b>${esc(L.matchAwayTeamName || "")}</b></div>
-    <div class="lv-kpis"><span><b>${x2(M.myXg)}</b> × ${x2(M.opXg)}<small>xG</small></span><span><b>${lvSum(M.me, "shots")}</b> × ${lvSum(M.them, "shots")}<small>finalizações</small></span><span><b>${lvSum(M.me, "sot")}</b> × ${lvSum(M.them, "sot")}<small>no alvo</small></span><span><b>${M.used}</b><small>trocas feitas</small></span>${mood}</div></div>`;
+    <div class="lv-kpis">${lvPair(x2(M.myXg), x2(M.opXg), "xG", homeMine)}${lvPair(lvSum(M.me, "shots"), lvSum(M.them, "shots"), "finalizações", homeMine)}${lvPair(lvSum(M.me, "sot"), lvSum(M.them, "sot"), "no alvo", homeMine)}<span><b>${M.used}</b><small>trocas feitas</small></span>${mood}</div></div>`;
   const dec = M.ft ? liveSummary(M) : liveDecisions(M), main = M.ft ? dec : dec.slice(0, 3), rest = M.ft ? [] : dec.slice(3);
   const card = (x, big) => `<div class="lv-d ${x.tone}${big ? " lv-big" : ""}"><b>${x.title}</b>${x.how ? `<span class="lv-how">${x.how}</span>` : ""}<p>${x.why}</p></div>`;
   const decHtml = `<div class="card-plain lv-dec"><h2 class="card-title">${M.ft ? "Resumo do jogo" : "Decida agora"}</h2>
