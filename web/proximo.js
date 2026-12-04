@@ -87,9 +87,14 @@ function pageNext() {
     <div class="nx-xi">${list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)).map(p => { const f = F.get(p), st = FIT_ST[f.st]; return `<button class="nx-p" data-open="${p.idx}">${face(p, "sm")}<span class="nx-t"><b>${esc(shortName(p.name))}</b><small>${posTxt(p)}${f.cond != null ? ` · ${Math.round(f.cond)}%` : ""}</small></span><span class="nx-st" style="--c:${st[1]}">${esc(st[0])}</span></button>`; }).join("")}</div></div>`;
   const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter((x, i) => !/^Mande observar/.test(x[0]) && !(i === 0 && usedTip)).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `${oppFacts()}<p class="note">${known < 5 ? "Sem atributos deles ainda: abra o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) e as dicas por setor aparecem aqui." : "Sem leitura do adversário ainda."}</p>`}
     <a class="btn" href="#adversario">Ver o adversário em detalhe<svg><use href="#i-arrow"/></svg></a></div>`;
-  const nextCards = `<div class="home-grid astart">${xiCard}${tipsCard}</div>`;
+  void tipsCard;
   let apC = "", cal = ""; try { apC = approachCard(); cal = plan5Card(); } catch (e) { console.warn("abordagem", e); cal = calendarCard(); }
-  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + (apC ? `<div style="margin-bottom:16px">${apC}</div>` : "") + nextCards + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
+  // raio-x do confronto: previsão, 11 provável deles, duelos, bola parada e roteiro
+  let C = null; try { C = cxData(); } catch (e) { console.warn("confronto", e); }
+  const cx = f => { try { return C ? f(C) : ""; } catch (e) { console.warn("confronto", e); return ""; } };
+  const rx = cx(rxCard), oxc = cx(oppXICard), duc = cx(duelsCard), spc = cx(setPieceCard), gsc = cx(scriptCard);
+  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + rx + `<div style="margin-top:16px">${ans}</div>` + (apC ? `<div>${apC}</div>` : "")
+    + pair(oxc, !!oxc, duc, !!duc) + pair(xiCard, true, spc, !!spc) + (gsc ? `<div style="margin-top:16px">${gsc}</div>` : "") + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
 }
 
 // ---------- Busca global (topo, Ctrl+K): seu elenco primeiro, depois a base inteira ----------

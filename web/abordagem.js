@@ -114,10 +114,12 @@ function apEval(x, o = {}) {
   const sc = {}, why = {}, facts = [];
   for (const a of APPROACHES) { sc[a.k] = a.base; why[a.k] = []; }
   const add = (k, v, t) => { sc[k] += v; why[k].push([v, t]); };
-  const opp = x.opp, even = o.isNext && fmEven();
-  const lr = even ? 0 : Math.log2(Math.max(.05, x.r || 1));
-  // força: reputação com o mando; no próximo jogo, se o FM diz que os elencos se equivalem, vale isso
-  if (even) facts.push(["", "O FM diz que os elencos se equivalem"]);
+  const opp = x.opp, lvM = o.lv && o.lv.my != null && o.lv.op != null, even = !lvM && o.isNext && fmEven();
+  const lr = lvM ? -(o.lv.my - o.lv.op) * .25 : even ? 0 : Math.log2(Math.max(.05, x.r || 1));
+  // força: no próximo jogo, o nível dos dois 11 prováveis (quando o olheiro conhece os titulares deles);
+  // senão, o que o FM diz dos elencos ou a reputação com o mando
+  if (lvM) facts.push([lr >= .2 ? "con" : lr <= -.2 ? "pro" : "", lr >= .2 ? `11 deles mais forte: nível ${lvText(o.lv.op)} × ${lvText(o.lv.my)} do seu` : lr <= -.2 ? `Seu 11 mais forte: nível ${lvText(o.lv.my)} × ${lvText(o.lv.op)}` : `11 de nível parecido: ${lvText(o.lv.my)} × ${lvText(o.lv.op)}`]);
+  else if (even) facts.push(["", "O FM diz que os elencos se equivalem"]);
   else if (lr >= .2) facts.push(["con", `${opp} mais forte: reputação ${nf(x.r, 1)}× a sua, com o mando`]);
   else if (lr <= -.2) facts.push(["pro", `Você é favorito: reputação ${nf(1 / x.r, 1)}× a deles, com o mando`]);
   else facts.push(["", "Times de nível parecido"]);
@@ -192,7 +194,8 @@ function apEval(x, o = {}) {
 function apNext() {
   const x = apNextFx(); if (!x) return null;
   const all = apFixtures(), prev = lastPlayed(x.d);
-  const E = apEval(x, { isNext: true, all, restDays: prev ? Math.round((x.d - prev) / 864e5) : null, ...apNextCtx() });
+  let lv = null; try { const C = cxData(); if (C && C.M.mode === "attr") lv = { my: C.M.myL, op: C.M.opL }; } catch { }
+  const E = apEval(x, { isNext: true, all, restDays: prev ? Math.round((x.d - prev) / 864e5) : null, lv, ...apNextCtx() });
   const mine = apLoad()[E.key], k = mine && E.list.some(a => a.k === mine) ? mine : E.rec;
   return { E, a: E.list.find(a => a.k === k), chosen: !!mine && k === mine };
 }
@@ -224,6 +227,12 @@ function approachCard() {
     </div></section>`;
 }
 
+// por que o Radar sugere: o motivo mais forte e a leitura de força (com o mando)
+function recWhy(E) {
+  const r = E.list.find(z => z.k === E.rec), w = r && r.why[0];
+  return w ? `. <span class="muted">Por quê: ${esc(w[1].replace(/^./, c => c.toLowerCase()))}${E.facts[0] ? ` (${esc(E.facts[0][1].replace(/^./, c => c.toLowerCase()))})` : ""}.</span>` : "";
+}
+
 // ===== Cartão: planejamento dos próximos 5 jogos =====
 function plan5Card() {
   const all = apFixtures(), fx = all.slice(0, 5); if (!fx.length) return "";
@@ -232,7 +241,7 @@ function plan5Card() {
     const isNext = apKey(x) === nKey;
     const prevD = i ? fx[i - 1].d : lastPlayed(x.d), restDays = prevD ? Math.round((x.d - prevD) / 864e5) : null;
     const nextX = fx[i + 1], gapNext = nextX ? Math.round((nextX.d - x.d) / 864e5) : null;
-    const E = apEval(x, { isNext, all, restDays, ...(isNext ? apNextCtx() : {}) });
+    const E = isNext ? apNext().E : apEval(x, { isNext, all, restDays });
     const mine = store[E.key], k = mine && E.list.some(a => a.k === mine) ? mine : E.rec, a = E.list.find(z => z.k === k), T = E.T;
     const rot = x.friendly ? "Rode o elenco: minutos para reservas e para quem está sem ritmo. Sem preparação específica no treino."
       : restDays != null && restDays <= 3 ? `${nDias(restDays)} depois do jogo anterior: troque quem jogou 90 minutos.`
@@ -249,7 +258,7 @@ function plan5Card() {
       <span class="cal-o">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(compPt(x.comp))}${legTag}</small></span></span>
       <span class="why ${x.diff[1] === "good" ? "pro" : x.diff[1] === "bad" ? "bad" : x.diff[1] === "warn" ? "con" : ""}">${x.diff[0] || "–"}</span>
       <div class="p5-ch" role="group" aria-label="Jeito de jogar contra ${esc(x.opp)}">${chips}</div>
-      <div class="p5-x"><span><b>${esc(a.name)}</b> · ${a.k === E.rec ? "sugestão do Radar" : `sua escolha; o Radar sugere ${esc(E.list.find(z => z.k === E.rec).short.toLowerCase())}`}${a.verdict[1] === "bad" || a.verdict[1] === "con" ? ` (${a.verdict[0].toLowerCase()})` : ""}</span>
+      <div class="p5-x"><span><b>${esc(a.name)}</b> · ${a.k === E.rec ? "sugestão do Radar" : `sua escolha; o Radar sugere ${esc(E.list.find(z => z.k === E.rec).short.toLowerCase())}`}${a.verdict[1] === "bad" || a.verdict[1] === "con" ? ` (${a.verdict[0].toLowerCase()})` : ""}${recWhy(E)}</span>
         <span><b>Rodízio</b> ${esc(rot)}</span>${x.friendly ? "" : `<span><b>Treino</b> ${esc(tr)}</span>`}${T && T.leg ? `<span class="p5-tie"><b>${T.leg === 1 ? "Ida" : "Volta"}</b> ${esc(tieText(T, x))}</span>` : ""}</div></div>`;
   }).join("");
   const tips = calendarTips(all);
