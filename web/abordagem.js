@@ -233,36 +233,124 @@ function recWhy(E) {
   return w ? `. <span class="muted">Por quê: ${esc(w[1].replace(/^./, c => c.toLowerCase()))}${E.facts[0] ? ` (${esc(E.facts[0][1].replace(/^./, c => c.toLowerCase()))})` : ""}.</span>` : "";
 }
 
-// ===== Cartão: planejamento dos próximos 5 jogos =====
+// ===== Cartão: os próximos 5 jogos =====
+// Linha do tempo clicável: cada jogo com a chance de vitória, o placar provável e o jeito de jogar; no topo, os pontos
+// esperados e a chance de passar de fase no mata-mata; embaixo, o painel do jogo escolhido (como jogar, semana, rodízio).
+// Previsão: no próximo jogo, a do Raio-X (atributos dos dois 11); nos outros, a reputação com o mando.
+function fxOdds(x, isNext) {
+  let lm = null, lo = null, src = "rep";
+  if (isNext) { try { const C = cxData(); if (C) { lm = C.M.lm; lo = C.M.lo; src = C.M.mode; } } catch { } }
+  if (lm == null) {
+    const f = x.f, a = +(x.home ? f.homeRep : f.awayRep) || 0, b = +(x.home ? f.awayRep : f.homeRep) || 0;
+    const d = a && b ? -.35 * Math.log(b / a) : 0, h = x.home ? .12 : -.12;
+    lm = 1.3 * Math.exp(d + h); lo = 1.3 * Math.exp(-d - h);
+  }
+  const dist = {}; let pW = 0, pD = 0, pL = 0, top = [0, 0, 0];
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+    const p = poissonP(lm, i) * poissonP(lo, j); dist[i - j] = (dist[i - j] || 0) + p;
+    if (i > j) pW += p; else if (i === j) pD += p; else pL += p;
+    if (p > top[2]) top = [i, j, p];
+  }
+  const t = pW + pD + pL;
+  return { lm, lo, pW: pW / t, pD: pD / t, pL: pL / t, top, dist, src };
+}
+// chance de passar no mata-mata de ida e volta: soma das diferenças de gols dos dois jogos (empate no agregado = pênaltis, meio a meio)
+function tieOdds(x, T, all, oddsOf) {
+  if (!T || !T.leg) return null;
+  const pass = (tot, v) => tot > 0 ? v : tot === 0 ? v / 2 : 0;
+  if (T.leg === 2 && T.first) { let p = 0; for (const [k, v] of Object.entries(oddsOf(x).dist)) p += pass(+k + T.lead, v); return p; }
+  const o = all.find(y => y !== x && y.opp === x.opp && y.comp === x.comp && y.home !== x.home && y.d && Math.abs(y.d - x.d) <= 21 * 864e5);
+  if (!o) return null;
+  const a = oddsOf(x).dist, b = oddsOf(o).dist; let p = 0;
+  for (const [i, va] of Object.entries(a)) for (const [j, vb] of Object.entries(b)) p += pass(+i + +j, va * vb);
+  return p;
+}
+const lcFirst = t => String(t || "").replace(/^./, c => c.toLowerCase());
 function plan5Card() {
   const all = apFixtures(), fx = all.slice(0, 5); if (!fx.length) return "";
   const store = apLoad(), nX = apNextFx(), nKey = nX ? apKey(nX) : "";
-  const rows = fx.map((x, i) => {
+  const oddsCache = new Map(), oddsOf = x => { const k = apKey(x); if (!oddsCache.has(k)) oddsCache.set(k, fxOdds(x, k === nKey)); return oddsCache.get(k); };
+  // seus 11 de hoje, para dizer quem poupar em sequência curta
+  let mine = [];
+  try { const sq = squadPrepared(), fname = FORMATIONS[S.formation] ? S.formation : "4-3-3"; mine = trainXI(sq, bestXI(sq, fname, true)).filter(s => s.p && s.g !== "GOL").map(s => s.p); } catch { }
+  const tireFirst = mine.map(p => ({ p, v: avOf(p, ["Stamina", "NaturalFitness"]) })).filter(z => z.v != null).sort((a, b) => a.v - b.v).slice(0, 3);
+  const G = fx.map((x, i) => {
     const isNext = apKey(x) === nKey;
     const prevD = i ? fx[i - 1].d : lastPlayed(x.d), restDays = prevD ? Math.round((x.d - prevD) / 864e5) : null;
     const nextX = fx[i + 1], gapNext = nextX ? Math.round((nextX.d - x.d) / 864e5) : null;
     const E = isNext ? apNext().E : apEval(x, { isNext, all, restDays });
-    const mine = store[E.key], k = mine && E.list.some(a => a.k === mine) ? mine : E.rec, a = E.list.find(z => z.k === k), T = E.T;
-    const rot = x.friendly ? "Rode o elenco: minutos para reservas e para quem está sem ritmo. Sem preparação específica no treino."
-      : restDays != null && restDays <= 3 ? `${nDias(restDays)} depois do jogo anterior: troque quem jogou 90 minutos.`
+    const k = store[E.key] && E.list.some(a => a.k === store[E.key]) ? store[E.key] : E.rec, a = E.list.find(z => z.k === k), T = E.T;
+    const O = oddsOf(x), pass = T && T.leg ? tieOdds(x, T, all, oddsOf) : null;
+    const short = restDays != null && restDays <= 3;
+    const rot = x.friendly ? "Rode o elenco: minutos para reservas e para quem está sem ritmo."
+      : short ? `${nDias(restDays)} depois do jogo anterior: troque quem jogou 90 minutos${tireFirst.length ? `, a começar por quem cansa mais (${tireFirst.map(z => `${shortName(z.p.name)}, ${nf(z.v, 0)} de resistência`).join("; ")})` : ""}.`
       : nextX && !nextX.friendly && gapNext != null && gapNext <= 4 && nextX.r > x.r * 1.25 ? `Poupe titulares: ${nextX.opp}, mais difícil, vem ${nDias(gapNext)} depois.`
-      : T && T.leg === 2 ? "Força máxima: o jogo decide a vaga."
-      : "Time titular.";
-    const pen = T && (T.leg === 2 || T.leg === 0);
-    const tr = x.friendly ? "Sem preparação específica: o amistoso entra como jogo de ritmo."
-      : `${a.train.map(([s]) => fmName(s)).join(", ")}${pen ? `, ${fmName("Penalties")}` : ""}${restDays != null && restDays <= 3 ? `; semana curta, ${fmName("Recovery")} no lugar do físico` : ""}.`;
-    const chips = E.list.map(z => `<button class="p5-c${z.k === k ? " on" : ""}${z.k === E.rec ? " rec" : ""}" data-ap="${z.k}" data-ap-fx="${esc(E.key)}" aria-pressed="${z.k === k}" title="${esc(`${z.verdict[0]}${z.why[0] ? `: ${z.why[0][1]}` : ""}`)}">${esc(z.short)}</button>`).join("");
-    const legTag = T && T.leg === 1 ? " · ida" : T && T.leg === 2 ? " · volta" : "";
-    return `<div class="p5-r${isNext ? " nx" : ""}">
-      <span class="cal-d"><b>${fmtD(x.f.day).slice(0, 5)}</b><small>${WEEKDAY[x.d.getDay()]}${x.days != null ? ` · ${x.days <= 0 ? "hoje" : x.days === 1 ? "amanhã" : `em ${x.days} dias`}` : ""}</small></span>
-      <span class="cal-o">${crest(x.oppUid, "xs")}<span><b>${esc(x.opp)}</b><small>${x.home ? "Casa" : "Fora"} · ${esc(compPt(x.comp))}${legTag}</small></span></span>
-      <span class="why ${x.diff[1] === "good" ? "pro" : x.diff[1] === "bad" ? "bad" : x.diff[1] === "warn" ? "con" : ""}">${x.diff[0] || "–"}</span>
-      <div class="p5-ch" role="group" aria-label="Jeito de jogar contra ${esc(x.opp)}">${chips}</div>
-      <div class="p5-x"><span><b>${esc(a.name)}</b> · ${a.k === E.rec ? "sugestão do Radar" : `sua escolha; o Radar sugere ${esc(E.list.find(z => z.k === E.rec).short.toLowerCase())}`}${a.verdict[1] === "bad" || a.verdict[1] === "con" ? ` (${a.verdict[0].toLowerCase()})` : ""}${recWhy(E)}</span>
-        <span><b>Rodízio</b> ${esc(rot)}</span>${x.friendly ? "" : `<span><b>Treino</b> ${esc(tr)}</span>`}${T && T.leg ? `<span class="p5-tie"><b>${T.leg === 1 ? "Ida" : "Volta"}</b> ${esc(tieText(T, x))}</span>` : ""}</div></div>`;
+      : T && T.leg === 2 ? "Força máxima: o jogo decide a vaga." : "Time titular.";
+    const pen = T && (T.leg === 2 || T.leg === 0) && !x.friendly;
+    const train = x.friendly ? [] : [...a.train.map(([s, w]) => [fmName(s), w]), ...(pen ? [[fmName("Penalties"), "o jogo pode acabar nos pênaltis"]] : [])];
+    return { x, i, isNext, restDays, gapNext, E, k, a, T, O, pass, rot, train, short };
+  });
+  // jogo aberto no painel: o que você clicou (enquanto estiver na lista) ou o próximo
+  const sel = G.find(g => apKey(g.x) === S.p5Sel) || G.find(g => g.isNext) || G[0];
+  // resumo: pontos esperados nos jogos de pontos corridos, vitórias esperadas, chance de passar nos mata-matas, menor descanso
+  const league = G.filter(g => !g.x.friendly && !g.T), pts = league.reduce((s, g) => s + 3 * g.O.pW + g.O.pD, 0);
+  const real = G.filter(g => !g.x.friendly), wins = real.reduce((s, g) => s + g.O.pW, 0);
+  const ties = []; for (const g of G) if (g.pass != null && !ties.some(t => t.x.opp === g.x.opp && t.x.comp === g.x.comp)) ties.push(g);
+  const rests = G.slice(1).map(g => g.restDays).filter(v => v != null), minRest = rests.length ? Math.min(...rests) : null;
+  const kpis = [
+    league.length ? [`Pontos esperados`, `${nf(pts, 1)}<sup>/${league.length * 3}</sup>`, `em ${league.length} jogo${league.length > 1 ? "s" : ""} de pontos corridos`] : null,
+    real.length ? [`Vitórias esperadas`, `${nf(wins, 1)}<sup>/${real.length}</sup>`, `nos jogos oficiais`] : null,
+    ...ties.map(g => [`Chance de passar`, `${Math.round(g.pass * 100)}%`, `${esc(compPt(g.x.comp))} × ${esc(g.x.opp)}${g.T.first ? `, ida ${g.T.first[0]}×${g.T.first[1]}` : ""}`]),
+    minRest != null ? [`Menor descanso`, nDias(minRest), minRest <= 3 ? "sequência apertada: rode o time" : "dá para repetir o time"] : null,
+  ].filter(Boolean).slice(0, 4);
+  const tone = x => x.diff[1] === "good" ? "good" : x.diff[1] === "bad" ? "bad" : x.diff[1] === "warn" ? "warn" : "even";
+  const tag = g => g.x.friendly ? "Amistoso" : g.T && g.T.leg === 1 ? "Ida" : g.T && g.T.leg === 2 ? "Volta" : compPt(g.x.comp);
+  const when = x => x.days == null ? "" : x.days <= 0 ? "hoje" : x.days === 1 ? "amanhã" : `em ${x.days} dias`;
+  const tiles = G.map((g, i) => {
+    const { x, O } = g, w = Math.round(O.pW * 100), d = Math.round(O.pD * 100), l = 100 - w - d;
+    const gap = i ? `<span class="p5-gap${g.short ? " hot" : ""}" aria-hidden="true"><i></i><small>${g.restDays != null ? `${g.restDays}d` : ""}</small><i></i></span>` : "";
+    return `${gap}<button class="p5-t ${tone(x)}${g === sel ? " on" : ""}" data-p5="${esc(apKey(x))}" aria-pressed="${g === sel}">
+      <span class="p5-td"><b>${fmtD(x.f.day).slice(0, 5)}</b><small>${WEEKDAY[x.d.getDay()]} · ${when(x)}</small>${g.isNext ? `<em>próximo</em>` : ""}</span>
+      <span class="p5-to">${crest(x.oppUid, "sm")}<b>${esc(x.opp)}</b></span>
+      <small class="p5-tc">${x.home ? "Casa" : "Fora"} · ${esc(tag(g))}</small>
+      <span class="p5-tb"><i class="w" style="flex:${w}"></i><i class="d" style="flex:${d}"></i><i class="l" style="flex:${l}"></i></span>
+      <span class="p5-tp"><b>${w}%</b> vitória${g.pass != null ? ` · <b>${Math.round(g.pass * 100)}%</b> passa` : ""}</span>
+      <span class="p5-ta${g.k === g.E.rec ? " rec" : ""}">${esc(g.a.short)}</span></button>`;
   }).join("");
+  // painel do jogo escolhido
+  const g = sel, x = g.x, O = g.O, E = g.E, a = g.a, w = Math.round(O.pW * 100), d = Math.round(O.pD * 100), l = 100 - w - d;
+  const opts = E.list.map(z => `<button class="p5-o${z.k === g.k ? " on" : ""}" data-ap="${z.k}" data-ap-fx="${esc(E.key)}" aria-pressed="${z.k === g.k}"><b>${esc(z.short)}</b><span class="why ${z.verdict[1]}">${z.verdict[0]}</span></button>`).join("");
+  const ws = a.why.slice(0, 3);
+  const block = (t, html) => html ? `<div class="p5-b"><small>${t}</small>${html}</div>` : "";
+  const panel = `<div class="p5-d">
+    <div class="p5-dl">
+      <div class="p5-dh">${crest(x.oppUid, "md")}<span class="p5-dn"><small>Jogo ${g.i + 1} de ${G.length} · ${x.home ? "em casa" : "fora"} · ${esc(compPt(x.comp))}${g.T && g.T.leg ? ` · ${g.T.leg === 1 ? "ida" : "volta"}` : ""}</small><b>${esc(x.opp)}</b><small>${WEEKDAY[x.d.getDay()]} ${fmtD(x.f.day).slice(0, 5)} · ${when(x)}${x.diff[0] ? ` · ${esc(x.diff[0].toLowerCase())}` : ""}</small></span>
+        <span class="p5-ds"><small>placar provável</small><b>${O.top[0]} × ${O.top[1]}</b></span></div>
+      <div class="rx-bar"><i class="w" style="flex:${w}"></i><i class="d" style="flex:${d}"></i><i class="l" style="flex:${l}"></i></div>
+      <div class="rx-lg"><span><b>${w}%</b> vitória</span><span><b>${d}%</b> empate</span><span><b>${l}%</b> derrota</span></div>
+      ${g.pass != null ? `<p class="p5-pass"><b>${Math.round(g.pass * 100)}%</b> de chance de passar de fase <small>somando ida e volta; empate no agregado conta meio a meio nos pênaltis</small></p>` : ""}
+      <div class="p5-b"><small>Como jogar</small><div class="p5-os" role="group" aria-label="Jeito de jogar contra ${esc(x.opp)}">${opts}</div></div>
+      ${ws.length ? `<ul class="ap-why">${ws.map(([v, t]) => `<li class="${v > 0 ? "pro" : "con"}">${esc(t)}.</li>`).join("")}</ul>` : `<p class="muted">${esc(a.idea)}</p>`}
+      ${g.k !== E.rec ? `<p class="p5-rc">O Radar sugere <b>${esc(E.list.find(z => z.k === E.rec).name.toLowerCase())}</b>: ${esc(lcFirst((E.list.find(z => z.k === E.rec).why[0] || [0, E.list.find(z => z.k === E.rec).idea])[1]))}. <button class="linklike" data-ap="" data-ap-fx="${esc(E.key)}">Voltar à sugestão</button></p>` : ""}
+    </div>
+    <div class="p5-dr">
+      ${block("Semana do jogo", g.train.length ? `<div class="ap-chips">${g.train.map(([n, w2]) => `<span class="ap-chip${/Pen/.test(n) ? " pen" : ""}" title="${esc(w2)}">${esc(n)}</span>`).join("")}</div>` : `<p>Sem preparação específica: o amistoso entra como jogo de ritmo.</p>`)}
+      ${block("Rodízio", `<p>${esc(g.rot)}</p>`)}
+      ${g.T && g.T.leg ? block(g.T.leg === 1 ? "Ida do mata-mata" : "Volta do mata-mata", `<p>${esc(tieText(g.T, x))}</p>`) : ""}
+      ${block("Descanso", `<p>${g.restDays != null ? `${nDias(g.restDays)} depois do jogo anterior` : "Sem jogo antes na lista"}${g.gapNext != null ? `; ${nDias(g.gapNext)} até o seguinte` : ""}.</p>`)}
+      ${block("No FM", `<p>${esc(a.fm.join(" · "))}</p>`)}
+      ${g.isNext ? `<a class="btn sm p5-go" href="#proximo" data-p5-top>Ver o raio-x deste jogo<svg><use href="#i-arrow"/></svg></a>` : `<p class="note">O raio-x completo (escalação provável deles, duelos e bola parada) abre quando este for o próximo jogo e o seu olheiro tiver o relatório deles. Previsão pela reputação e pelo mando.</p>`}
+    </div></div>`;
   const tips = calendarTips(all);
-  return `<div class="card-plain cal p5"><div class="xi-top"><h2 class="card-title">Próximos ${fx.length} jogos: como jogar e como preparar</h2><span class="muted"><i class="p5-dot"></i>sugestão do Radar · toque para escolher; os jogos depois do próximo usam reputação, mando, descanso e mata-mata</span></div>
-    ${rows}
-    ${tips.length ? `<div class="cal-tips">${tips.map(([k, t, d]) => `<div class="al ${k === "bad" ? "bad" : k === "warn" ? "warn" : ""}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join("")}</div>` : ""}</div>`;
+  return `<div class="card-plain p5n"><div class="xi-top"><h2 class="card-title">Próximos ${G.length} jogos</h2><span class="muted">toque num jogo para planejar; <i class="p5-dot"></i>= sugestão do Radar</span></div>
+    ${kpis.length ? `<div class="p5-k">${kpis.map(([t, v, s]) => `<div class="p5-kp"><small>${t}</small><b>${v}</b><span>${s}</span></div>`).join("")}</div>` : ""}
+    <div class="p5-tl" role="group" aria-label="Próximos jogos">${tiles}</div>
+    ${panel}
+    ${tips.length ? `<div class="cal-tips">${tips.map(([k, t, d2]) => `<div class="al ${k === "bad" ? "bad" : k === "warn" ? "warn" : ""}"><i></i><span><b>${esc(t)}</b><small>${esc(d2)}</small></span></div>`).join("")}</div>` : ""}</div>`;
 }
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest("[data-p5]");
+  if (t) { S.p5Sel = t.dataset.p5; render(); return; }
+  const top = e.target.closest && e.target.closest("[data-p5-top]");
+  if (top) { e.preventDefault(); const r = document.querySelector(".rx"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
