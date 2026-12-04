@@ -66,15 +66,18 @@ function pageNext() {
   const preAns = { k: "Pré-temporada", tone: friendlies.length >= 4 ? "ok" : "warn",
     v: friendlies.length ? `${friendlies.length} amistoso${friendlies.length === 1 ? "" : "s"} marcado${friendlies.length === 1 ? "" : "s"}` : "Marque amistosos",
     why: `${(realDays ?? days) === 1 ? "Falta" : "Faltam"} ${nDias(realDays ?? days)} para a estreia${firstReal ? ` (${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)})` : ""}. ${friendlies.length >= 4 ? "" : `No FM, Portal → Calendário: quatro a seis nas seis semanas antes${fromD ? ` (a partir de ${fromD.getDate()}/${fromD.getMonth() + 1})` : ""} dão ritmo ao time. `}${rusty.length ? `Sem ritmo hoje: ${rusty.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")}${rusty.length > 4 ? ` e mais ${rusty.length - 4}` : ""}.` : ""}` };
+  let apN = null; try { apN = apNext(); } catch (e) { console.warn("abordagem", e); }
   const ans = answerStrip([
     { k: "Escale", tone: swaps.length ? "warn" : "ok", v: swaps.length ? swaps.map(s => `${nm(s.p)} fora${s.sub ? ` → ${nm(s.sub.q)}` : ""}`).join(" · ") : `${fromFM ? "Sua tática no FM" : "O time ideal"}: ${ready} de ${list.length} prontos`, why: swaps.length ? swaps.map(s => `${esc(shortName(s.p.name))}: ${s.why}${s.sub ? `; ${esc(shortName(s.sub.q.name))} tem nível ${lvText(s.sub.lv)} na posição` : ""}`).join(" · ") : (fromFM ? esc(t.name || "") : "Leia a tática em Time → Tática para usar os seus 11.") },
     pre && !friendlyNext ? preAns : friendlyNext ? { k: "Amistoso", tone: fMin.length ? "warn" : "ok", v: fMin.length ? `Dê minutos a ${fMin.slice(0, 3).map(nm).join(", ")}${fMin.length > 3 ? ` e mais ${fMin.length - 3}` : ""}` : "Rode o elenco",
       why: `Amistoso não vale ponto: é para dar ritmo e testar quem herda a vaga dos veteranos (Mercado → Sucessão). ${rusty.length ? `Abaixo de 70% de ritmo: ${rusty.slice(0, 6).map(p => `${esc(shortName(p.name))} ${Math.round(p.sharp)}%`).join(", ")}. 45 a 60 minutos cada.` : "Todos com ritmo: divida os 90 minutos entre titulares e reservas."}${toRest.length ? ` Cansado${toRest.length === 1 ? "" : "s"}: ${toRest.map(p => esc(shortName(p.name))).join(", ")}.` : ""}` }
     : { k: "Poupe", tone: toRest.length ? "warn" : "ok", v: toRest.length ? toRest.map(nm).join(", ") : "Ninguém", why: toRest.length ? toRest.map(p => { const f = F.get(p); return `${esc(shortName(p.name))} ${f.cond != null ? Math.round(f.cond) + "%" : ""}${((((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar") || { v: [] }).v[3]) ? ` · ${((rot || {}).rows || []).find(r => r.p === p && r.v[0] === "Poupar").v[3]}` : ""}`; }).join(" · ") : far ? `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)}: todos recuperam até lá. Nos amistosos antes disso, veja o Rodízio.` : "Todos os titulares estão com condição para jogar." },
     pre && friendlyNext ? preAns : null,
+    apN && apN.a ? { k: `Contra o ${nx.opponent}`, tone: ["bad", "con"].includes(apN.a.verdict[1]) ? "warn" : "ok", v: esc(apN.a.name),
+      why: `${apN.chosen ? "Sua escolha" : "Sugestão do Radar"}${apN.chosen && apN.a.k !== apN.E.rec ? ` (o Radar sugere ${esc(apN.E.list.find(z => z.k === apN.E.rec).name.toLowerCase())})` : ""}: ${esc(apN.a.why[0] ? apN.a.why[0][1].replace(/^./, c => c.toLowerCase()) : apN.a.idea)}. Os outros jeitos de jogar estão logo abaixo.` } :
     { k: `Contra o ${nx.opponent}`, tone: "nt", v: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][0]) : known < 5 ? "Mande observar o adversário" : "Jogo equilibrado", why: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][1]) : `Seus olheiros conhecem ${known} de ${(S.opp || []).length || "?"} jogadores deles. Veja o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) antes do jogo.` },
   ]);
-  const usedTip = tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]);
+  const usedTip = !(apN && apN.a) && tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]);
   const when = [nx.competition, nx.where, S.status.live ? "em andamento" : days === 0 ? "hoje" : days === 1 ? "amanhã" : days != null ? `em ${nDias(days)}` : nx.when].filter(Boolean).join(" · ");
   // os 11 com o estado de cada um
   // vaga de cada um na sua tática (com bola): a mesma posição que a escalação do Adversário mostra
@@ -85,8 +88,8 @@ function pageNext() {
   const tipsCard = `<div class="card-plain tips"><h2 class="card-title">O que o adversário pede</h2>${tips.filter((x, i) => !/^Mande observar/.test(x[0]) && !(i === 0 && usedTip)).slice(0, 4).map(([a, b]) => `<div class="tip"><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join("") || `${oppFacts()}<p class="note">${known < 5 ? "Sem atributos deles ainda: abra o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) e as dicas por setor aparecem aqui." : "Sem leitura do adversário ainda."}</p>`}
     <a class="btn" href="#adversario">Ver o adversário em detalhe<svg><use href="#i-arrow"/></svg></a></div>`;
   const nextCards = `<div class="home-grid astart">${xiCard}${tipsCard}</div>`;
-  const cal = calendarCard();
-  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + nextCards + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
+  let apC = "", cal = ""; try { apC = approachCard(); cal = plan5Card(); } catch (e) { console.warn("abordagem", e); cal = calendarCard(); }
+  return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + ans + (apC ? `<div style="margin-bottom:16px">${apC}</div>` : "") + nextCards + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
 }
 
 // ---------- Busca global (topo, Ctrl+K): seu elenco primeiro, depois a base inteira ----------

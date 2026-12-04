@@ -417,6 +417,8 @@ function unitScores(xiPlayers) {
 function matchPrepFor(tips, nx) {
   const out = [];
   const add = (s, why) => { if (!out.some(x => x[0] === s)) out.push([s, why]); };
+  let ap = null; try { ap = apNext(); } catch (e) { console.warn("abordagem", e); }
+  if (ap && ap.a) for (const [s, w] of ap.a.train) add(s, `${ap.a.name} (${ap.chosen ? "sua escolha" : "sugestão do Radar"}) pede ${w}`);
   for (const [t] of tips) {
     if (t === "Cuidado atrás") add("Defensive Positioning", "os atacantes deles são mais rápidos que a sua defesa");
     if (t === "Ataque nas costas") add("Ball Progression", "seus atacantes ganham na velocidade: treine a bola rápida nas costas");
@@ -424,7 +426,8 @@ function matchPrepFor(tips, nx) {
     if (t === "Bola no chão") add("Final Third", "a defesa deles cabeceia bem: treine tabelas e passe rasteiro na área");
   }
   const a = +nx.myRep || 0, b = +nx.opponentRep || 0;
-  if (b > a * 1.15) add("Defensive Block", "o adversário tem reputação maior: prepare o bloco defensivo");
+  if (ap && ap.a) { /* a abordagem já cobre a diferença de força */ }
+  else if (b > a * 1.15) add("Defensive Block", "o adversário tem reputação maior: prepare o bloco defensivo");
   else if (a > b * 1.15) add("Final Third", "você é favorito: treine como furar uma defesa fechada");
   add("Corners", "bola parada decide jogos equilibrados");
   add("Free Kicks", "segunda prioridade de bola parada");
@@ -443,7 +446,8 @@ function trainMode(nx) {
   return { mode, days, dReal, firstReal, preStart };
 }
 
-function weekPlan(mode, tat, prep, cup, days) {
+// pen: 2 = volta do mata-mata (pênaltis na véspera e dois dias antes), 1 = copa em jogo único (na véspera), 0 = sem pênaltis
+function weekPlan(mode, tat, prep, pen, days) {
   const T1 = tat[0] || "Build Up", T2 = tat[1] || "Out Of Possession Shape";
   const P = prep.map(x => x[0]);
   const P1 = P[0] || "Defensive Positioning", P2 = P[1] || "Corners";
@@ -472,8 +476,8 @@ function weekPlan(mode, tat, prep, cup, days) {
         ["Light Conditioning", T1, "Team Bonding"], ["Attacking Ball Work", "Defensive Ball Work", "Individual Development"], ["Light Conditioning", "Possession Ball Work", "Rest"], ["Rest", "Rest", "Rest"]][(dd.getDay() + 6) % 7];
     } else {
       const d = days - i;
-      if (d === 1) { ss = [P3, cup ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
-      else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", "Rest"]; tag = "D-2"; }
+      if (d === 1) { ss = [P3, pen ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
+      else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", pen === 2 ? "Penalties" : "Rest"]; tag = "D-2"; }
       else if (d === 3) { ss = [P1, "Defensive Ball Work", "Team Bonding"]; tag = "D-3"; }
       else if (d === 4) { ss = [T2, "Possession Ball Work", "Light Conditioning"]; tag = "D-4"; }
       else if (d > 4) { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
@@ -510,7 +514,9 @@ function pageTraining() {
   const realTxt = firstReal ? `${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)}` : "";
   const tips = nx.opponent ? rivalTips(sq, S.opp || [], nx) : [];
   const prep = matchPrepFor(tips, nx);
-  const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
+  const pen = penaltyWeek(), xN = apNextFx(), tN = xN ? tieInfo(xN, apFixtures()) : null;
+  let apW = null; try { apW = apNext(); } catch { }
+  const plan = weekPlan(mode, tat, prep, pen, days);
   const old = sq.filter(p => (p.age || 0) >= 32), young = sq.filter(p => (p.age || 99) <= 23);
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
@@ -518,7 +524,7 @@ function pageTraining() {
     ? `Próximo jogo oficial em ${nDias(dReal)} (${realTxt}). Até ${preD} é intertemporada: treino técnico e tático, desenvolvimento individual e carga física moderada, para o elenco evoluir sem acumular desgaste. A pré-temporada começa em ${preD}, 6 semanas antes da estreia, com carga física e de 4 a 6 amistosos. Até lá, um amistoso a cada duas semanas segura o ritmo de jogo (Portal → Calendário).`
     : mode === "pre"
     ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}${dReal != null && dReal > 21 ? ` e estreia oficial em ${nDias(dReal)}` : ""}: semana de pré-temporada, com base física e entrosamento. O amistoso entra como jogo de ritmo, sem preparação específica. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
-    : `Semana de jogo contra o ${nx.opponent}: a preparação mira o que o Radar leu do adversário.`;
+    : `Semana de jogo contra o ${esc(nx.opponent)}: a preparação segue ${apW && apW.a ? `o jeito de jogar ${apW.chosen ? "que você escolheu" : "sugerido"}, ${esc(apW.a.name)} (mude em Próximo jogo → Resumo)` : "o que o Radar leu do adversário"}${pen === 2 ? ", e o time treina pênaltis: a volta do mata-mata pode acabar neles" : ""}.`;
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
     ${kpi("Fase mais fraca", units[0] ? `<span class="kv-txt">${esc(units[0].name)}</span>` : "–", units[0] ? `média ${lvText(units[0].v)} de 20` : "")}
@@ -544,6 +550,7 @@ function pageTraining() {
     ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
       : mode === "off" ? `<div class="tip"><b>Desenvolvimento individual <span class="muted">· no FM: Desenvolvimento individual</span></b><p>Sem jogo, o treino rende mais em atributo: é a melhor época para evoluir o elenco${young.length ? `, principalmente os jovens (${young.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")})` : ""}. Confira o foco de cada um em Treino → Treino Individual.</p></div>`
       : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
+    ${mode === "match" && pen && xN ? `<div class="tip"><b>Pênaltis <span class="muted">· no FM: ${esc(fmName("Penalties"))}</span></b><p>${esc(tieText(tN, xN))}</p></div>` : ""}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
   </div>`;
   const units5 = `<div class="card-plain grow"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>

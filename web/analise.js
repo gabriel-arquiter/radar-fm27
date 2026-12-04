@@ -176,7 +176,10 @@ function oppAnalysis(nx, opp) {
 function gamePlan(nx, A, mineSq) {
   const P = [], a = +nx.myRep || 0, b = +nx.opponentRep || 0, ratio = a ? b / a : 1;
   const youth = A.avgAge != null && A.avgAge < 20;
-  if (youth) P.push(["Mentalidade", "Positiva, com pressão alta", `Elenco deles com média de ${nf(A.avgAge, 1)} anos (time de base). Jovens erram mais sob pressão e cansam no segundo tempo: suba a linha de pressão e acelere.`]);
+  // a mentalidade vem do jeito de jogar escolhido (ou sugerido) em Próximo jogo → Resumo
+  let ap = null; try { ap = apNext(); } catch { }
+  if (ap && ap.a) P.push(["Mentalidade", `${ap.a.ment} · ${ap.a.name}`, `${ap.chosen ? "Sua escolha" : "Sugestão do Radar"} em Próximo jogo → Resumo${ap.a.why[0] ? `: ${ap.a.why[0][1].replace(/^./, c => c.toLowerCase())}` : ""}. ${ap.a.idea} No FM: ${ap.a.fm.join(", ")}.`]);
+  else if (youth) P.push(["Mentalidade", "Positiva, com pressão alta", `Elenco deles com média de ${nf(A.avgAge, 1)} anos (time de base). Jovens erram mais sob pressão e cansam no segundo tempo: suba a linha de pressão e acelere.`]);
   else if (ratio >= 1.5) P.push(["Mentalidade", "Equilibrada ou cautelosa", `Reputação deles é ${nf(ratio, 1)} vezes a sua. Bloco médio, compacto, e saída rápida em contra-ataque quando recuperar a bola.`]);
   else if (ratio <= .67) P.push(["Mentalidade", "Positiva", `Você é favorito (reputação ${nf(1 / ratio, 1)} vezes a deles). Fique com a bola, laterais mais altos e paciência contra o bloco baixo.`]);
   else P.push(["Mentalidade", "Equilibrada", "Times de nível parecido: decida nos detalhes (bola parada, transições e banco)."]);

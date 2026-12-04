@@ -963,6 +963,50 @@ div.pitch-v, span.pitch-v { display: none; }
 .cal-o b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-o small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-tips { margin-top: 10px; }
+/* Como jogar: abordagens contra o próximo adversário */
+.why.bad { background: #fde8ea; color: #a51d2d; }
+.why.rec { background: var(--green); color: #fff; }
+.ap-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.ap-tie { border-top: 0; background: var(--bg); padding: 10px 12px; margin: 0 0 14px; }
+.ap-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: stretch; }
+.ap-l { display: flex; flex-direction: column; gap: 8px; }
+.ap-o { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; padding: 11px 14px; border: 1px solid var(--line); background: var(--card); border-radius: 16px; transition: border-color .15s, background .15s; flex: 1; }
+.ap-o:hover { border-color: var(--line-2); background: var(--bg); }
+.ap-o.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: inset 0 0 0 1px var(--blue); }
+.ap-n { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.ap-n b { font-size: 14.5px; font-weight: 600; }
+.ap-n small { font-size: 12.5px; color: var(--ink-3); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ap-d { background: var(--bg); border-radius: 20px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.ap-dh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ap-dh b { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.ap-dh small { color: var(--ink-3); font-size: 12px; }
+.ap-d > p { margin: 0; color: var(--ink-2); }
+.ap-why { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-why li { position: relative; padding-left: 20px; font-size: 13.5px; line-height: 1.4; }
+.ap-why li::before { content: "+"; position: absolute; left: 3px; top: 0; font-weight: 700; color: var(--green-t); }
+.ap-why li.con::before { content: "−"; color: var(--red-t); }
+.ap-sec > small { display: block; font-size: 12px; color: var(--ink-3); font-weight: 500; margin-bottom: 6px; }
+.ap-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-chip { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+.ap-chip.pen { border-color: var(--amber); }
+.ap-live { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13.5px; }
+.ap-live dt { font-weight: 600; } .ap-live dd { margin: 0; color: var(--ink-2); }
+.ap-back { font-size: 13px; color: var(--blue); align-self: flex-start; margin-top: auto; }
+/* Próximos 5 jogos */
+.p5-r { display: grid; grid-template-columns: 96px minmax(150px, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.p5-r.nx .cal-d b::after { content: "próximo"; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--blue); vertical-align: 2px; }
+.p5-ch { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.p5-c { font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); position: relative; }
+.p5-c:hover { border-color: var(--line-2); color: var(--ink); }
+.p5-c.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.p5-c.rec::after, .p5-dot { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.p5-c.rec::after { position: absolute; top: -2px; right: -2px; border: 2px solid var(--card); }
+.p5-dot { margin-right: 6px; vertical-align: 0; }
+.p5-x { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--ink-2); }
+.p5-x b { color: var(--ink); font-weight: 600; }
+.p5-tie { color: var(--ink-2); }
+@media (max-width: 1180px) { .p5-r { grid-template-columns: 96px minmax(0, 1fr) auto; } .p5-ch { grid-column: 2 / -1; justify-content: flex-start; } }
+@media (max-width: 860px) { .ap-g { grid-template-columns: 1fr; } .p5-r { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px 10px; } .p5-r.nx .cal-d b::after { display: block; margin: 0; } }
 .cal-tips .al span { display: flex; flex-direction: column; }
 .lt { font-size: 13.5px; }
 .lt-h, .lt-r { display: grid; grid-template-columns: 28px minmax(0, 1fr) repeat(5, 34px) 40px; gap: 6px; align-items: center; padding: 7px 6px; font-variant-numeric: tabular-nums; }

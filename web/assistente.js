@@ -146,7 +146,7 @@ function trainingSwapCount() {
   const { mode, days } = trainMode(nx);
   const xi0 = bestXI(sq, fname, true), units = unitScores(trainXI(sq, xi0)), tat = [...new Set(units.map(u => u.tat))];
   const prep = matchPrepFor(nx.opponent ? rivalTips(sq, S.opp || [], nx) : [], nx);
-  const plan = weekPlan(mode, tat, prep, /copa|taça|cup|torneio/i.test(nx.competition || ""), days);
+  const plan = weekPlan(mode, tat, prep, penaltyWeek(), days);
   const wk = (S.status.training || {}).week || [], dow = (gameDay().getDay() + 6) % 7;
   let n = 0;
   // a mesma leitura do Treino: o calendário lido na tela de treino vale mais que o resumo da semana
