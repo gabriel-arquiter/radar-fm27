@@ -288,6 +288,8 @@ const fmName = k => FM_NAME[k] || (SESSION[k] || [k])[0];
 const normS = t => fold(t).replace(/[^a-z]/g, "");
 
 // Semana do FM (status.training.week: dia + 3 sessões, segunda a domingo) x plano do Radar, dia a dia.
+// sessões que o FM põe sozinho e o Radar não troca
+const FM_FIXED = /^(jogo|viagem)$/i;
 function trainingDiff(plan) {
   const tr = S.status.training || {}, wk = tr.week || [];
   S.trainChanges = [];
@@ -300,8 +302,10 @@ function trainingDiff(plan) {
     const fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
     fmS.forEach((s, j) => { if (s) fmAt[`${iso(i)}.${j}`] = s; });
     // dia de jogo não se mexe: a sessão "Jogo" fica fora das trocas (e da contagem)
-    const ch = rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to) && !/^jogo$/i.test(x.from) && !/^jogo$/i.test(x.to));
-    rows.push({ label: plan[i][0], fmS, rd, ch });
+    // dia de jogo não se mexe: o FM monta jogo e viagem sozinho; "Viagem" em outro dia também é do FM
+    const game = rd.includes("Match") || fmS.some(x => /^jogo$/i.test(x || ""));
+    const ch = game ? [] : rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to) && !FM_FIXED.test(x.from) && !FM_FIXED.test(x.to));
+    rows.push({ label: plan[i][0], fmS, rd, ch, game });
   }
   const n = rows.reduce((a, r) => a + r.ch.length, 0);
   // o que dá para o Radar trocar sozinho no FM (dia de jogo fica como está)
@@ -318,7 +322,7 @@ function trainingDiff(plan) {
   return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
       <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
     ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
-      <div class="td-s">${r.ch.length ? r.ch.map(c => { const k = `${c.date}.${c.j}`, on = !S.trainOff.has(k); return `<label class="td-c${on ? "" : " off"}"><input type="checkbox" data-swap="${k}"${on ? " checked" : ""} aria-label="Trocar a sessão ${c.j + 1}: ${esc(c.from)} por ${esc(c.to)}"><small>Sessão ${c.j + 1}</small><span class="td-from">${esc(c.from)}</span><i>→</i><b>${abbrLong(esc(c.to))}</b></label>`; }).join("") : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
+      <div class="td-s">${r.ch.length ? r.ch.map(c => { const k = `${c.date}.${c.j}`, on = !S.trainOff.has(k); return `<label class="td-c${on ? "" : " off"}"><input type="checkbox" data-swap="${k}"${on ? " checked" : ""} aria-label="Trocar a sessão ${c.j + 1}: ${esc(c.from)} por ${esc(c.to)}"><small>Sessão ${c.j + 1}</small><span class="td-from">${esc(c.from)}</span><i>→</i><b>${abbrLong(esc(c.to))}</b></label>`; }).join("") : r.game ? `<span class="muted">dia de jogo: o FM cuida das sessões (${r.fmS.filter(Boolean).map(esc).join(" · ")})</span>` : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
     ${S.trainChanges.length ? (S.trainConfirm ? `<div class="tr-apply confirm" role="alertdialog" aria-label="Confirmar troca de sessões"><b>Trocar ${chosen.length} ${chosen.length === 1 ? "sessão" : "sessões"} no FM?</b>
         <span class="muted">${nDias([...new Set(chosen.map(c => c.date))].length)}, dia de jogo não muda. Depois dá para desfazer.</span>
         <button class="btn primary" data-train-go${chosen.length ? "" : " disabled"}>Sim, trocar</button><button class="btn" data-train-cancel>Cancelar</button></div>`

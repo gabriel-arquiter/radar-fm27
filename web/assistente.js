@@ -153,7 +153,8 @@ function trainingSwapCount() {
   const base = gameDay(), iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   for (let i = 0; dow + i < 7 && i < plan.length; i++) {
     const live = (S.trainCal || {})[iso(i)], fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4);
-    plan[i][1].forEach((k, j) => { const from = fmS[j] || "", to = fmName(k); if (normS(from) !== normS(to) && !/^jogo$/i.test(from) && !/^jogo$/i.test(to)) n++; });
+    if (plan[i][1].includes("Match") || fmS.some(x => /^jogo$/i.test(x || ""))) continue;   // dia de jogo: o FM cuida
+    plan[i][1].forEach((k, j) => { const from = fmS[j] || "", to = fmName(k); if (normS(from) !== normS(to) && !FM_FIXED.test(from) && !FM_FIXED.test(to)) n++; });
   }
   return n;
 }
