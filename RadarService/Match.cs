@@ -246,6 +246,16 @@ public static class Matches
         }
         catch { }
         list ??= new();
+        // a mesma partida gravada duas vezes (versões antigas gravavam antes do resultado chegar): fica a que tem resultado
+        static string Id(Dictionary<string, object> m) => m.TryGetValue("id", out var v) ? v?.ToString() ?? "" : "";
+        var keep = new List<Dictionary<string, object>>();
+        foreach (var m in list)
+        {
+            var i = keep.FindIndex(k => SameFixture(Id(k), Id(m)));
+            if (i < 0) keep.Add(m);
+            else if (Id(keep[i]).EndsWith("|") && !Id(m).EndsWith("|")) keep[i] = m;
+        }
+        list = keep;
     }
     // a mesma partida = mesma data do jogo (a parte antes do "|"; o resultado pode chegar depois)
     static bool SameFixture(string a, string b) { if (a == null || b == null) return false; string D(string x) { var i = x.IndexOf('|'); return i < 0 ? x : x.Substring(0, i); } return D(a) == D(b); }

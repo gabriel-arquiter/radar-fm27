@@ -405,13 +405,14 @@ public class Engine
         if (!staticBound)
         {
         staticBound = true;
-        fm.Bind("game.GameCurrentManager.Club.Name");
-        fm.Bind("game.GameCurrentManager.Name");
-        fm.Bind("game.CurrentGameDateString");
-        fm.Bind("game.CurrentGameDate");
-        fm.Bind(MatchReader.L + ".FixtureDate"); fm.Bind(MatchReader.L + ".Result");
-        foreach (var f in NextFields) fm.Bind(TeamPath + "." + f.Value);
-        foreach (var f in TrainFields) fm.Bind(TeamPath + ".TeamTraining." + f);
+        // fixos: nenhum leitor pode desligar (ver Fm.Pin)
+        fm.Pin("game.GameCurrentManager.Club.Name");
+        fm.Pin("game.GameCurrentManager.Name");
+        fm.Pin("game.CurrentGameDateString");
+        fm.Pin("game.CurrentGameDate");
+        fm.Pin(MatchReader.L + ".FixtureDate"); fm.Pin(MatchReader.L + ".Result");
+        foreach (var f in NextFields) fm.Pin(TeamPath + "." + f.Value);
+        foreach (var f in TrainFields) fm.Pin(TeamPath + ".TeamTraining." + f);
         }
         current = new Batch { Prefix = "radar.sq", Base = TeamPath, Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
     }

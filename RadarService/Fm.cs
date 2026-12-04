@@ -59,7 +59,12 @@ public class Fm
     }
 
     public void Bind(string path) => bindM.Invoke(B, new object[] { Span(path), B.Cast<Il2CppSystem.Object>(), cb });
-    public void Unbind(string path) { try { unbindM.Invoke(B, new object[] { Span(path), cb }); } catch { } }
+    // Todos os leitores usam o mesmo callback: o Unbind de um leitor desliga o caminho para todos. Caminhos fixos
+    // (que o Radar vigia o tempo todo, como a data da última partida) ficam de fora: antes, o leitor de partidas
+    // desligava a data ao terminar e o Radar só percebia uma partida por sessão do FM.
+    readonly HashSet<string> pinned = new();
+    public void Pin(string path) { pinned.Add(path); Bind(path); }
+    public void Unbind(string path) { if (pinned.Contains(path)) return; try { unbindM.Invoke(B, new object[] { Span(path), cb }); } catch { } }
     public void Set(string path, SI.Core.TypedValue v) => setM.Invoke(B, new object[] { Span(path), v, nodeFlags, setFlags });
     public void Remove(string path)
     {
