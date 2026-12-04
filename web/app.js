@@ -62,6 +62,7 @@ const PAGES = {
   treino: { thin: "Treino da", bold: "semana" },
   condicao: { thin: "Condição e", bold: "carga" },
   evolucao: { thin: "Evolução do", bold: "elenco" },
+  base: { thin: "Base e", bold: "jovens", lead: () => "Sub-20 e quem tem até 23 anos no principal: onde cada um vai estar em 6 e 12 meses e o que fazer com ele agora." },
   minutagem: { thin: "Rodízio e", bold: "minutagem" },
   partidas: { thin: "Análise das", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
@@ -222,12 +223,13 @@ async function poll() {
     if (S.loadedAt < 0 || (st.phase === "pronto" && grew !== 0) || grew > 8000 || revChanged) { S.rev = st.rev; S.squadRev = st.squadRev; await loadData(); }
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
     else if (st.squadRev != null && S.squadRev != null && st.squadRev !== S.squadRev) { S.squadRev = st.squadRev; await loadSquad(); }
+    if (st.youthRev != null && st.youthRev !== S.youthRev) { S.youthRev = st.youthRev; loadYouth(); }
     // calendário e tabela relidos
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
     if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
-    if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); render(); }
+    if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); hsMark("league"); render(); }
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
       const first = S.matchRev == null; S.matchRev = st.matchRev;
@@ -251,8 +253,9 @@ async function loadData() {
     S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
     getJson("/api/train/status").then(t => { if (t && t.cal && Object.keys(t.cal).length) { S.trainCal = t.cal; if (S.page === "treino") render(); } }).catch(() => {});
     S.hist = hist;
-    S.matches = cleanMatches(matches);
+    S.matches = cleanMatches(matches); hsMark("squad"); hsMark("matches");
     S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+    loadYouth();
     if (!S.players.length) render();
     // 2) a base inteira (~30 MB)
     const data = await getJson("/api/players");
@@ -283,7 +286,7 @@ async function loadData() {
 async function loadSquad() {
   // o histórico é gravado logo depois da leitura do elenco
   const [squad, opp, hist] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })), new Promise(r => setTimeout(r, 800)).then(() => getJson("/api/history")).catch(() => S.hist)]);
-  S.hist = hist;
+  S.hist = hist; hsMark("squad");
   S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
   S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
@@ -318,6 +321,7 @@ function renderLive() {
   $("scanbar").classList.toggle("hidden", !scanning);
   const m = /\((\d+)\/(\d+)\)/.exec(st.phase || "");
   if (scanning) $("scanfill").style.width = m ? (100 * m[1] / m[2]).toFixed(1) + "%" : "10%";
+  try { hsRender(); } catch { }
 }
 
 // ---------- Cálculo ----------
@@ -531,6 +535,9 @@ function noDataState() {
 }
 
 // ---------- Páginas ----------
+// o menu só esmaece a ponta quando de fato não cabe e rola de lado
+function navFade() { const n = document.querySelector(".top > .navpill"); if (n) n.classList.toggle("scrolls", n.scrollWidth > n.clientWidth + 1); }
+window.addEventListener("resize", () => requestAnimationFrame(() => { navFade(); try { lvFitPitch(); } catch { } }));
 function render() {
   S.opp = oppFor(S.status && S.status.next);   // o próximo jogo pode ter mudado desde a última leitura do adversário
   const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : groupOfPage(S.page) || S.page;
@@ -546,6 +553,7 @@ function render() {
     else if (S.page === "treino") html = pageTraining();
     else if (S.page === "condicao") html = pageFitness();
     else if (S.page === "evolucao") html = pageEvolution();
+    else if (S.page === "base") html = pageBase();
     else if (S.page === "partidas") html = pageMatches();
     else if (S.page === "aovivo") html = pageLive();
     else if (S.page === "painel") html = pageHud();
@@ -569,6 +577,8 @@ function render() {
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
   requestAnimationFrame(declutter);
   requestAnimationFrame(fitPairs);
+  requestAnimationFrame(navFade);
+  requestAnimationFrame(() => { try { lvFitPitch(); } catch { } });
   renderSheet();
   try { snapPlan(); } catch (e) { console.warn("plano", e); }
 }
@@ -797,8 +807,9 @@ function pageRival() {
       <p class="fit-when">Comparado aos ${A.teams.length} times da liga deles, na temporada da base</p>
       ${A.style.length ? A.style.map(([t, why, d]) => `<div class="tip"><b>${esc(t)}</b><p>${esc(why)}</p><p class="tp-act">${esc(d)}</p></div>`).join("") : `<div class="tip"><b>Sem nada fora do padrão</b><p>Nas medidas do time, eles ficam perto da média da liga.</p></div>`}</div>`
     : `<div class="card-plain tips"><h2 class="card-title">Como o ${esc(nx.opponent)} joga</h2><div class="tip"><p>O time não aparece na base com minutos suficientes para medir o estilo${A.avgAge != null && A.avgAge < 20 ? " (time de base)" : ""}.</p></div></div>`;
-  const h2h = A.h2h.length ? `<div class="card-plain tips"><h2 class="card-title">Confrontos lidos</h2>${A.h2h.map(m => { const o = m.mine === "home" ? "away" : "home";
-      return `<div class="tip"><b>${fmtD(m.day)} · ${m[m.mine + "Score"]}×${m[o + "Score"]} · xG ${x2(m[m.mine + "Xg"])}×${x2(m[o + "Xg"])}</b><p>${esc(m.comp || "")}</p></div>`; }).join("")}</div>` : "";
+  let rvc = ""; try { rvc = rvCard(nx.opponent); } catch (e) { console.warn("memória", e); }
+  const h2h = rvc || (A.h2h.length ? `<div class="card-plain tips"><h2 class="card-title">Confrontos lidos</h2>${A.h2h.map(m => { const o = m.mine === "home" ? "away" : "home";
+      return `<div class="tip"><b>${fmtD(m.day)} · ${m[m.mine + "Score"]}×${m[o + "Score"]} · xG ${x2(m[m.mine + "Xg"])}×${x2(m[o + "Xg"])}</b><p>${esc(m.comp || "")}</p></div>`; }).join("")}</div>` : "");
   // setor contra setor (atributos)
   const sectors = SECTORS.map(sec => {
     const rows = sec.attrs.map(([k, label]) => {
@@ -877,7 +888,7 @@ function switchPhase(ph, key = "phase") {
 function renderSheet() {
   const sh = $("sheet"), scrim = $("scrim");
   const pool = S.players.length ? scoreGroup(S.f.profile, +S.f.min || 0, S.f.full) : [];
-  let p = S.sel == null ? null : (S.list.find(x => x.idx === S.sel) || pool.find(x => x.idx === S.sel) || S.squad.find(x => x.idx === S.sel) || S.byIdx.get(S.sel));
+  let p = S.sel == null ? null : (S.list.find(x => x.idx === S.sel) || pool.find(x => x.idx === S.sel) || S.squad.find(x => x.idx === S.sel) || (S.youth || []).find(x => x.idx === S.sel) || S.byIdx.get(S.sel));
   // jogador do elenco aberto por outra tela: traz o nível por posição calculado dos atributos
   if (p && !p._lv && p.mine) { const sq = S.squad.find(x => x.uid && x.uid === p.uid); if (sq && sq._lv) { p = Object.create(p); p._lv = sq._lv; for (const k of Object.keys(sq)) if (/^a[A-Z]/.test(k)) p[k] = sq[k]; } }
   if (!p) { sh.classList.add("hidden"); scrim.classList.add("hidden"); return; }

@@ -5,7 +5,7 @@
 // Grupos de abas: cada item do menu é um momento do jogo
 const NAV_GROUPS = {
   proximo: { label: "Próximo jogo", tabs: [["proximo", "Resumo"], ["adversario", "Adversário"], ["condicao", "Condição"], ["minutagem", "Rodízio"]] },
-  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["financas", "Folha e contratos"]] },
+  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["base", "Base"], ["financas", "Folha e contratos"]] },
   analise: { label: "Análise", tabs: [["partidas", "Partidas"], ["datahub", "Data Hub"]] },
 };
 const groupOfPage = page => Object.keys(NAV_GROUPS).find(k => NAV_GROUPS[k].tabs.some(t => t[0] === page)) || null;
@@ -75,6 +75,7 @@ function pageNext() {
     pre && friendlyNext ? preAns : null,
     apN && apN.a ? { k: `Contra o ${nx.opponent}`, tone: ["bad", "con"].includes(apN.a.verdict[1]) ? "warn" : "ok", v: esc(apN.a.name),
       why: `${apN.chosen ? "Sua escolha" : "Sugestão do Radar"}${apN.chosen && apN.a.k !== apN.E.rec ? ` (o Radar sugere ${esc(apN.E.list.find(z => z.k === apN.E.rec).name.toLowerCase())})` : ""}: ${esc(apN.a.why[0] ? apN.a.why[0][1].replace(/^./, c => c.toLowerCase()) : apN.a.idea)}. Os outros jeitos de jogar estão logo abaixo.` } :
+    (() => { try { return rvLance(nx.opponent); } catch { return null; } })(),
     { k: `Contra o ${nx.opponent}`, tone: "nt", v: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][0]) : known < 5 ? "Mande observar o adversário" : "Jogo equilibrado", why: tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]) ? esc(tips[0][1]) : `Seus olheiros conhecem ${known} de ${(S.opp || []).length || "?"} jogadores deles. Veja o relatório deles no FM (Tácticas → Adversário → Ver Relatório da equipa) antes do jogo.` },
   ]);
   const usedTip = !(apN && apN.a) && tips.length && !/^Mande observar|^Jogo equilibrado/.test(tips[0][0]);
@@ -92,9 +93,10 @@ function pageNext() {
   // raio-x do confronto: previsão, 11 provável deles, duelos, bola parada e roteiro
   let C = null; try { C = cxData(); } catch (e) { console.warn("confronto", e); }
   const cx = f => { try { return C ? f(C) : ""; } catch (e) { console.warn("confronto", e); return ""; } };
+  let rvc = ""; try { rvc = rvCard(nx.opponent); } catch (e) { console.warn("memória", e); }
   const rx = cx(rxCard), oxc = cx(oppXICard), duc = cx(duelsCard), spc = cx(setPieceCard), gsc = cx(scriptCard);
   return head(`${nx.opponent}${when ? ` · ${when}` : ""}`) + rx + `<div style="margin-top:16px">${ans}</div>` + (apC ? `<div>${apC}</div>` : "")
-    + pair(oxc, !!oxc, duc, !!duc) + pair(xiCard, true, spc, !!spc) + (gsc ? `<div style="margin-top:16px">${gsc}</div>` : "") + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
+    + pair(oxc, !!oxc, duc, !!duc) + pair(xiCard, true, spc, !!spc) + (gsc ? `<div style="margin-top:16px">${gsc}</div>` : "") + (rvc ? `<div style="margin-top:16px">${rvc}</div>` : "") + (cal ? `<div style="margin-top:16px">${cal}</div>` : "");
 }
 
 // ---------- Busca global (topo, Ctrl+K): seu elenco primeiro, depois a base inteira ----------

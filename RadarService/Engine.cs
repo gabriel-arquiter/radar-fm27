@@ -39,6 +39,11 @@ public class Engine
     public volatile List<Dictionary<string, object>> Squad = new();
     public volatile List<Dictionary<string, object>> Opponent = new();
     public volatile bool OppRequested, EnrichRequested;
+    // Base (times do clube além do principal: Sub-20, Sub-17, B): jogadores com o nome do time em "team"
+    public volatile List<Dictionary<string, object>> Youth = new();
+    public volatile int YouthRev; public volatile bool YouthRequested; public volatile string YouthNote = "";
+    const string ClubTeams = "game.GameCurrentManager.Club.Teams";
+    int youthStage, youthAt; readonly Queue<(int i, string name)> youthQueue = new(); List<Dictionary<string, object>> youthOut;
     public volatile int Rev;
     public volatile int SquadRev;          // muda quando o elenco é relido (condição muda todo dia)
     int dateCheck, frame, squadRetryAt, squadTries;
@@ -343,6 +348,7 @@ public class Engine
         {
             if (SquadRequested) { StartSquad(); }
             else if (OppRequested) StartOpponent();
+            else if (YouthRequested || youthStage > 0) YouthStep();
             else if (ScanRequested && !scanSw.IsRunning) StartScan();
             else if (BenchRequested > 0 && !scanSw.IsRunning) { benchLimit = BenchRequested; BenchRequested = 0; ResetPerf(); Diff.Clear(); StartScan(); }
             else if (EnrichRequested && !scanSw.IsRunning && !Rows.IsEmpty) StartEnrich();
@@ -417,6 +423,65 @@ public class Engine
         var b = TeamPath + ".NextMatchOpponent";
         fm.Bind(b + ".Players");
         current = new Batch { Prefix = "radar.op", Base = b, Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
+    }
+
+    // ---------- Times de base do clube (só leitura) ----------
+    // Club.Teams é uma lista de times: o 0 é o principal. Cada outro vai para um nó do Radar ("radar.yttN"),
+    // de onde a lista de jogadores é lida igual ao elenco. O FM pode só preencher a lista depois que a tela do time abre.
+    (int i, string name) youthCur; readonly List<string> YouthEmpty = new();
+    static List<SI.Core.TypedValue> Elems(SI.Core.TypedValue tv)
+    {
+        var r = new List<SI.Core.TypedValue>();
+        var o = tv?.Get(); if (o == null) return r;
+        var ls = o.TryCast<Il2CppSystem.Collections.Generic.List<SI.Core.TypedValue>>();
+        if (ls != null) { for (int k = 0; k < ls.Count; k++) r.Add(ls[k]); return r; }
+        var dr = o.TryCast<SI.Bindable.DynamicReference>();
+        if (dr != null) { var en = dr.GetEnumerator(); while (en.MoveNext()) r.Add(en.Current.Value); }
+        return r;
+    }
+    void YouthStep()
+    {
+        if (YouthRequested)
+        {
+            YouthRequested = false;
+            fm.Bind(ClubTeams); youthStage = 1; youthAt = frame + 30; youthQueue.Clear(); YouthEmpty.Clear();
+            youthOut = new List<Dictionary<string, object>>(); youthCur = default;
+            return;
+        }
+        if (frame < youthAt) return;
+        try
+        {
+            if (youthStage == 1)
+            {
+                var teams = Elems(fm.Get(ClubTeams));
+                for (int i = 1; i < teams.Count && i < 6; i++)
+                {
+                    if (teams[i] == null) continue;
+                    fm.Set($"radar.ytt{i}", teams[i]);
+                    fm.Bind($"radar.ytt{i}.Name"); fm.Bind($"radar.ytt{i}.Players");
+                    youthQueue.Enqueue((i, ""));
+                }
+                if (youthQueue.Count == 0) { YouthNote = "o clube não tem time de base no FM"; youthStage = 0; Youth = youthOut; YouthRev++; return; }
+                youthStage = 2; youthAt = frame + 40;
+                return;
+            }
+            if (youthStage == 2)
+            {
+                if (youthQueue.Count == 0)
+                {
+                    youthStage = 0;
+                    var got = youthOut ?? new();
+                    YouthNote = got.Count > 0 ? "" : YouthEmpty.Count > 0 ? "lista vazia no FM: " + string.Join(", ", YouthEmpty) : "sem jogadores na base";
+                    if (got.Count > 0 || Youth.Count == 0) { Youth = got; YouthRev++; }
+                    return;
+                }
+                var (i, _) = youthQueue.Dequeue();
+                var name = fm.Text($"radar.ytt{i}.Name");
+                youthCur = (i, name == "" ? $"Time {i + 1}" : name);
+                current = new Batch { Prefix = $"radar.yt{i}p", Base = $"radar.ytt{i}", Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
+            }
+        }
+        catch (Exception e) { YouthNote = "erro ao ler a base: " + e.Message; youthStage = 0; }
     }
 
     // ---------- Varredura da base ----------
@@ -597,6 +662,7 @@ public class Engine
             {
                 // lista ainda não chegou (ou não há adversário): tenta de novo mais tarde
                 if (c.Prefix == "radar.sq") squadRetryAt = frame + 600;
+                if (c.Prefix.StartsWith("radar.yt") && youthCur.name != null) YouthEmpty.Add(youthCur.name);
                 current = null; return;
             }
             c.Stage = 1;
@@ -752,6 +818,13 @@ public class Engine
             History.Record(HumanClub, HumanName, GameDay, list);
             if (Phase == "aguardando um save carregado" || Phase == "aguardando") Phase = "elenco lido";
             OppRequested = true;
+            YouthRequested = true;
+            return;
+        }
+        if (c.Prefix.StartsWith("radar.yt"))
+        {
+            var name = youthCur.name ?? "";
+            foreach (var kv in c.Out.OrderBy(k => k.Key)) { kv.Value["team"] = name; kv.Value["youth"] = true; youthOut?.Add(kv.Value); }
             return;
         }
         if (c.Prefix == "radar.op")

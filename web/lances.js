@@ -31,7 +31,7 @@ function lancesFor(page) {
 
 const LANCES = {
   inicio: lcHome, treino: lcTraining, condicao: lcFitness, minutagem: lcMinutes, evolucao: lcEvolution,
-  financas: lcMoney, decisoes: lcDecisions, mercado: lcMarket, adversario: lcRival, partidas: lcMatches,
+  financas: lcMoney, decisoes: lcDecisions, mercado: lcMarket, adversario: lcRival, partidas: lcMatches, base: () => lcBase(),
 };
 
 function lcXI() {
@@ -170,6 +170,7 @@ function lcMarket() {
   if (best) { const r = scoutReport(best);
     L.push({ k: "Melhor alvo", tone: "pro", n: `${Math.round(best.score)}`, v: esc(best.name), why: `${esc(best.club || "Sem clube")} · ${best.age} anos · ${best.wage > 0 ? money(best.wage) : "sem salário"}.${r && r.act[0] ? " " + esc(r.act[0]) : ""}`, fm: "ficha do jogador → Transferência → Fazer proposta", open: best.idx }); }
   const free = R.find(p => p !== best && scoutReport(p) && /pré-contrato/.test(scoutReport(p).act[0] || ""));
+  try { L.push(...vlLances()); } catch { }
   if (free) L.push({ k: "Leve de graça", tone: "pro", n: `${Math.round(free.score)}`, v: esc(free.name), why: `${esc(free.club || "Sem clube")} · contrato até ${esc(free.contractEnd || "o fim da temporada")}: dá para oferecer pré-contrato e não pagar transferência.`, fm: "ficha do jogador → Contrato → Oferecer contrato", open: free.idx });
   return L;
 }
@@ -190,10 +191,11 @@ function lcList(page) {
 
 // Adversário: os 3 lances mais fortes do raio-x
 function lcRival() {
-  const nx = S.status.next || {}; if (!nx.opponent || !(S.opp || []).length) return [];
-  let C = null; try { C = cxData(); } catch { return []; }
-  if (!C) return [];
-  return cxInsights(C).slice(0, 3).map(i => ({ k: i.tone === "bad" ? "Cuidado" : i.tone === "note" ? "Falta saber" : "Vantagem sua", tone: i.tone === "bad" ? "bad" : i.tone === "note" ? "nt" : i.tone === "con" ? "warn" : "pro", v: esc(i.t), why: i.d ? esc(i.d) : "" }));
+  const nx = S.status.next || {}; if (!nx.opponent) return [];
+  let mem = null; try { mem = rvLance(nx.opponent); } catch { }
+  let C = null; try { C = (S.opp || []).length ? cxData() : null; } catch { }
+  if (!C) return mem ? [mem] : [];
+  return (mem ? [mem] : []).concat(cxInsights(C).slice(0, mem ? 2 : 3).map(i => ({ k: i.tone === "bad" ? "Cuidado" : i.tone === "note" ? "Falta saber" : "Vantagem sua", tone: i.tone === "bad" ? "bad" : i.tone === "note" ? "nt" : i.tone === "con" ? "warn" : "pro", v: esc(i.t), why: i.d ? esc(i.d) : "" })));
 }
 
 // Partidas: o padrão das últimas partidas

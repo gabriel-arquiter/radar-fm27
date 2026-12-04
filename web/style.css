@@ -1380,13 +1380,13 @@ label.td-c { cursor: pointer; } label.td-c input { accent-color: var(--blue); wi
 .writes-tag { display: inline-block; font-size: 12px; font-weight: 650; color: #7a2e0e; background: #fbe8dc; border-radius: 999px; padding: 2px 8px; margin-right: 6px; }
 @media (prefers-reduced-motion: reduce) { .lv-dot.on, .tr-st.on b::before { animation: none !important; } }
 @media (max-width: 700px) { .live-now { grid-template-columns: 1fr; grid-template-areas: "k" "s" "d" "b"; } }
-@media (max-width: 860px) { .navpill { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scroll-padding-inline: 24px; } .navpill a.on { scroll-margin-inline: 40px; } }
+@media (max-width: 860px) { .navpill.scrolls { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scroll-padding-inline: 24px; } .navpill a.on { scroll-margin-inline: 40px; } }
 @media (max-width: 700px) { .brand-text { display: none; } }
 /* Topo: o menu inteiro cabe; o lado direito encolhe em etapas conforme a janela estreita */
 @media (max-width: 1800px) { #btnScan .btn-l { display: none; } #btnScan { padding: 0; width: 38px; justify-content: center; } .live .lt-c { display: none; } .live .lt-s { display: inline; } }
 @media (max-width: 1800px) and (min-width: 1251px) { .gsearch input { width: 150px; } }
 @media (max-width: 1100px) and (min-width: 701px) { .gsearch { cursor: text; } .gsearch input { width: 0; padding: 0; } .gsearch:focus-within input { width: 150px; } }
-@media (max-width: 1360px) { .live #liveText { display: none; } .live { padding: 0 15px; } .live.is-match #liveText { display: inline; } }
+@media (max-width: 1360px) { .live #liveText { display: none; } .live { padding: 0 15px; } }
 .sh-today { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
 .t-w { color: var(--amber-t, #8a5d00); font-weight: 600; font-size: 11px; }
 /* Responsivo */
@@ -1639,3 +1639,57 @@ body.hud-mode { background: #0b1120; }
 .hud-idle { align-items: center; justify-content: center; text-align: center; }
 .hud-wait { max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: 12px; } .hud-wait h1 { margin: 0; font-size: 40px; color: #fff; } .hud-wait p { margin: 0; color: #cbd5e1; line-height: 1.5; }
 @media (max-width: 900px) { .hud { padding: 20px 16px; border-radius: 20px; } .hud-g { grid-template-columns: 1fr; } .hud-sb { gap: 10px; } .hud-tm, .hud-tm:first-child { flex-direction: column; text-align: center; gap: 6px; } }
+/* Pós-jogo: previsão × resultado, quem fugiu do normal e o treino que o jogo pede */
+.pmx { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.pmx > div { background: var(--bg); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; }
+.pmx-p small { font-size: 11.5px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.pmx-p b { font-size: 17px; } .pmx-p span { font-size: 13px; color: var(--ink-2); }
+.pmx-p.good { box-shadow: inset 3px 0 0 var(--green); } .pmx-p.warn { box-shadow: inset 3px 0 0 var(--amber); }
+.pmx-f p, .pmx-t p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; } .pmx-f small { color: var(--ink-3); }
+.pmx-t h3 { margin: 0 0 2px; font-size: 12px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.pmx-t b { color: var(--ink); }
+.pmx-fm { display: flex; gap: 7px; align-items: baseline; font-size: 12px !important; margin-top: 4px !important; }
+.pmx-fm em { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #0f172a; background: #4ade80; border-radius: 6px; padding: 2px 6px; }
+
+/* Base: projeção dos jovens */
+.bs-h, .bs-r { display: grid; grid-template-columns: minmax(190px, 1.5fr) 52px minmax(120px, 1.1fr) minmax(170px, 1.6fr) minmax(120px, .9fr); gap: 14px; align-items: center; padding: 10px 4px; }
+.bs-h { color: var(--ink-3); font-size: 12px; } .bs-r { border-top: 1px solid var(--line); }
+.bs-lv { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; } .bs-lv b { font-size: 18px; line-height: 1.1; } .bs-lv small, .bs-pj small, .bs-v small, .bs-t small { color: var(--ink-3); font-size: 12px; line-height: 1.35; }
+.bs-pj { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; } .bs-pj small b { color: var(--ink); }
+.bs-bar { position: relative; height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; } .bs-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; }
+.bs-v { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.bs-t { display: flex; flex-direction: column; gap: 3px; font-size: 13px; min-width: 0; } .bs-t > span { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; } .bs-t small { min-width: 48px; } .bs-t em { font-style: normal; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bs-do { margin-bottom: 16px; } .bs-dog { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; } .bs-dog > .tip { min-width: 0; }
+@media (max-width: 1100px) {
+  .bs-h { display: none; }
+  .bs-r { grid-template-columns: minmax(0, 1fr) 52px; grid-template-areas: "p l" "j j" "v v" "t t"; gap: 8px 10px; }
+  .bs-r > .ft-p { grid-area: p; } .bs-r > .bs-lv { grid-area: l; } .bs-r > .bs-pj { grid-area: j; } .bs-r > .bs-v { grid-area: v; } .bs-r > .bs-t { grid-area: t; }
+}
+
+/* Memória do adversário */
+.rv-top { display: flex; gap: 16px; align-items: center; padding-bottom: 12px; }
+.rv-sc { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 8px 12px; border-radius: 12px; background: var(--bg); }
+.rv-sc b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; } .rv-sc small { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.rv-tx { font-size: 14px; line-height: 1.45; }
+.rv-rec { margin: 0 0 4px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; } .rv-rec b { color: var(--ink); }
+.rv .tip .why { font-size: 12.5px; }
+
+/* Saúde da leitura: ponto no selo "FM conectado" (sem botão a mais no topo) */
+.hs-wrap { position: relative; display: inline-flex; }
+.live { position: relative; cursor: pointer; }
+.live.is-match { cursor: pointer; }
+.live:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.live .hs-dot { position: absolute; top: 3px; right: 9px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); display: none; }
+.live.hs-warn .hs-dot { display: block; background: var(--amber); } .live.hs-bad .hs-dot { display: block; background: var(--red); }
+.health-pop { position: absolute; top: calc(100% + 10px); right: 0; z-index: 60; width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto; padding: 14px 16px; background: var(--card); border-radius: 16px; box-shadow: var(--shadow-up), 0 0 0 1px var(--line); }
+.health-pop[hidden] { display: none; }
+.hp-h { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; } .hp-h b { font-size: 15px; } .hp-h small { color: var(--ink-3); font-size: 12px; }
+.hp-r { display: grid; grid-template-columns: 10px 1fr auto; gap: 4px 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
+.hp-r > i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); transform: translateY(-1px); }
+.hp-r.warn > i { background: var(--amber); } .hp-r.bad > i { background: var(--red); }
+.hp-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.4; } .hp-t b { font-size: 13px; } .hp-t span { color: var(--ink-2); } .hp-t em { font-style: normal; color: var(--ink-3); font-size: 12px; }
+.hp-r > small { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; text-align: right; }
+.live.is-match .hs-dot { display: none; }
+/* Ao vivo: o campo fica no meio do espaço que sobra quando a coluna ao lado é mais alta */
+.lv-grid.b .lv-pc { display: flex; flex-direction: column; }
+.lv-grid.b .lv-pc > .lv-pitch { margin-block: auto; width: 100%; }

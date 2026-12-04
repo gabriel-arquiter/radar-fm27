@@ -419,6 +419,8 @@ function matchPrepFor(tips, nx) {
   const add = (s, why) => { if (!out.some(x => x[0] === s)) out.push([s, why]); };
   let ap = null; try { ap = apNext(); } catch (e) { console.warn("abordagem", e); }
   if (ap && ap.a) for (const [s, w] of ap.a.train) add(s, `${ap.a.name} (${ap.chosen ? "sua escolha" : "sugestão do Radar"}) pede ${w}`);
+  // o último jogo (até 7 dias) também pede treino: o que deu errado nele entra logo depois da abordagem
+  try { const lm = typeof pmRecent === "function" ? pmRecent(7) : null; if (lm) for (const [s, w] of pmTrain(lm).slice(0, 2)) add(s, `no último jogo ${w}`); } catch (e) { console.warn("pós-jogo", e); }
   for (const [t] of tips) {
     if (t === "Cuidado atrás") add("Defensive Positioning", "os atacantes deles são mais rápidos que a sua defesa");
     if (t === "Ataque nas costas") add("Ball Progression", "seus atacantes ganham na velocidade: treine a bola rápida nas costas");

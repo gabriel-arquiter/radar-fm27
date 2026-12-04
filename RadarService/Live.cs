@@ -87,7 +87,51 @@ public class LiveReader
                 catch { }
             }
         hCount["lm"] = m;
+        // posição média de cada jogador no jogo (a mesma do painel Análise do FM), dos dois lados
+        foreach (var side in new[] { "Home", "Away" })
+        {
+            var path = $"match.{side}AveragePositionMap.CombinedPlayerData"; B(path);
+            int c = 0;
+            try
+            {
+                var ap = fm.List(path);
+                if (ap != null)
+                    for (int j = 0; j < ap.Count && j < 30; j++)
+                    {
+                        var n = $"radar.lap{side[0]}{j}"; fm.Set(n, ap[j]); if (!nodes.Contains(n)) nodes.Add(n);
+                        B(n + ".Player.UniqueId"); B(n + ".AveragePosition"); c++;
+                    }
+            }
+            catch { }
+            hCount["lap" + side[0]] = c;
+        }
         return true;
+    }
+
+    // uid -> (largura, comprimento) em metros a partir do centro; comprimento positivo = para o ataque do time
+    Dictionary<long, double[]> AvgPos(char side)
+    {
+        var d = new Dictionary<long, double[]>();
+        for (int j = 0; j < hCount.GetValueOrDefault("lap" + side); j++)
+        {
+            var n = $"radar.lap{side}{j}";
+            try
+            {
+                var uid = N(n + ".Player.UniqueId"); if (uid == null) continue;
+                var dr = fm.Get(n + ".AveragePosition")?.Get()?.TryCast<SI.Bindable.DynamicReference>(); if (dr == null) continue;
+                double? x = null, y = null;
+                var en = dr.GetEnumerator();
+                while (en.MoveNext())
+                {
+                    var kv = en.Current;
+                    if (!double.TryParse(kv.Value?.AsString() ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) continue;
+                    if (kv.Key == 0x6d457551) x = Math.Round(v, 2); else if (kv.Key == 0x38447a42) y = Math.Round(v, 2);
+                }
+                if (x != null && y != null && !(x == 0 && y == 0)) d[(long)uid.Value] = new[] { x.Value, y.Value };
+            }
+            catch { }
+        }
+        return d;
     }
     readonly Dictionary<string, int> hCount = new();
     readonly List<object> hist = new(); int lastMin = -1;
@@ -118,6 +162,7 @@ public class LiveReader
         List<object> Team(string pre)
         {
             var l = new List<object>();
+            var ap = AvgPos(pre == "lh" ? 'H' : 'A');
             for (int i = 0; i < hCount.GetValueOrDefault(pre); i++)
             {
                 var n = $"radar.{pre}{i}"; var name = S(n + ".Player.Name"); if (name == null) continue;
@@ -133,6 +178,7 @@ public class LiveReader
                     // vaga no time em campo (0–10); −1 = saiu. Incidente: 1 entrou, 2 saiu (com o minuto)
                     ["tsi"] = N(n + ".PlayerTeamSelectionIndex"), ["inc"] = N(n + ".IncidentType"), ["incMin"] = N(n + ".MatchTime"),
                 };
+                if (uid != null && ap.TryGetValue((long)uid.Value, out var xy)) { p["ax"] = xy[0]; p["ay"] = xy[1]; }
                 if (uid != null && mp.TryGetValue((long)uid.Value, out var m)) foreach (var kv in m) if (kv.Value != null && (!p.ContainsKey(kv.Key) || p[kv.Key] == null || kv.Key is "cond" or "rating")) p[kv.Key] = kv.Value;
                 l.Add(p);
             }

@@ -49,6 +49,11 @@ def csc(out, sources, refs, icon, target="winexe", resources=()):
 
 
 def main():
+    # 0) teste da página com os dados do save aberto: uma tela quebrada ou com NaN não vira versão
+    if os.environ.get("RADAR_PULAR_TESTE") != "1":
+        r = subprocess.run([sys.executable, os.path.join(HERE, "teste_web.py")])
+        if r.returncode != 0:
+            sys.exit("teste da página falhou: nada foi gerado (RADAR_PULAR_TESTE=1 pula o teste)")
     clean(BUILD)
     os.makedirs(os.path.join(BUILD, "app"))
     os.makedirs(DIST, exist_ok=True)

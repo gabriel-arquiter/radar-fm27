@@ -268,20 +268,83 @@ function liveChart(M) {
     <text x="${X(last.m) + 4}" y="${Y(last[M.o + "xg"] || 0) + 4}" class="v-op">${x2(last[M.o + "xg"] || 0)}</text></svg>`;
 }
 
-// Campo com o seu time na tática lida do FM: anel = condição, número = nota
+// Campo com o seu time: anel = condição, número = nota.
+// Cada jogador entra na linha da posição em que está jogando (a vaga dele na tática lida do FM; quem não está nela,
+// pela posição natural), sempre com o mesmo desenho: goleiro, linha de defesa com os laterais nas pontas, volantes,
+// meias, pontas abertos e atacantes. Assim ninguém fica em cima de outro, mesmo com a tática lida antes da escalação mudar.
+const LV_LINE = { GOL: 6, ZAG: 21, VOL: 37, MC: 51, MEI: 64, CA: 84 }, LV_WIDE = { LAT: [27, "ZAG"], PON: [72, "MEI"] };
+const LV_ROW = c => c === "GK" ? 0 : /^(WB|D(?!M))/.test(c) ? 1 : /^DM/.test(c) ? 2 : /^AM/.test(c) ? 4 : /^ST/.test(c) ? 5 : 3;
+const LV_SIDE = c => /CR$/.test(c) ? 1 : /CL$/.test(c) ? 3 : /R$/.test(c) ? 0 : /L$/.test(c) ? 4 : 2;
+function lvTsiSlots(t) {
+  const sl = ((t && t.players) || []).map(x => x.ip && x.ip.slot).filter(Boolean);
+  if (sl.length !== 11) return null;
+  const o = sl.slice().sort((a, b) => LV_ROW(a) - LV_ROW(b) || LV_SIDE(a) - LV_SIDE(b));
+  return o[0] === "GK" ? o : null;
+}
+// Posição média no jogo, lida do FM ao vivo (metros a partir do centro; comprimento positivo = para o ataque).
+// No campo da tela o ataque é para a direita e a lateral esquerda fica em cima.
+function lvAvgLayout(M) {
+  const ok = M.pitch.filter(p => p.ax != null && p.ay != null);
+  if (ok.length < Math.min(8, M.pitch.length)) return null;
+  const P = ok.map(p => ({ p, u: 52.5 + p.ay, v: 34 + p.ax }));
+  // a média de cada um puxa para o meio: estica a forma do time até as bordas (goleiro perto do gol, o mais
+  // adiantado perto da área deles, os dois mais abertos perto das laterais), sem mudar quem está à frente ou ao lado de quem
+  // o goleiro fica à parte (senão ele, lá atrás, espreme os outros dez)
+  const gk = P.reduce((a, b) => b.u < a.u ? b : a), F = P.filter(q => q !== gk);
+  const us = F.map(q => q.u), vs = F.map(q => q.v), u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  for (const q of F) { q.u = u1 > u0 ? 22 + (q.u - u0) / (u1 - u0) * 72 : 55; q.v = v1 > v0 ? 7 + (q.v - v0) / (v1 - v0) * 54 : 34; }
+  gk.u = 6; gk.v = v1 > v0 ? Math.max(20, Math.min(48, 7 + (gk.v - v0) / (v1 - v0) * 54)) : 34;
+  // afasta só o necessário para um nome não cobrir o outro: cada jogador (foto, nome e condição) ocupa até uns 112 × 96 px
+  const W = (document.querySelector("#view .lv-pitch") || {}).offsetWidth || 800, gx = 112 / W * 105, gy = 96 / W * 105;
+  for (let it = 0; it < 200; it++) {
+    let moved = false;
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      const a = P[i], b = P[j], dx = b.u - a.u, dy = b.v - a.v, px = gx - Math.abs(dx), py = gy - Math.abs(dy);
+      if (px <= 0 || py <= 0) continue;   // retângulos (nome + foto) não se tocam
+      // empurra pelo lado que precisa de menos movimento
+      if (px / gx < py / gy) { const s = (dx >= 0 ? 1 : -1) * (px / 2 + .05); a.u -= s; b.u += s; }
+      else { const s = (dy >= 0 ? 1 : -1) * (py / 2 + .05); a.v -= s; b.v += s; }
+      moved = true;
+    }
+    for (const q of P) { q.u = Math.max(5, Math.min(100, q.u)); q.v = Math.max(6, Math.min(60, q.v)); }
+    if (!moved) break;
+  }
+  return new Map(P.map(q => [q.p, [q.u / 105 * 100, q.v / 68 * 100]]));
+}
+function lvLayout(M) {
+  const avg = lvAvgLayout(M); if (avg) { avg.avg = true; return avg; }
+  const t = (S.tactic || {}).tactic, slotByName = new Map(((t && t.players) || []).filter(x => x.ip).map(x => [fold(x.player), x.ip.slot]));
+  // O FM diz a vaga de cada um na escalação (tsi 0 a 10), e quem entra herda a vaga de quem saiu. As vagas seguem
+  // a ordem da formação: goleiro, defesa (alas junto), volantes, meio, meias, ataque; em cada linha, da direita para a esquerda.
+  const bySlot = lvTsiSlots(t), slotOf = p => (bySlot && p.tsi >= 0 && bySlot[p.tsi]) || slotByName.get(fold(p.name));
+  const side = p => { const c = slotOf(p); if (c) { const w = wideSide(c); return w === "L" ? -1 : w === "R" ? 1 : c.endsWith("CL") ? -.5 : c.endsWith("CR") ? .5 : 0; }
+    const pos = String((p.sq || {}).pos || ""), m = /\(([^)]*)\)/.exec(pos), sd = m ? m[1] : "", l = sd.includes("E"), r = sd.includes("D"); return l && !r ? -1 : r && !l ? 1 : 0; };
+  const grp = p => { const c = slotOf(p); return c ? slotGroup(c) : (p.sq && p.sq.group) || p.g || "MC"; };
+  const rows = M.pitch.map(p => ({ p, g: grp(p), s: side(p) }));
+  const out = new Map(), lines = {};
+  // abertos (laterais e pontas): no máximo um de cada lado; quem sobra vai para o meio da linha
+  for (const [g, [x, inner]] of Object.entries(LV_WIDE)) {
+    const w = rows.filter(r => r.g === g).sort((a, b) => a.s - b.s);
+    // com três zagueiros os laterais viram alas: um pouco mais à frente, para não colar no zagueiro do lado
+    const wx = g === "LAT" && rows.filter(r => r.g === "ZAG").length >= 3 ? x + 4 : x;
+    if (w.length >= 2) { const l = w[0], r = w[w.length - 1]; out.set(l.p, [wx, 10]); out.set(r.p, [wx, 90]); w.slice(1, -1).forEach(m => m.g = inner); }
+    else if (w.length === 1) out.set(w[0].p, [wx, w[0].s > 0 ? 90 : 10]);
+  }
+  for (const r of rows) if (!out.has(r.p)) (lines[r.g in LV_LINE ? r.g : "MC"] = lines[r.g in LV_LINE ? r.g : "MC"] || []).push(r);
+  for (const [g, list] of Object.entries(lines)) {
+    list.sort((a, b) => a.s - b.s);
+    // linha com laterais ou pontas na mesma faixa fica mais fechada no meio, para sobrar espaço nas pontas
+    const wide = Object.entries(LV_WIDE).some(([wg, [, inner]]) => inner === g && rows.some(r => r.g === wg && out.has(r.p)));
+    const n = list.length, span = Math.min(wide ? 44 : 60, 22 * (n - 1));
+    list.forEach((r, i) => out.set(r.p, [LV_LINE[g], n === 1 ? 50 : 50 - span / 2 + span * i / (n - 1)]));
+  }
+  return out;
+}
 function livePitch(M) {
-  const t = (S.tactic || {}).tactic; if (!t || !(t.players || []).length) return "";
-  const pos = new Map((t.players || []).filter(x => x.ip).map(x => [fold(x.player), x.ip]));
-  // quem entrou herda a posição de quem ocupava a mesma vaga do time em campo
-  const bySlot = new Map(M.me.filter(p => p.lastTsi != null && pos.has(fold(p.name))).map(p => [p.lastTsi, pos.get(fold(p.name))]));
-  // sem posição lida: vaga livre do 4-3-3 da posição de origem (ou a vaga livre mais próxima)
-  const placed = M.pitch.map(p => pos.get(fold(p.name)) || (p.tsi != null ? bySlot.get(p.tsi) : null));
-  const taken = placed.filter(Boolean).map(d => [(1 - d.y) * 100, d.x * 100]);
-  const free = FORMATIONS["4-3-3"].map(s => ({ g: s[0], x: s[2], y: s[3] })).filter(s => !taken.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < 12));
+  if (!M.pitch.length) return "";
+  const at = lvLayout(M);
   const dots = M.pitch.map((p, i) => {
-    let d = placed[i], approx = false, x, y;
-    if (d) { x = Math.max(5, Math.min(95, (1 - d.y) * 100)); y = Math.max(6, Math.min(94, d.x * 100)); }
-    else { const g = p.sq && p.sq.group, k = Math.max(0, free.findIndex(s => s.g === g)), s = free.splice(k, 1)[0]; if (!s) return ""; x = s.x; y = s.y; approx = true; }
+    const xy = at.get(p); if (!xy) return ""; const [x, y] = xy, approx = false;
     const flag = p.injury ? "lesão" : (p.cond ?? 100) < 55 ? "esgotado" : p.at60 && p.at60 - M.min <= 12 ? `60% aos ${p.at60}'` : p.yellow ? "amarelo" : "";
     return `<button class="xi-dot lv-pd${approx ? " approx" : ""}" title="${approx ? "Posição aproximada: jogador fora da tática lida" : ""}" style="--x:${x};--y:${y};--c:${lvCondColor(p.cond)}" ${p.sq ? `data-open="${p.sq.idx}"` : ""} aria-label="${esc(p.name)}: condição ${Math.round(p.cond ?? 0)}%, nota ${p.rating ? r1(p.rating) : "–"}">
       <span class="xi-av">${p.sq ? face(p.sq) : `<span class="face"><span class="ini">?</span></span>`}<span class="xi-num${p.rating ? "" : " none"}" style="background:${lvRatBadge(p.rating)}">${p.rating ? r1(p.rating) : "–"}</span></span>
@@ -357,8 +420,9 @@ function pageLive() {
     ${M.ft ? "" : `<div class="lv-w10"><span><small>xG nos últimos 10'</small><b>${nf(M.w10.myXg, 2)} × ${nf(M.w10.opXg, 2)}</b></span><span><small>Finalizações nos últimos 10'</small><b>${M.w10.mySh} × ${M.w10.opSh}</b></span></div>`}</div>`;
   const watch = M.pitch.filter(p => p.at60 || (p.cond ?? 100) < 70 || p.yellow || (p.r10 != null && p.r10 <= -0.2)).sort((a, b) => (a.at60 || 999) - (b.at60 || 999) || (a.cond ?? 100) - (b.cond ?? 100)).slice(0, 6);
   const pitchHtml = livePitch(M);
-  const pitchCard = `<div class="card-plain lv-pc"><div class="xi-top"><h2 class="card-title">Seu time em campo</h2><span class="muted">anel = condição · número = nota</span></div>
+  const pitchCard = `<div class="card-plain lv-pc"><div class="xi-top"><h2 class="card-title">Seu time em campo</h2><span class="muted">${lvAvgLayout(M) ? "pela posição média no jogo" : "pelas vagas da escalação"} · anel = condição · número = nota</span></div>
     ${pitchHtml || `<p class="note">Leia a tática em Elenco → Sua tática no FM para ver o time no campo com as posições do FM.</p>`}
+    ${pitchHtml && !lvAvgLayout(M) ? `<p class="note">Cada um aparece na vaga da escalação. A posição média de cada jogador no jogo, lida do FM, aparece aqui depois de reabrir o FM com esta versão.</p>` : ""}
     ${watch.length && !M.ft ? `<div class="lv-watch"><small>De olho</small>${watch.map(p => `<span class="lv-wch"><b>${lvName(p)}</b> ${Math.round(p.cond ?? 0)}%${p.at60 ? ` → 60% aos ${p.at60}'` : ""}${p.r10 != null && p.r10 <= -0.2 ? ` · nota ${nf(p.r10, 1)} em 10'` : ""}${p.yellow ? " · amarelo" : ""}</span>`).join("")}</div>` : ""}</div>`;
   const oppThreat = M.them.filter(t => t.onPitch && t.g !== "GOL" && t !== M.them[0]).sort((a, b) => ((b.xg || 0) * 3 + (b.kp || 0) * 0.5 + (b.rating || 0) / 3) - ((a.xg || 0) * 3 + (a.kp || 0) * 0.5 + (a.rating || 0) / 3)).slice(0, 3);
   const oppWeak = M.them.filter(t => t.onPitch && LV_DEF.includes(t.g) && ((t.cond ?? 100) < 70 || t.yellow)).slice(0, 3);
@@ -375,4 +439,21 @@ function pageLive() {
     ${bench ? `<div class="lv-row">${bench.replace('class="card-plain lv-bench"', 'class="card-plain lv-bench wide"')}</div>` : ""}`}
     <div class="card-plain"><div class="xi-top"><h2 class="card-title">Números do seu time</h2><span class="muted">clique no título da coluna para ordenar</span></div>${liveTable(M, M.me, true)}</div>
     <div class="card-plain" style="margin-top:16px"><h2 class="card-title">Números do ${opName}</h2>${liveTable(M, M.them)}</div>`;
+}
+
+// O campo cresce até o cartão terminar na mesma linha da coluna ao lado (sem área vazia embaixo do campo).
+function lvFitPitch() {
+  const pc = document.querySelector("#view .lv-pc"), pitch = pc && pc.querySelector(".lv-pitch"); if (!pitch) return;
+  const grid = pc.parentElement, sib = [...grid.children].find(x => x !== pc);
+  if (!sib || getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length < 2) { pitch.style.maxWidth = ""; pitch.style.aspectRatio = ""; return; }
+  grid.style.alignItems = "start";
+  const target = sib.offsetHeight, chrome = pc.offsetHeight - pitch.offsetHeight, cs = getComputedStyle(pc);
+  grid.style.alignItems = "";
+  const inner = pc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const w = Math.round(Math.max(Math.min(inner, 420), Math.min(inner, (target - chrome) * 105 / 68)));
+  if (pitch.style.maxWidth !== w + "px") pitch.style.maxWidth = w + "px";
+  // largura no limite e a coluna ao lado mais alta: o campo ganha um pouco de altura (campos reais vão de 105×68 a 100×75)
+  const h = target - chrome, ar = w >= inner && h > 0 ? Math.max(1.38, Math.min(105 / 68, inner / h)) : 0;
+  const arTxt = ar && ar < 105 / 68 - .01 ? ar.toFixed(3) : "";
+  if (pitch.style.aspectRatio !== arTxt) pitch.style.aspectRatio = arTxt;
 }

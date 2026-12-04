@@ -1,0 +1,85 @@
+// ===== Teste automático (roda antes de cada versão) =====
+// Abre todas as telas com os dados reais do save e com cada dado faltando (sem partidas, sem liga, sem adversário,
+// sem histórico, sem base, Sub-20 vazio...). Falha se alguma tela quebrar, se aparecer NaN, undefined ou null
+// no texto, ou se der erro de JavaScript. Durante o teste nada é gravado (nem no navegador, nem no PC).
+// Uso: abrir http://127.0.0.1:8765/?selftest=1 — o resultado sai em <pre id="selftest"> (installer/teste_web.py lê).
+
+const ST_PAGES = ["inicio", "proximo", "adversario", "condicao", "minutagem", "aovivo", "painel", "elenco", "decisoes", "evolucao", "base",
+  "financas", "treino", "mercado", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub"];
+const ST_KEYS = ["matches", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
+// texto que nunca pode aparecer na tela (sem \b: no textContent os elementos ficam colados, como em "3NaN")
+const ST_BAD = /NaN|undefined|(?<!\p{L})null(?!\p{L})|\[object Object\]|Infinity/u;
+
+function stScenarios() {
+  return [
+    ["dados reais", () => { }],
+    ["sem partidas", () => { S.matches = []; }],
+    ["sem liga", () => { S.league = null; }],
+    ["sem adversário", () => { S.oppRaw = []; S.opp = []; }],
+    ["sem próximo jogo", () => { S.status = { ...S.status, next: {} }; }],
+    ["sem histórico", () => { S.hist = null; }],
+    ["sem tática", () => { S.tactic = null; S.trainCal = null; }],
+    ["Sub-20 vazio", () => { bsSetYouth({ players: [], note: "lista vazia no FM: Sub-20" }); }],
+    ["Sub-20 com jogadores", () => { bsSetYouth({ players: (S.squad || []).slice(0, 4).map((p, i) => ({ ...p, uid: 9e8 + i, age: 16 + i, team: "Sub-20", _lv: undefined, idx: undefined })) }); }],
+    ["sem base de jogadores", () => { S.players = []; S.byIdx = new Map(); S.loadedAt = -7; S._idx = null; S._divs = null; S._vlFair = null; }],
+    ["sem elenco", () => { S.squad = []; S._mc = null; }],
+    ["tudo vazio", () => { S.matches = []; S.league = null; S.oppRaw = []; S.opp = []; S.hist = null; S.squad = []; S.players = []; S.byIdx = new Map(); S.loadedAt = -8; S._idx = null; S._divs = null; S._vlFair = null; S._mc = null; S.youth = []; }],
+  ];
+}
+
+async function radarSelfTest() {
+  const keep = {}; for (const k of ST_KEYS) keep[k] = S[k];
+  const fails = [], jsErr = [];
+  // nada é gravado durante o teste
+  const setItem = Storage.prototype.setItem, fetch0 = window.fetch;
+  Storage.prototype.setItem = function () { };
+  window.fetch = (u, o) => /\/set\/|\/api\/(train|tactic\/read|scan|apply)/.test(String(u)) ? Promise.reject(new Error("bloqueado no teste")) : fetch0(u, o);
+  const onErr = e => jsErr.push(String(e.message || e.reason || e));
+  window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
+  const cErr = console.error; console.error = (...a) => { jsErr.push(a.map(x => x && x.message ? x.message : String(x)).join(" ")); };
+  let n = 0;
+  try {
+    for (const [name, mut] of stScenarios()) {
+      for (const k of ST_KEYS) S[k] = keep[k];
+      scoreCache.clear(); if (typeof teamCache !== "undefined") teamCache.clear();
+      try { mut(); } catch (e) { fails.push({ cen: name, tela: "-", erro: "preparar o cenário: " + e.message }); continue; }
+      for (const pg of ST_PAGES) {
+        S.page = pg; n++; jsErr.length = 0;
+        try { render(); } catch (e) { fails.push({ cen: name, tela: pg, erro: "render: " + e.message }); continue; }
+        await Promise.resolve();   // (sem setTimeout: aba em segundo plano atrasa cada um em 1 s)
+        // textContent: o innerText vem vazio no Chrome sem janela
+        const v = $("view"), txt = v.textContent || "";
+        if (v.querySelector("[data-retry]")) fails.push({ cen: name, tela: pg, erro: "a tela não abriu: " + ((v.querySelector(".state small") || {}).textContent || "") });
+        const bad = ST_BAD.exec(txt);
+        if (bad) fails.push({ cen: name, tela: pg, erro: `texto com "${bad[0]}": …${txt.slice(Math.max(0, bad.index - 60), bad.index + 30).replace(/\s+/g, " ")}…` });
+        if (pg === "inicio") { try { const hr = hsRows(); if (hr.some(r => ST_BAD.test(r.txt + r.since + r.fix))) fails.push({ cen: name, tela: "saúde da leitura", erro: "texto com NaN/undefined/null" }); } catch (e) { fails.push({ cen: name, tela: "saúde da leitura", erro: e.message }); } }
+        const real = jsErr.filter(x => !/bloqueado no teste|Failed to fetch|NetworkError/.test(x));
+        if (real.length) fails.push({ cen: name, tela: pg, erro: "erro de JavaScript: " + real[0].slice(0, 200) });
+      }
+    }
+    // controle: o próprio teste precisa pegar uma tela que quebra e uma que mostra NaN
+    for (const k of ST_KEYS) S[k] = keep[k];
+    const pb = window.pageBase, probe = (fn, want) => { window.pageBase = fn; S.page = "base"; render(); const v = $("view"); window.pageBase = pb; return want === "quebra" ? !!v.querySelector("[data-retry]") : ST_BAD.test(v.textContent); };
+    try {
+      if (!probe(() => { throw new Error("controle"); }, "quebra")) fails.push({ cen: "controle", tela: "base", erro: "o teste não percebeu uma tela quebrada" });
+      if (!probe(() => "<p>nível NaN</p>", "nan")) fails.push({ cen: "controle", tela: "base", erro: "o teste não percebeu um NaN na tela" });
+    } finally { window.pageBase = pb; }
+  } finally {
+    for (const k of ST_KEYS) S[k] = keep[k];
+    scoreCache.clear(); if (typeof teamCache !== "undefined") teamCache.clear();
+    Storage.prototype.setItem = setItem; window.fetch = fetch0; console.error = cErr;
+    window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr);
+    render();
+  }
+  return { ok: !fails.length, telas: n, cenarios: stScenarios().length, controles: 2, falhas: fails.slice(0, 40), total: fails.length, versao: S.status.version || "" };
+}
+
+// ?selftest=1: espera os dados chegarem e escreve o resultado na página
+if (new URLSearchParams(location.search).get("selftest")) {
+  const t0 = Date.now(), out = r => { const pre = document.createElement("pre"); pre.id = "selftest"; pre.textContent = JSON.stringify(r); document.body.append(pre); document.title = r.ok ? "TESTE OK" : "TESTE FALHOU"; };
+  const wait = setInterval(async () => {
+    const ready = S.polled && (S.squad || []).length && (S.players || []).length && !S.loading;
+    if (ready) { clearInterval(wait); await new Promise(r => setTimeout(r, 1500)); try { out(await radarSelfTest()); } catch (e) { out({ ok: false, total: 1, falhas: [{ cen: "-", tela: "-", erro: "o teste quebrou: " + e.message }] }); } }
+    else if (Date.now() - t0 > 120000) { clearInterval(wait); out({ ok: false, total: 1, falhas: [{ cen: "-", tela: "-", erro: "os dados do Radar não carregaram em 2 minutos (o FM está aberto com um save?)" }] }); }
+  }, 500);
+}

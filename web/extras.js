@@ -151,11 +151,13 @@ function postMatchCard(m) {
   const share = `<button class="btn sm" data-share="post">${shareIcon()}Imagem para o WhatsApp</button>`;
   if (!R.P) return `<div class="card-plain pm"><div class="xi-top"><h2 class="card-title">Plano × jogo</h2>${share}</div>
     <div class="pm-v ${R.verdict[1]}"><b>${esc(R.verdict[0])}</b><span>${esc(R.verdict[2])}</span></div>
+    ${typeof pmExtra === "function" ? pmExtra(m) : ""}
     <p class="note">O Radar guarda a escalação e o plano sugeridos antes de cada jogo (basta o Radar estar aberto em algum momento antes da partida). A comparação com o plano aparece a partir do próximo jogo.</p></div>`;
   const nm = x => esc(shortName(x.name));
   const rt = v => v == null ? "s/ nota" : nf(v, 1);
   return `<div class="card-plain pm"><div class="xi-top"><h2 class="card-title">Plano × jogo</h2>${share}</div>
     <div class="pm-v ${R.verdict[1]}"><b>${esc(R.verdict[0])}</b><span>${esc(R.verdict[2])}</span></div>
+    ${typeof pmExtra === "function" ? pmExtra(m) : ""}
     <div class="pm-g">
       <div><h3>Escalação</h3><p class="pm-big">${R.kept.length}<small>/${R.P.xi.length} do plano começaram</small></p>
         ${R.left.length ? `<p class="pm-l">Ficaram fora: ${R.left.map(x => `${nm(x)}${R.rate(x.uid) != null ? ` (entrou, ${rt(R.rate(x.uid))})` : ""}`).join(", ")}</p>` : ""}

@@ -228,7 +228,7 @@ public class Server
                     gameDate = engine.GameDate,
                     graphics = Graphics != null,
                     rev = engine.Rev,
-                    squadRev = engine.SquadRev,
+                    squadRev = engine.SquadRev, youthRev = engine.YouthRev,
                     training = engine.Training,
                     webv = WebVersion(),
                     matchRev = engine.MatchRev,
@@ -249,6 +249,8 @@ public class Server
                 return ("200 OK", "application/json; charset=utf-8", History.Json(engine.HumanClub, engine.HumanName));
             case "/api/squad":
                 return Json(engine.Squad);
+            case "/api/youth":
+                return Json(new { rev = engine.YouthRev, note = engine.YouthNote, players = engine.Youth });
             case "/api/opponent":
                 return Json(new { next = engine.Next, players = engine.Opponent });
             case "/api/scan":

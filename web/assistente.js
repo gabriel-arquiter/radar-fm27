@@ -212,7 +212,8 @@ function pageMarket() {
     ${watched.length ? watched.slice(0, 8).map(p => `<div class="tip"><b><button class="link" data-open="${p.idx}">${esc(p.name)}</button></b><p>${esc(p.club || "Sem clube")} · contrato ${esc(p.contractEnd || "–")} · ${p.wage > 0 ? money(p.wage) : "sem salário"}</p></div>`).join("")
       : `<div class="tip"><p>Marque jogadores com a estrela para o Radar avisar quando mudarem de clube, renovarem ou ficarem livres.</p></div>`}</div>`;
   setTimeout(saveWatchSnap, 0);
-  return `${head}<div class="mk-grid">${slots}</div>
+  let vl = ""; try { vl = vlCard(); } catch (e) { console.warn("valor", e); }
+  return `${head}<div class="mk-grid">${slots}</div>${vl}
     ${pair(`<div class="card-plain tips" data-fit="2" data-fit-item=".tip"><h2 class="card-title">Sucessão</h2>${heirs || `<div class="tip"><p>Nenhum titular com 32 anos ou mais, nem no auge com contrato no último ano.</p></div>`}</div>`, true, wcard, wc.length || watched.length)}`;
 }
 
