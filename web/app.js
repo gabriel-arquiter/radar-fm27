@@ -156,7 +156,16 @@ const initials = n => { const w = String(n || "?").trim().split(/\s+/).filter(Bo
 const NOFACE = window.NOFACE = new Set();
 const face = (p, cls = "") => `<span class="face ${cls}"><span class="ini">${esc(initials(p.name))}</span>${p.uid && !NOFACE.has(+p.uid) ? `<img src="/img/face/${p.uid}" alt="" loading="lazy" onerror="NOFACE.add(${+p.uid});this.remove()">` : ""}</span>`;
 const crest = (uid, cls = "") => uid ? `<img class="crest ${cls}" src="/img/club/${uid}" alt="" loading="lazy" onerror="this.remove()">` : "";
-const myClubUid = () => (S.squad.find(p => p.clubUid) || {}).clubUid;
+// Escudo do seu clube: vem do elenco; se a leitura do elenco vier sem o clube, usa as partidas,
+// o calendário (pelo nome do clube) e por fim o último valor visto neste save
+const myClubUid = () => {
+  const club = S.status.club || "", key = `radar.clubUid.${club}`;
+  let u = (S.squad.find(p => p.clubUid) || {}).clubUid;
+  if (!u) { const m = (S.matches || []).find(m => m.mine && m[m.mine + "Uid"]); if (m) u = m[m.mine + "Uid"]; }
+  if (!u && club) { const f = ((S.league || {}).fixtures || []).find(f => f.home === club || f.away === club); if (f) u = f.home === club ? f.homeUid : f.awayUid; }
+  if (u) { if (club && S._clubUidSaved !== u) { S._clubUidSaved = u; try { localStorage.setItem(key, String(u)); } catch { } } return u; }
+  const c = club ? +localStorage.getItem(key) : 0; return c || undefined;
+};
 const roleOf = p => p.role && !/observa/i.test(p.role) ? p.role : "";
 
 function groupOf(pos) {
@@ -302,7 +311,7 @@ function renderLive() {
   live.setAttribute("aria-label", $("liveText").textContent);
   live.classList.toggle("is-match", !!st.live); live.onclick = st.live ? () => { location.hash = "#aovivo"; } : null; live.setAttribute("role", st.live ? "link" : "status");
   $("live").title = !S.online ? "" : `Ligado ao FM27${st.gameDate ? `, no dia ${st.gameDate} do save` : ""}: elenco, condição, adversário, calendário e partidas atualizam sozinhos a cada dia que você avança.${st.lastScanEnd ? ` A base de jogadores (estatísticas da temporada) foi lida ${baseWhen(st.lastScanEnd)}.` : ""}`;
-  $("who").innerHTML = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : "";
+  { const w = $("who"), h = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : ""; if (w.dataset.h !== h) { w.dataset.h = h; w.innerHTML = h; } }
   $("who").title = st.club ? `${st.club}${st.manager ? ` · técnico: ${st.manager}` : ""}` : "";
   $("btnScan").disabled = !S.online || scanning;
   $("scanbar").classList.toggle("hidden", !scanning);
@@ -526,21 +535,29 @@ function render() {
   const navPage = MB_TABS.some(t => t[0] === S.page) ? "moneyball" : groupOfPage(S.page) || S.page;
   document.querySelectorAll(".navpill a").forEach(a => a.classList.toggle("on", a.dataset.page === navPage));
   const v = $("view");
-  if (S.page === "inicio") v.innerHTML = pageHome();
-  else if (S.page === "elenco") v.innerHTML = pageSquad();
-  else if (S.page === "adversario") v.innerHTML = pageRival();
-  else if (S.page === "treino") v.innerHTML = pageTraining();
-  else if (S.page === "condicao") v.innerHTML = pageFitness();
-  else if (S.page === "evolucao") v.innerHTML = pageEvolution();
-  else if (S.page === "partidas") v.innerHTML = pageMatches();
-  else if (S.page === "aovivo") v.innerHTML = pageLive();
-  else if (S.page === "proximo") v.innerHTML = pageNext();
-  else if (S.page === "mercado") v.innerHTML = pageMarket();
-  else if (S.page === "minutagem") v.innerHTML = pageMinutes();
-  else if (S.page === "financas") v.innerHTML = pageMoney();
-  else if (S.page === "decisoes") v.innerHTML = pageDecisions();
-  else if (S.page === "datahub") v.innerHTML = pageHub();
-  else v.innerHTML = pageList(S.page);
+  // uma página que quebre não derruba o Radar: mostra o aviso com o erro e o resto continua
+  let html = "";
+  try {
+    if (S.page === "inicio") html = pageHome();
+    else if (S.page === "elenco") html = pageSquad();
+    else if (S.page === "adversario") html = pageRival();
+    else if (S.page === "treino") html = pageTraining();
+    else if (S.page === "condicao") html = pageFitness();
+    else if (S.page === "evolucao") html = pageEvolution();
+    else if (S.page === "partidas") html = pageMatches();
+    else if (S.page === "aovivo") html = pageLive();
+    else if (S.page === "proximo") html = pageNext();
+    else if (S.page === "mercado") html = pageMarket();
+    else if (S.page === "minutagem") html = pageMinutes();
+    else if (S.page === "financas") html = pageMoney();
+    else if (S.page === "decisoes") html = pageDecisions();
+    else if (S.page === "datahub") html = pageHub();
+    else html = pageList(S.page);
+  } catch (e) {
+    console.error("página", S.page, e);
+    html = `<section class="hero"><div>${(() => { try { return hero(S.page, ""); } catch { return ""; } })()}</div></section>${stateCard("Esta tela não abriu", `Algum dado do save veio num formato que o Radar não esperava. As outras telas seguem funcionando. <button class="btn" data-retry>Tentar de novo</button><br><small class="muted">${esc(String(e && e.message || e)).slice(0, 160)}</small>`)}`;
+  }
+  v.innerHTML = html;
   // páginas de um grupo sem abas próprias (Adversário, Partidas, Data Hub, Finanças): as abas do grupo entram depois do título
   if (groupOfPage(S.page) && !v.querySelector(".subtabs")) { const h = v.querySelector(".hero"); if (h) h.insertAdjacentHTML("afterend", groupTabs()); }
   // faixa "Radar vê": os 3 lances da página, logo abaixo das abas

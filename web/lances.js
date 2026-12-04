@@ -23,6 +23,7 @@ const lcPl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Qual página ganha a faixa (Próximo jogo e Time usam a faixa de respostas, que já sai neste formato)
 function lancesFor(page) {
+  try { predSave(); } catch (e) { console.warn("previsão", e); }
   const f = LANCES[page] || (["moneyball", "contratos", "jovens", "observados"].includes(page) ? () => lcList(page) : null);
   if (!f) return "";
   const items = f(); return items && items.length ? lancesBand(items) : "";
@@ -200,7 +201,7 @@ function lcMatches() {
   const ms = (S.matches || []).filter(m => m.mine).slice(0, 8); if (ms.length < 2) return [];
   const side = m => m.mine === "home" ? ["home", "away"] : ["away", "home"];
   const g = ms.map(m => { const [a, b] = side(m); return { gf: m[a + "Score"] || 0, ga: m[b + "Score"] || 0, xf: m[a + "Xg"] || 0, xa: m[b + "Xg"] || 0 }; });
-  const sum = k => g.reduce((s, x) => s + x[k], 0), L = [];
+  const sum = k => g.reduce((s, x) => s + x[k], 0), L = [], pl = predLance();
   const fin = sum("gf") - sum("xf"), def = sum("xa") - sum("ga");
   L.push({ k: `Últimos ${ms.length} jogos`, tone: sum("xf") >= sum("xa") ? "pro" : "bad", n: `${nf(sum("xf") / ms.length, 2)}`, v: `xG criado por jogo, contra ${nf(sum("xa") / ms.length, 2)}`,
     why: sum("xf") >= sum("xa") ? "Você cria mais que o adversário: o modelo de jogo está funcionando." : "O adversário cria mais: reforce a defesa ou baixe a linha." });
@@ -208,5 +209,47 @@ function lcMatches() {
     why: fin <= -1 ? "Chances boas desperdiçadas: treino de Finalização e o melhor finalizador no centro do ataque." : fin >= 1 ? "Aproveitamento acima do esperado: pode não durar, continue criando." : "Gols de acordo com as chances criadas." , fm: fin <= -1 ? "Treino → Visão Geral → Finalização" : "" });
   L.push({ k: "Goleiro e defesa", tone: def >= 1 ? "pro" : def <= -1 ? "bad" : "nt", n: `${def >= 0 ? "+" : ""}${nf(def, 1)}`, v: `gols ${def >= 0 ? "evitados" : "sofridos a mais"} que o xG`,
     why: def <= -1 ? "Tomando mais gols que as chances dadas: veja o goleiro e as bolas paradas defensivas." : def >= 1 ? "O goleiro está salvando gols." : "Gols sofridos de acordo com as chances cedidas." });
+  if (pl) L.splice(2, 1, pl);   // o placar de acertos do Radar entra no lugar do lance do goleiro
   return L;
+}
+
+// "Tentar de novo" no aviso de tela que não abriu: limpa os caches de cálculo e desenha de novo
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-retry]")) { S._cx = null; S._apCtx = null; render(); } });
+
+// ===== Placar de acertos: o Radar guarda a previsão de cada jogo e compara com o resultado =====
+// A previsão fica gravada até o jogo aparecer nas partidas lidas; a última leitura antes do jogo é a que vale.
+const predKey = () => `radar.pred.${S.status.club || ""}`;
+function predLoad() { try { return JSON.parse(localStorage.getItem(predKey()) || "{}") || {}; } catch { return {}; } }
+function predMatchOf(p) { return (S.matches || []).find(m => m.mine && m.day === p.day); }
+function predSave() {
+  const nx = S.status.next || {}; if (!nx.opponent) return;
+  let C = null; try { C = cxData(); } catch { return; }
+  if (!C || !C.M || !C.x || !C.x.f || !C.x.f.day) return;
+  const day = C.x.f.day, k = `${day}|${C.x.opp}`, P = predLoad();
+  if (predMatchOf({ day })) return;                       // jogo já jogado: a previsão fica congelada
+  const M = C.M, top = M.top && M.top[0] ? [M.top[0][0], M.top[0][1]] : null;
+  const rec = { day, opp: C.x.opp, home: !!C.home, w: +M.pW.toFixed(3), d: +M.pD.toFixed(3), l: +M.pL.toFixed(3), top, mode: M.mode, at: S.status.gameDate || "" };
+  const old = P[k]; if (old && old.w === rec.w && old.d === rec.d && JSON.stringify(old.top) === JSON.stringify(rec.top)) return;
+  P[k] = rec;
+  const ks = Object.keys(P).sort(); while (ks.length > 120) delete P[ks.shift()];   // guarda as últimas 120
+  try { localStorage.setItem(predKey(), JSON.stringify(P)); } catch { }
+}
+// cada previsão com o resultado: acertou o vencedor? acertou o placar?
+function predScore() {
+  const out = [];
+  for (const p of Object.values(predLoad())) {
+    const m = predMatchOf(p); if (!m) continue;
+    const op = m.mine === "home" ? "away" : "home", gf = m[m.mine + "Score"], ga = m[op + "Score"]; if (gf == null || ga == null) continue;
+    const real = gf > ga ? "w" : gf < ga ? "l" : "d", pick = ["w", "d", "l"].sort((a, b) => p[b] - p[a])[0];
+    out.push({ p, m, gf, ga, real, pick, hit: pick === real, exact: !!(p.top && p.top[0] === gf && p.top[1] === ga), prob: p[real] });
+  }
+  return out.sort((a, b) => (a.p.day < b.p.day ? 1 : -1));
+}
+const PRED_TXT = { w: "vitória", d: "empate", l: "derrota" };
+function predLance() {
+  const R = predScore(); if (!R.length) return null;
+  const hit = R.filter(r => r.hit).length, ex = R.filter(r => r.exact).length, last = R[0];
+  return { k: `Previsões do Radar · ${R.length} jogo${R.length === 1 ? "" : "s"}`, tone: hit / R.length >= .5 ? "pro" : "warn", n: `${hit}<sup>/${R.length}</sup>`,
+    v: `acertos do resultado${ex ? ` · ${ex} placar${ex === 1 ? "" : "es"} exato${ex === 1 ? "" : "s"}` : ""}`,
+    why: `Último: contra o ${esc(last.p.opp)} o Radar deu ${PRED_TXT[last.pick]} (${Math.round(100 * last.p[last.pick])}%)${last.p.top ? `, placar mais provável ${last.p.top[0]}×${last.p.top[1]}` : ""}; deu ${last.gf}×${last.ga}.${last.hit ? " Acertou." : ` O ${PRED_TXT[last.real]} tinha ${Math.round(100 * last.prob)}%.`}` };
 }
