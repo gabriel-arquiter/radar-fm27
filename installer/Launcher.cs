@@ -39,7 +39,7 @@ static class Launcher
             SetForegroundWindow(open[0]);
             return 0;
         }
-        if (open.Count > 0) { foreach (IntPtr h in open) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(1200); }
+        if (open.Count > 0) CloseRadarWindows(open);
         string start = Path.Combine(dir, "inicio.html");
         string url = File.Exists(start) ? new Uri(start).AbsoluteUri + query : "http://127.0.0.1:8765/";
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Radar FM27", "janela");
@@ -77,6 +77,24 @@ static class Launcher
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+    // Fecha as janelas do Radar e espera o Edge do Radar (perfil próprio) sair de vez: se ele continuar vivo, a janela
+    // nova é entregue ao processo antigo e as opções novas da janela não valem. Preso depois de 8 s: encerra.
+    static void CloseRadarWindows(List<IntPtr> open)
+    {
+        List<int> pids = new List<int>();
+        foreach (IntPtr h in open) { uint pid; GetWindowThreadProcessId(h, out pid); if (pid != 0 && !pids.Contains((int)pid)) pids.Add((int)pid); PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+        foreach (int pid in pids)
+        {
+            try
+            {
+                Process p = Process.GetProcessById(pid);
+                if (!p.WaitForExit(8000)) { Log("o Edge do Radar não fechou; encerrando"); p.Kill(); p.WaitForExit(3000); }
+            }
+            catch { }
+        }
+        Thread.Sleep(500);
+    }
 
     static List<IntPtr> RadarWindows()
     {

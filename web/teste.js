@@ -33,7 +33,7 @@ async function radarSelfTest() {
   // nada é gravado durante o teste
   const setItem = Storage.prototype.setItem, fetch0 = window.fetch;
   Storage.prototype.setItem = function () { };
-  window.fetch = (u, o) => /\/set\/|\/api\/(train|tactic\/read|scan|apply)/.test(String(u)) ? Promise.reject(new Error("bloqueado no teste")) : fetch0(u, o);
+  window.fetch = (u, o) => /\/set\/|\/api\/(train|tactic\/read|scan|apply|overlay)/.test(String(u)) ? Promise.reject(new Error("bloqueado no teste")) : fetch0(u, o);
   const onErr = e => jsErr.push(String(e.message || e.reason || e));
   window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
   const cErr = console.error; console.error = (...a) => { jsErr.push(a.map(x => x && x.message ? x.message : String(x)).join(" ")); };

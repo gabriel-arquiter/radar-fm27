@@ -1083,6 +1083,7 @@ function init() {
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) applyTraining(true); return; }
     const sw = t.closest("[data-swap]"); if (sw) { S.trainOff = S.trainOff || new Set(); sw.checked ? S.trainOff.delete(sw.dataset.swap) : S.trainOff.add(sw.dataset.swap); S.trainConfirm = false; render(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }
     if (t.closest("[data-lvntf]")) { lvToggleNotify(); return; }
     if (t.closest("[data-lvsnd]")) { const on = !lvSoundOn(); localStorage.setItem(LV_SND, on ? "1" : "0"); if (on) lvBeep(); render(); return; }
     const lvs = t.closest("[data-lvsort]"); if (lvs) { const k = lvs.dataset.lvsort; S.lvDir = S.lvSort === k ? -(S.lvDir || -1) : -1; S.lvSort = k; render(); return; }

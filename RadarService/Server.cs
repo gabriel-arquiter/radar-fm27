@@ -108,6 +108,8 @@ public class Server
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
                 else if ((url.StartsWith("/api/train/apply/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
+                // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
+                else if (url.StartsWith("/api/overlay/")) res = Overlay(first[1], head);
                 else res = Route(url);
                 var (status, type, body) = res;
                 // Comprime respostas grandes (a lista de jogadores tem ~30 MB em JSON).
@@ -141,6 +143,17 @@ public class Server
         if (Header(head, "X-Radar") != "1") return ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
         bool ok = Notes.Set(club, mgr, parts[3], Uri.UnescapeDataString(parts[5]), Uri.UnescapeDataString(parts[6]));
         return ok ? Json(new { ok = true }) : bad;
+    }
+
+    (string, string, byte[]) Overlay(string target, string head)
+    {
+        if (Header(head, "X-Radar") != "1") return ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+        var parts = target.Split('?')[0].Split('/');   // "", "api", "overlay", tom, título, texto
+        if (parts.Length != 6) return ("400 Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("pedido inválido"));
+        string Cut(string x, int n) { x = Uri.UnescapeDataString(x); return x.Length > n ? x.Substring(0, n) : x; }
+        var tone = parts[3] is "good" or "info" ? parts[3] : "bad";
+        bool ok = RadarOverlay.Show(tone, Cut(parts[4], 80), Cut(parts[5], 180));
+        return Json(new { ok, state = RadarOverlay.State });
     }
 
     static string ReadHead(NetworkStream s)
@@ -228,7 +241,7 @@ public class Server
                     gameDate = engine.GameDate,
                     graphics = Graphics != null,
                     rev = engine.Rev,
-                    squadRev = engine.SquadRev, youthRev = engine.YouthRev,
+                    squadRev = engine.SquadRev, youthRev = engine.YouthRev, overlay = RadarOverlay.State,
                     training = engine.Training,
                     webv = WebVersion(),
                     matchRev = engine.MatchRev,

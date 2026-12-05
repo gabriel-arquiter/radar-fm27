@@ -40,6 +40,7 @@ public static class Entry
             if (File.Exists(dev)) { var d = File.ReadAllText(dev).Trim(); if (Directory.Exists(d)) { webRoot = d; devMode = true; } }
         }
         catch { }
+        try { RadarFM.RadarOverlay.Boot(); } catch { }
         engine = new RadarFM.Engine();
         server = new RadarFM.Server(engine, webRoot, devMode);
         for (int i = 0; ; i++)
@@ -59,9 +60,11 @@ public static class Entry
         {
             stopped = true;
             try { engine.Cleanup(); } catch { }
+            try { RadarFM.RadarOverlay.Cleanup(); } catch { }
             harmony.UnpatchSelf();
             return;
         }
+        try { RadarFM.RadarOverlay.Tick(); } catch { }
         try { engine.Tick(__instance); }
         catch (Exception e)
         {

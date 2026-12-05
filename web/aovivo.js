@@ -207,7 +207,8 @@ function lvToggleNotify() {
 // botões de som e de aviso no Windows (também antes do jogo, para deixar ligado)
 function lvAlertBtns() {
   const snd = lvSoundOn(), ntf = localStorage.getItem(LV_NTF) === "1", can = "Notification" in window, den = can && Notification.permission === "denied";
-  return `<div class="lv-btns"><button class="btn sm lv-snd${snd ? " on" : ""}" data-lvsnd aria-pressed="${snd}"><i class="lv-dot${snd ? " on" : ""}"></i>${snd ? "Som ligado" : "Ligar som"}</button>${can ? `<button class="btn sm lv-snd${ntf && !den ? " on" : ""}" data-lvntf aria-pressed="${ntf}"${den ? ' title="O navegador bloqueou: libere as notificações do 127.0.0.1 nas configurações do site"' : ' title="Manda o aviso também para a central de notificações do Windows. Com o FM em tela cheia, o balão do Windows fica atrás do jogo; o aviso grande desta janela aparece sempre."'}><i class="lv-dot${ntf && !den ? " on" : ""}"></i>${den ? "Avisos bloqueados no navegador" : ntf ? "Também no Windows" : "Também no Windows"}</button>` : ""}</div>`;
+  const ovl = lvOverlayOn(), ovs = (S.status || {}).overlay || "", ovOff = /^desligado/.test(ovs);
+  return `<div class="lv-btns"><button class="btn sm lv-snd${ovl && !ovOff ? " on" : ""}" data-lvovl aria-pressed="${ovl}" title="${ovOff ? esc(`Aviso dentro do FM ${ovs}. Reinstale o Radar para tentar de novo.`) : "Mostra o aviso numa faixa por cima da tela do FM, por alguns segundos. Toque para ligar ou desligar (ao ligar, aparece um aviso de teste no FM)."}"><i class="lv-dot${ovl && !ovOff ? " on" : ""}"></i>${ovOff ? "Aviso no FM indisponível" : "Aviso no FM"}</button><button class="btn sm lv-snd${snd ? " on" : ""}" data-lvsnd aria-pressed="${snd}"><i class="lv-dot${snd ? " on" : ""}"></i>${snd ? "Som ligado" : "Ligar som"}</button>${can ? `<button class="btn sm lv-snd${ntf && !den ? " on" : ""}" data-lvntf aria-pressed="${ntf}"${den ? ' title="O navegador bloqueou: libere as notificações do 127.0.0.1 nas configurações do site"' : ' title="Manda o aviso também para a central de notificações do Windows. Com o FM em tela cheia, o balão do Windows fica atrás do jogo; o aviso grande desta janela aparece sempre."'}><i class="lv-dot${ntf && !den ? " on" : ""}"></i>${den ? "Avisos bloqueados no navegador" : ntf ? "Também no Windows" : "Também no Windows"}</button>` : ""}</div>`;
 }
 // O aviso do Windows sai sempre na tela principal, e o FM em tela cheia fica por cima dele: ele só aparece quando
 // o FM perde o foco. Por isso o aviso também aparece grande na própria janela do Radar (a segunda tela, sempre à vista).
@@ -226,8 +227,20 @@ function lvToast(title, body, tone) {
   document.body.classList.remove(...EDGE); void document.body.offsetWidth;
   document.body.classList.add("lv-alerting", `lv-e-${tone || "bad"}`); clearTimeout(S._lvEdge); S._lvEdge = setTimeout(() => document.body.classList.remove(...EDGE), 6000);
 }
+// Aviso dentro do FM: o plugin desenha uma faixa no topo da tela do jogo por alguns segundos (ligado de saída)
+const LV_OVL = "radar.lvOverlay";
+const lvOverlayOn = () => localStorage.getItem(LV_OVL) !== "0";
+function lvOverlay(title, body, tone) {
+  if (!lvOverlayOn()) return Promise.resolve(null);
+  const seg = x => encodeURIComponent(String(x || " ").replace(/\//g, "∕").slice(0, 180)) || "%20";
+  return fetch(`/api/overlay/${tone || "bad"}/${seg(title)}/${seg(body)}`, { headers: { "X-Radar": "1" } }).then(r => r.ok ? r.json() : null).catch(() => null);
+}
+function lvToggleOverlay() {
+  const on = !lvOverlayOn(); localStorage.setItem(LV_OVL, on ? "1" : "0"); render();
+  if (on) lvOverlay("Aviso no FM ligado", "Gol, intervalo e decisão urgente aparecem aqui, por cima do jogo.", "info").then(r => { if (r && !r.ok) alert(`O aviso dentro do FM está ${r.state}.`); });
+}
 function lvRing(title, body, key, tone) {
-  lvFlash(title); if (lvSoundOn()) lvBeep(); lvToast(title, body, tone); lvNotify(title, body, key);
+  lvFlash(title); if (lvSoundOn()) lvBeep(); lvToast(title, body, tone); lvOverlay(title, body, tone); lvNotify(title, body, key);
 }
 const lvPlain = t => String(t || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 function lvAlertFrom(L) {
