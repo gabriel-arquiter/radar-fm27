@@ -1693,3 +1693,18 @@ body.hud-mode { background: #0b1120; }
 /* Ao vivo: o campo fica no meio do espaço que sobra quando a coluna ao lado é mais alta */
 .lv-grid.b .lv-pc { display: flex; flex-direction: column; }
 .lv-grid.b .lv-pc > .lv-pitch { margin-block: auto; width: 100%; }
+/* Ao vivo: aviso dentro da janela do Radar (o do Windows fica escondido atrás do FM em tela cheia) */
+.lv-toasts { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; gap: 10px; width: min(440px, calc(100vw - 40px)); pointer-events: none; }
+.lv-toast { flex: none; pointer-events: auto; position: relative; display: grid; gap: 4px; padding: 16px 44px 14px 18px; border-radius: 16px; color: #fff; cursor: pointer; box-shadow: 0 18px 40px rgba(20, 24, 35, .28); animation: lvToastIn .32s var(--ease) both; }
+.lv-toast.lv-t-bad { background: #c42b3b; } .lv-toast.lv-t-good { background: #0d7f3f; } .lv-toast.lv-t-info { background: #1d4ed8; }
+.lv-toast b { font-size: 19px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
+.lv-toast span { font-size: 14px; line-height: 1.4; opacity: .95; }
+.lv-toast small { font-size: 12px; opacity: .8; margin-top: 2px; }
+.lv-toast .lv-tx { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 19px; line-height: 1; cursor: pointer; }
+.lv-toast .lv-tx:hover { background: rgba(255, 255, 255, .28); }
+.lv-toast:focus-within, .lv-toast .lv-tx:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes lvToastIn { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+body.lv-alerting::after { content: ""; position: fixed; inset: 0; z-index: 899; pointer-events: none; box-shadow: inset 0 0 0 6px var(--lv-edge, #dc3a4a); animation: lvEdge 1s ease-in-out 5; opacity: 0; }
+body.lv-alerting.lv-e-good { --lv-edge: #12a150; } body.lv-alerting.lv-e-info { --lv-edge: #2563eb; }
+@keyframes lvEdge { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lv-toast { animation: none; } body.lv-alerting::after { animation: none; opacity: 1; } }

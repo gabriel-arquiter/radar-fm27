@@ -49,8 +49,11 @@ static class Launcher
             if (browser != null)
             {
                 Directory.CreateDirectory(profile);
+                // a janela fica na segunda tela enquanto você joga: o Edge não pode tratá-la como escondida nem
+                // desacelerar a página (senão os avisos da partida só chegam quando você clica nela)
                 string a = "--app=\"" + url + "\" --user-data-dir=\"" + profile + "\" --start-maximized --no-first-run --no-default-browser-check --disable-sync" +
-                    " --disable-features=Translate,msImplicitSignin,msEdgeImplicitSignin,msSigninPromo,msEdgeOnRampFRE,msWelcomePage";
+                    " --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling" +
+                    " --disable-features=Translate,msImplicitSignin,msEdgeImplicitSignin,msSigninPromo,msEdgeOnRampFRE,msWelcomePage,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling";
                 Process.Start(new ProcessStartInfo(browser, a) { UseShellExecute = false });
             }
             else Process.Start(url);

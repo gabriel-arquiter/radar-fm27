@@ -191,7 +191,7 @@ function lvFlash(txt) {
   S._lvFl = setInterval(() => { document.title = n++ % 2 ? base : `⚠ ${txt}`; if (n > 15 || document.hasFocus()) { clearInterval(S._lvFl); document.title = base; } }, 900);
 }
 const lvKeyOf = t => String(t).replace(/<[^>]+>/g, "").replace(/[\d,.%'()×]+/g, "").trim();
-// Avisos no Windows: a notificação chega mesmo com você dentro do FM (a tela do Radar em segundo plano)
+// Avisos no Windows: vão para a central de notificações (com o FM em tela cheia, o balão fica atrás do jogo)
 const LV_NTF = "radar.lvNotify";
 const lvNotifyOn = () => localStorage.getItem(LV_NTF) === "1" && "Notification" in window && Notification.permission === "granted";
 function lvNotify(title, body, tag) {
@@ -207,10 +207,27 @@ function lvToggleNotify() {
 // botões de som e de aviso no Windows (também antes do jogo, para deixar ligado)
 function lvAlertBtns() {
   const snd = lvSoundOn(), ntf = localStorage.getItem(LV_NTF) === "1", can = "Notification" in window, den = can && Notification.permission === "denied";
-  return `<div class="lv-btns"><button class="btn sm lv-snd${snd ? " on" : ""}" data-lvsnd aria-pressed="${snd}"><i class="lv-dot${snd ? " on" : ""}"></i>${snd ? "Som ligado" : "Ligar som"}</button>${can ? `<button class="btn sm lv-snd${ntf && !den ? " on" : ""}" data-lvntf aria-pressed="${ntf}"${den ? ' title="O navegador bloqueou: libere as notificações do 127.0.0.1 nas configurações do site"' : ""}><i class="lv-dot${ntf && !den ? " on" : ""}"></i>${den ? "Avisos bloqueados no navegador" : ntf ? "Avisos no Windows ligados" : "Avisar no Windows"}</button>` : ""}</div>`;
+  return `<div class="lv-btns"><button class="btn sm lv-snd${snd ? " on" : ""}" data-lvsnd aria-pressed="${snd}"><i class="lv-dot${snd ? " on" : ""}"></i>${snd ? "Som ligado" : "Ligar som"}</button>${can ? `<button class="btn sm lv-snd${ntf && !den ? " on" : ""}" data-lvntf aria-pressed="${ntf}"${den ? ' title="O navegador bloqueou: libere as notificações do 127.0.0.1 nas configurações do site"' : ' title="Manda o aviso também para a central de notificações do Windows. Com o FM em tela cheia, o balão do Windows fica atrás do jogo; o aviso grande desta janela aparece sempre."'}><i class="lv-dot${ntf && !den ? " on" : ""}"></i>${den ? "Avisos bloqueados no navegador" : ntf ? "Também no Windows" : "Também no Windows"}</button>` : ""}</div>`;
 }
-function lvRing(title, body, key) {
-  lvFlash(title); if (lvSoundOn()) lvBeep(); lvNotify(title, body, key);
+// O aviso do Windows sai sempre na tela principal, e o FM em tela cheia fica por cima dele: ele só aparece quando
+// o FM perde o foco. Por isso o aviso também aparece grande na própria janela do Radar (a segunda tela, sempre à vista).
+function lvToast(title, body, tone) {
+  let box = document.getElementById("lvToasts");
+  if (!box) { box = document.createElement("div"); box.id = "lvToasts"; box.className = "lv-toasts"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "assertive"); document.body.append(box); }
+  const t = document.createElement("div"), now = new Date();
+  t.className = `lv-toast lv-t-${tone || "bad"}`;
+  t.innerHTML = `<button class="lv-tx" aria-label="Fechar aviso">×</button><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ""}<small>${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} · toque para abrir o Ao vivo</small>`;
+  t.addEventListener("click", e => { t.remove(); if (!e.target.closest(".lv-tx") && S.page !== "aovivo") location.hash = "aovivo"; });
+  box.prepend(t);
+  while (box.children.length > 3) box.lastElementChild.remove();
+  setTimeout(() => t.remove(), 90000);
+  // a borda da janela pisca algumas vezes, para chamar o olho de canto
+  const EDGE = ["lv-alerting", "lv-e-good", "lv-e-bad", "lv-e-info"];
+  document.body.classList.remove(...EDGE); void document.body.offsetWidth;
+  document.body.classList.add("lv-alerting", `lv-e-${tone || "bad"}`); clearTimeout(S._lvEdge); S._lvEdge = setTimeout(() => document.body.classList.remove(...EDGE), 6000);
+}
+function lvRing(title, body, key, tone) {
+  lvFlash(title); if (lvSoundOn()) lvBeep(); lvToast(title, body, tone); lvNotify(title, body, key);
 }
 const lvPlain = t => String(t || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 function lvAlertFrom(L) {
@@ -223,15 +240,15 @@ function lvAlertFrom(L) {
   const was = S._lvSt || st; S._lvSt = st;
   const clock = L.matchTime ? `${L.matchTime} · ` : "";
   // gol: o seu e o deles
-  if (st.ga > was.ga) { lvRing(`Gol deles: ${st.gf}×${st.ga}`, `${clock}${st.gf < st.ga ? "Atrás no placar." : "Empataram."}${tip}`, `gol-op-${st.ga}`); return; }
-  if (st.gf > was.gf) { lvRing(`Gol seu: ${st.gf}×${st.ga}`, `${clock}${st.gf > st.ga ? "À frente." : "Empatou."}${tip}`, `gol-me-${st.gf}`); return; }
+  if (st.ga > was.ga) { lvRing(`Gol deles: ${st.gf}×${st.ga}`, `${clock}${st.gf < st.ga ? "Atrás no placar." : "Empataram."}${tip}`, `gol-op-${st.ga}`, "bad"); return; }
+  if (st.gf > was.gf) { lvRing(`Gol seu: ${st.gf}×${st.ga}`, `${clock}${st.gf > st.ga ? "À frente." : "Empatou."}${tip}`, `gol-me-${st.gf}`, "good"); return; }
   // intervalo: as duas decisões mais fortes
-  if (st.period === "HalfTime" && was.period !== "HalfTime") { lvRing(`Intervalo: ${st.gf}×${st.ga}`, all.slice(0, 2).map(x => lvPlain(x.title)).join(" · ") || "Nada urgente para mudar.", "intervalo"); return; }
+  if (st.period === "HalfTime" && was.period !== "HalfTime") { lvRing(`Intervalo: ${st.gf}×${st.ga}`, all.slice(0, 2).map(x => lvPlain(x.title)).join(" · ") || "Nada urgente para mudar.", "intervalo", "info"); return; }
   // decisão urgente nova
   const fresh = dec.filter((x, i) => !S._lvSeen.has(keys[i])); keys.forEach(k => S._lvSeen.add(k));
-  if (fresh.length) { lvRing(lvPlain(fresh[0].title), `${clock}${lvPlain(fresh[0].how || fresh[0].why || "")}`.slice(0, 180), lvKeyOf(fresh[0].title)); return; }
+  if (fresh.length) { lvRing(lvPlain(fresh[0].title), `${clock}${lvPlain(fresh[0].how || fresh[0].why || "")}`.slice(0, 180), lvKeyOf(fresh[0].title), "bad"); return; }
   // o jogo virou: eles passaram a mandar nos últimos 10 minutos
-  if (st.mood === -1 && was.mood !== -1) lvRing("Eles estão por cima", `${clock}Últimos 10 minutos com o adversário criando mais.${tip}`, "mood");
+  if (st.mood === -1 && was.mood !== -1) lvRing("Eles estão por cima", `${clock}Últimos 10 minutos com o adversário criando mais.${tip}`, "mood", "bad");
 }
 
 // Fim de jogo: resumo (resultado contra o xG, gols, destaques, desgaste, cartões)
@@ -399,7 +416,7 @@ function pageLive() {
   const L = S.live || {};
   if (!S.live && ((S.status && S.status.live) || !S._liveTried)) { S._liveTried = 1; getJson("/api/live").then(d => { S.live = d; if (S.page === "aovivo") render(); }).catch(() => {}); return `<section class="hero"><div>${hero("aovivo", "")}</div></section>${stateCard("Carregando o jogo…", "Lendo placar, tempo e jogadores no FM.")}`; }
   if (!L.live && !L.ended && L.matchStatePeriod !== "FullTime") return `<section class="hero"><div>${hero("aovivo", "Durante a partida no FM, esta tela vira o seu banco de reservas: quem está por cima, quem vai cansar e quando, e as decisões do momento.")}</div></section>
-    ${stateCard("Nenhum jogo agora", `Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos. Deixe os avisos ligados: gol, intervalo, decisão urgente e o adversário por cima chegam como notificação mesmo com você dentro do FM. ${lvAlertBtns()}`)}
+    ${stateCard("Nenhum jogo agora", `Comece uma partida no FM (oficial ou amistoso). O Radar percebe sozinho e esta tela atualiza a cada 2 segundos. Gol, intervalo, decisão urgente e o adversário por cima aparecem como aviso grande nesta janela, com som se ligado. Deixe o Radar aberto na segunda tela. ${lvAlertBtns()}`)}
     ${lvLastMatch()}`;
   const M = liveModel(L), hUid = L["homeTeam.UniqueId"], aUid = L["awayTeam.UniqueId"], homeMine = L.isHomeTeamHuman !== false;
   const top = M.w10.myXg - M.w10.opXg, mood = M.hist.length < 3 || M.ft ? "" : top >= 0.15 ? `<span class="lv-mood me">Últimos 10': você por cima</span>` : top <= -0.15 ? `<span class="lv-mood op">Últimos 10': eles por cima</span>` : `<span class="lv-mood">Últimos 10': equilibrado</span>`;
@@ -431,7 +448,7 @@ function pageLive() {
     <h3 class="sub-title">Onde atacar</h3>${oppWeak.length ? oppWeak.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>${esc((PROFILES[t.g] || {}).short || "")} · ${Math.round(t.cond ?? 0)}%${t.yellow ? " · amarelo" : ""}</span></div>`).join("") : `<p class="note">${M.ft ? "Nenhum defensor deles terminou cansado ou amarelado." : "Nenhum defensor deles cansado ou amarelado ainda."}</p>`}</div>`;
   const sndBtn = M.ft ? "" : `<div class="lv-btns"><a class="btn sm lv-hudbtn" href="#painel">Abrir painel</a>${lvAlertBtns()}</div>`;
   const plan = lvPlanCard(M), bench = lvBenchCard(M);
-  return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. Gol, intervalo, decisão urgente e o adversário por cima viram aviso: com som e, ligado, no Windows mesmo com você dentro do FM.")}</div>${sndBtn}</section>
+  return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. Gol, intervalo, decisão urgente e o adversário por cima viram aviso grande nesta janela, com som se ligado.")}</div>${sndBtn}</section>
     ${bar}
     ${M.ft ? `<div class="lv-row">${decHtml}</div><div class="lv-grid b">${pitchCard}<div class="stack">${chart}${oppCard}</div></div>`
       : `<div class="${plan ? "lv-grid" : "lv-row"}">${decHtml}${plan || ""}</div>
