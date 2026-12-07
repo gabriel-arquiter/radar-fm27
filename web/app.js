@@ -476,6 +476,7 @@ function playerCard(p, i, opts = {}) {
       </div>
     </div>
     <div class="pc-acts">
+      ${fmGo(p, "ic")}
       <button class="round sm${watched ? " on" : ""}" data-watch="${p.idx}" aria-label="${watched ? "Deixar de observar" : "Observar"}" title="${watched ? "Observando" : "Observar"}"><svg><use href="#i-star"/></svg></button>
       ${opts.noHide ? "" : `<button class="round sm" data-hide="${p.idx}" aria-label="Ocultar da lista" title="Ocultar da lista"><svg><use href="#i-close"/></svg></button>`}
     </div>
@@ -921,7 +922,7 @@ function renderSheet() {
   sh.classList.toggle("enter", fresh);
   sh.innerHTML = `
     <div class="sh-head">${face(p, "lg")}<div style="flex:1;min-width:0"><h2 class="sh-name">${esc(p.name)}</h2>
-      <p class="sh-sub">${[posShort(p.pos), roleOf(p), p.nation].filter(Boolean).map(esc).join(" · ")}</p></div>
+      <p class="sh-sub">${[posShort(p.pos), roleOf(p), p.nation].filter(Boolean).map(esc).join(" · ")}</p>${fmGo(p)}</div>
       <button class="round" id="shClose" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
     <div class="sh-top"><div>
         <div class="chips"><span class="chip">${crest(p.clubUid, "xs")}${esc(p.club || "Sem clube")}</span><span class="chip">${esc(p.division || "–")}</span><span class="chip">${p.age ?? "–"} anos</span></div>
@@ -1068,6 +1069,7 @@ function init() {
   });
   document.addEventListener("click", e => {
     const t = e.target;
+    const go = t.closest("[data-fmgo]"); if (go) { e.stopPropagation(); fmGoClick(go); return; }
     const watch = t.closest("[data-watch]"); if (watch) { e.stopPropagation(); toggleWatch(+watch.dataset.watch); return; }
     const hide = t.closest("[data-hide]");
     if (hide) { e.stopPropagation(); const p = S.byIdx.get(+hide.dataset.hide); if (p) { S.hidden.add(keyOf(p)); persist(); render(); } return; }

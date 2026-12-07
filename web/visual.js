@@ -47,11 +47,23 @@ const VI = {
   seed: '<path d="M12 21v-8"/><path d="M12 13c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5Z"/><path d="M12 15c0-3-2.3-5-5.5-5 0 3 2.3 5 5.5 5Z"/>',
   door: '<path d="M13 3.5H5.5v17H13M9.5 12h11M17 8.5l3.5 3.5-3.5 3.5"/>',
   auto: '<path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4.5V9h4.5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 19.5V15h-4.5"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   check: '<path d="m5 12.5 4.5 4.5L19.5 7"/>',
   trophy: '<path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0ZM7.5 5.5H4c0 3 1 5 3.8 5.2M16.5 5.5H20c0 3-1 5-3.8 5.2M12 14v3.5M8 20.5h8M9.5 17.5h5"/>',
 };
 document.body.insertAdjacentHTML("afterbegin", `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(VI).map(([k, d]) => `<symbol id="v-${k}" viewBox="0 0 24 24">${d}</symbol>`).join("")}</svg>`);
 const vic = (k, cls = "") => `<svg class="vi ${cls}" aria-hidden="true"><use href="#v-${VI[k] ? k : "ball"}"/></svg>`;
+// ---------- Abrir a ficha dentro do FM ----------
+const fmFind = idx => (S.squad || []).find(x => x.idx === idx) || (S.youth || []).find(x => x.idx === idx) || (S.byIdx && S.byIdx.get(idx)) || null;
+const fmGo = (p, cls = "") => p && p.idx != null && p.uid ? `<button type="button" class="fm-go ${cls}" data-fmgo="${p.idx}.${p.uid}" aria-label="Abrir ${esc(p.name)} no FM" title="Abrir a ficha no FM">${vic("ext")}<span>Abrir no FM</span></button>` : "";
+async function fmGoClick(b) {
+  if (b.dataset.st === "on") return;
+  const t = b.querySelector("span"), say = (st, txt) => { b.dataset.st = st; t.textContent = txt; b.title = txt; };
+  say("on", "Abrindo…");
+  const r = await fetch(`/api/fm/open/${b.dataset.fmgo}`, { cache: "no-store", headers: { "X-Radar": "1" } }).then(x => x.json()).catch(() => ({ ok: false, error: "o FM está fechado" }));
+  say(r.ok ? "ok" : "bad", r.ok ? "Aberto no FM" : `Não abriu: ${r.error}`);
+  setTimeout(() => say("", "Abrir no FM"), r.ok ? 2500 : 5000);
+}
 const vtile = (k, tone = "", cls = "") => `<span class="vt ${tone} ${cls}">${vic(k)}</span>`;
 const viPick = (map, t) => (map.find(([re]) => re.test(t)) || [])[1];
 

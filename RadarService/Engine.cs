@@ -88,6 +88,7 @@ public class Engine
         public List<string> Paths = new();
         public Dictionary<int, Dictionary<string, object>> Out = new();
         public int Stage; // 0 criar nós, 1 bind, 2 esperar, 3 ler, 4 desfazer, 5 pronto
+        public Dictionary<int, int> Refs = new();   // índice interno do FM de cada pessoa da lista (para abrir a ficha)
         public Dictionary<int, int> SlotOf;
         public Stopwatch Sw = Stopwatch.StartNew();
         public string N(int i) => Prefix + (SlotOf != null && SlotOf.TryGetValue(i, out var j) ? j : i);
@@ -142,6 +143,7 @@ public class Engine
         // partida ao vivo (só lê enquanto o FM está num jogo)
         Live ??= new LiveReader(fm);
         try { Live.Tick(); } catch { }
+        OpenPerson.Tick(fm, Live?.Result is { } opl && opl.TryGetValue("live", out var opv) && opv is true);
         IndivTrain.Tick(fm, Live?.Result is { } inl && inl.TryGetValue("live", out var inv) && inv is true);
         { var was = TrainApply.State; TrainApply.Tick(fm, Live?.Result is { } tnl && tnl.TryGetValue("live", out var tnv) && tnv is true); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
@@ -713,7 +715,7 @@ public class Engine
             var lst = fm.List(c.Base + ".Players");
             c.Indexes = new List<int>();
             if (lst != null)
-                for (int i = 0; i < lst.Count; i++) { fm.Set($"{c.Prefix}{i}", lst[i]); c.Indexes.Add(i); }
+                for (int i = 0; i < lst.Count; i++) { fm.Set($"{c.Prefix}{i}", lst[i]); c.Indexes.Add(i); c.Refs[i] = Fm.IndexOf(lst[i]); }
             if (c.Indexes.Count == 0)
             {
                 // lista ainda não chegou (ou não há adversário): tenta de novo mais tarde
@@ -854,6 +856,7 @@ public class Engine
 
     void Finish(Batch c)
     {
+        foreach (var (i, row) in c.Out) if (c.Refs.TryGetValue(i, out var rf) && rf > 0 && row.TryGetValue("uid", out var ru) && ru is double rd) OpenPerson.Known[((long)rd).ToString()] = rf;
         if (c.Prefix == "radar.sq")
         {
             var list = new List<Dictionary<string, object>>();

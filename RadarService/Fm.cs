@@ -113,6 +113,18 @@ public class Fm
         return (SI.Core.TypedValue)createPersonTv.Invoke(null, one);
     }
 
+    // O caminho inverso: o índice interno de uma pessoa que veio numa lista do jogo (-1 se não for pessoa).
+    public static int IndexOf(SI.Core.TypedValue v)
+    {
+        try
+        {
+            var ids = v?.Get()?.TryCast<SI.Interop.InteropReference>()?.m_id;
+            if (ids != null) for (int i = 0; i < ids.Count; i++) if (ids[i].ID == 0x64726566 && (ids[i].Value >> 24) == 1) return ids[i].Value & 0xFFFFFF;
+        }
+        catch { }
+        return -1;
+    }
+
     // Guid da partida carregada; lido de uma referência real (o técnico humano).
     public int GameGuid = 0;
     public bool DetectGuid()

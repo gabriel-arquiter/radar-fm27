@@ -106,7 +106,7 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
                 else if (url.StartsWith("/api/overlay/")) res = Overlay(first[1], head);
@@ -295,6 +295,7 @@ public class Server
             IndivTrain.Request = url.EndsWith("/indiv/read") ? "ler" : url.Substring(23);
             return Json(new { ok = true });
         }
+        if (url.StartsWith("/api/fm/open/")) { var why = OpenPerson.Run(url.Substring(13)); return Json(new { ok = why == "", error = why }); }
         if (url == "/api/train/status") return Json(TrainApply.Status());
         if (url == "/api/live") { var lv = engine.Live?.Result; return lv != null ? Json(lv) : Json(new { live = false }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));

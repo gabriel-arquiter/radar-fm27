@@ -10,13 +10,15 @@ function lancesBand(items, opt = {}) {
 function lcItem(i) {
   const tag = i.go ? "a" : i.open != null ? "button" : "div";
   const at = i.go ? ` href="${i.go}"` : i.open != null ? ` type="button" data-open="${i.open}"` : "";
-  return `<${tag} class="lc-i ${i.tone || ""}${i.go || i.open != null ? " lc-act" : ""}"${at}>
+  const go = i.open != null && i.fm ? fmGo(fmFind(+i.open), "dk") : "";
+  const card = `<${tag} class="lc-i ${i.tone || ""}${i.go || i.open != null ? " lc-act" : ""}"${at}>
     <span class="lc-ic">${lanceIcon(i)}</span><span class="lc-k">${esc(i.k)}</span>
     ${i.n != null ? `<b class="lc-n">${i.n}</b>` : ""}
     <b class="lc-v">${i.v}</b>
     ${i.why ? `<span class="lc-w">${i.why}</span>` : ""}
     ${i.fm ? `<span class="lc-fm"><em>No FM</em>${esc(i.fm)}</span>` : ""}
   </${tag}>`;
+  return go ? `<div class="lc-two">${card}${go}</div>` : card;
 }
 const lcNames = (ps, n = 3) => ps.slice(0, n).map(p => esc(shortName(p.name || p.p.name))).join(", ") + (ps.length > n ? ` e mais ${ps.length - n}` : "");
 const lcPl = (n, one, many) => `${n} ${n === 1 ? one : many}`;

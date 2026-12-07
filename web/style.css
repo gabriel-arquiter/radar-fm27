@@ -1839,3 +1839,12 @@ body.lv-alerting.lv-e-good { --lv-edge: #12a150; } body.lv-alerting.lv-e-info { 
 .chip.fch { display: inline-flex; align-items: center; gap: 7px; padding-left: 4px; }
 .st-ic { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 20px; background: var(--bg); color: var(--blue); } .st-ic .vi { width: 32px; height: 32px; }
 .mt-views { margin: 0 0 14px; }
+
+/* Abrir a ficha dentro do FM */
+.fm-go { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: #e7f6ec; color: #11632f; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .2s; }
+.fm-go:hover { background: #d3efdd; } .fm-go .vi { width: 15px; height: 15px; flex: none; }
+.fm-go[data-st="bad"] { background: #fde8e6; color: #9b1c14; white-space: normal; height: auto; min-height: 32px; text-align: left; }
+.fm-go.ic { width: 32px; padding: 0; justify-content: center; } .fm-go.ic span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fm-go.dk { background: #4ade80; color: #0f172a; } .fm-go.dk:hover { background: #86efac; } .fm-go.dk[data-st="bad"] { background: #fecaca; color: #7f1d1d; }
+.sh-head .fm-go { margin-top: 10px; }
+.lc-two { display: grid; position: relative; min-width: 0; } .lc-two > .lc-i { padding-bottom: 58px; } .lc-two > .fm-go { position: absolute; left: 15px; bottom: 14px; max-width: calc(100% - 30px); }
