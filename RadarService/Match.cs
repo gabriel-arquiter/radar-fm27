@@ -18,7 +18,8 @@ public class MatchReader
     readonly List<string> bound = new(), nodes = new();
     public Dictionary<string, object> Result;
 
-    public MatchReader(Fm fm) { this.fm = fm; }
+    readonly string R;   // a partida a ler (a última, ou uma antiga achada pelo MatchFinder)
+    public MatchReader(Fm fm, string root = L) { this.fm = fm; R = root; }
 
     void B(string p) { fm.Bind(p); bound.Add(p); }
     double? N(string p)
@@ -65,22 +66,22 @@ public class MatchReader
 
     public IEnumerator<int> Run()
     {
-        foreach (var p in Basics.Values) B($"{L}.{p}");
+        foreach (var p in Basics.Values) B($"{R}.{p}");
         foreach (var side in new[] { "Home", "Away" })
         {
-            foreach (var f in ShotF) B($"{L}.{side}ShotMap.{f}");
-            foreach (var z in Zones) { B($"{L}.{side}ShotMap.ShotLocationPitch.{z}.SubjectStatValue"); B($"{L}.{side}ShotMap.ShotLocationPitch.{z}.XgValue"); }
-            foreach (var t in PassThirds) B($"{L}.{side}PassMap.PassCompletionData.{t}");
-            foreach (var t in PossThirds) B($"{L}.ActionZonesVisualisation.{side}TeamActionZonesData.{t}");
-            foreach (var (_, path) in Lists) B($"{L}.{side}{path}");
+            foreach (var f in ShotF) B($"{R}.{side}ShotMap.{f}");
+            foreach (var z in Zones) { B($"{R}.{side}ShotMap.ShotLocationPitch.{z}.SubjectStatValue"); B($"{R}.{side}ShotMap.ShotLocationPitch.{z}.XgValue"); }
+            foreach (var t in PassThirds) B($"{R}.{side}PassMap.PassCompletionData.{t}");
+            foreach (var t in PossThirds) B($"{R}.ActionZonesVisualisation.{side}TeamActionZonesData.{t}");
+            foreach (var (_, path) in Lists) B($"{R}.{side}{path}");
         }
-        foreach (var s in Wait(() => fm.List($"{L}.HomeLineup") != null && fm.List($"{L}.AwayLineup") != null && fm.Text($"{L}.AwayShotMap.ShotAttempts") != "")) yield return s;
+        foreach (var s in Wait(() => fm.List($"{R}.HomeLineup") != null && fm.List($"{R}.AwayLineup") != null && fm.Text($"{R}.AwayShotMap.ShotAttempts") != "")) yield return s;
 
         var r = new Dictionary<string, object>();
         foreach (var (k, p) in Basics)
         {
-            if (k.EndsWith("Uid") || k.EndsWith("Score") || k.EndsWith("Xg") || k.EndsWith("Poss") || k.EndsWith("Shots") || k.EndsWith("Sot")) { var v = N($"{L}.{p}"); if (v != null) r[k] = v; }
-            else { var v = T($"{L}.{p}"); if (v != null) r[k] = v; }
+            if (k.EndsWith("Uid") || k.EndsWith("Score") || k.EndsWith("Xg") || k.EndsWith("Poss") || k.EndsWith("Shots") || k.EndsWith("Sot")) { var v = N($"{R}.{p}"); if (v != null) r[k] = v; }
+            else { var v = T($"{R}.{p}"); if (v != null) r[k] = v; }
         }
         var sides = new Dictionary<string, object>();
         r["sides"] = sides;
@@ -90,25 +91,25 @@ public class MatchReader
             var sd = new Dictionary<string, object>();
             sides[side.ToLowerInvariant()] = sd;
             var shots = new Dictionary<string, object>();
-            foreach (var f in ShotF) { var v = N($"{L}.{side}ShotMap.{f}"); if (v != null) shots[f] = v; }
+            foreach (var f in ShotF) { var v = N($"{R}.{side}ShotMap.{f}"); if (v != null) shots[f] = v; }
             var zones = new Dictionary<string, object>();
             foreach (var z in Zones)
             {
-                var n = N($"{L}.{side}ShotMap.ShotLocationPitch.{z}.SubjectStatValue"); var x = N($"{L}.{side}ShotMap.ShotLocationPitch.{z}.XgValue");
+                var n = N($"{R}.{side}ShotMap.ShotLocationPitch.{z}.SubjectStatValue"); var x = N($"{R}.{side}ShotMap.ShotLocationPitch.{z}.XgValue");
                 if (n != null) zones[z.Replace("Location", "")] = new Dictionary<string, object> { ["n"] = n, ["xg"] = x ?? 0 };
             }
             shots["zones"] = zones;
             sd["shots"] = shots;
             var pt = new Dictionary<string, object>();
-            foreach (var t in PassThirds) { var v = N($"{L}.{side}PassMap.PassCompletionData.{t}"); if (v != null) pt[t] = v; }
+            foreach (var t in PassThirds) { var v = N($"{R}.{side}PassMap.PassCompletionData.{t}"); if (v != null) pt[t] = v; }
             sd["passThirds"] = pt;
             var po = new Dictionary<string, object>();
-            foreach (var t in PossThirds) { var v = N($"{L}.ActionZonesVisualisation.{side}TeamActionZonesData.{t}"); if (v != null) po[t] = v; }
+            foreach (var t in PossThirds) { var v = N($"{R}.ActionZonesVisualisation.{side}TeamActionZonesData.{t}"); if (v != null) po[t] = v; }
             sd["possThirds"] = po;
             // itens das listas viram nós próprios
             foreach (var (kind, path) in Lists)
             {
-                var lst = fm.List($"{L}.{side}{path}");
+                var lst = fm.List($"{R}.{side}{path}");
                 if (lst == null) continue;
                 for (int j = 0; j < lst.Count; j++)
                 {
@@ -274,6 +275,8 @@ public static class Matches
                     Ensure(club, manager);
                     list.RemoveAll(x => x.TryGetValue("id", out var v) && SameFixture(v?.ToString(), m["id"]?.ToString()));
                     list.Insert(0, m);
+                    // a mais recente primeiro, mesmo quando uma antiga é recuperada depois
+                    list = list.OrderByDescending(x => x.TryGetValue("day", out var d) ? d?.ToString() ?? "" : "", StringComparer.Ordinal).ToList();
                     Directory.CreateDirectory(Store.Dir);
                     var path = FileFor(club, manager);
                     File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(list));

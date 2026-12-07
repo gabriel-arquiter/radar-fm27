@@ -221,7 +221,7 @@ function statRows(m) {
     <span class="ms-bar"><i class="h" style="flex:${h || 0.0001}"></i><i class="a" style="flex:${a || 0.0001}"></i></span></div>`; }).join("");
 }
 
-function ratingsCard(m, side) {
+function ratingsCard(m, side, split) {
   const all = (m.sides[side] || {}).lu || [];
   const lu = all.filter(r => r.rating != null).sort((a, b) => b.rating - a.rating), nr = all.filter(r => r.rating == null);
   if (!lu.length) return "";
@@ -230,13 +230,16 @@ function ratingsCard(m, side) {
   const row = r => { const p = sq.get(r.uid) || { name: r.name, uid: r.uid }; const c = r.rating >= 7.3 ? "var(--green)" : r.rating >= 6.8 ? "var(--lime)" : r.rating >= 6.5 ? "var(--amber)" : "var(--red)";
     return `<${p.idx != null ? `button data-open="${p.idx}"` : "div"} class="rt-r">${face(p, "sm")}<span class="rt-n">${esc(r.name)}${evIcons(r.ev)}${((m.sides[side].ev || []).filter(e => e.type === 0 && e.uid === r.uid)).map(() => `<i class="ev-g" title="Gol">●</i>`).join("")}</span>
       <span class="lvbar"><i style="width:${Math.max(4, (r.rating - 5) / 4 * 100).toFixed(0)}%;background:${c}"></i></span><b>${r.rating.toFixed(1).replace(".", ",")}</b></${p.idx != null ? "button" : "div"}>`; };
-  return `<div class="card-plain"><h2 class="card-title">Notas</h2>
+  return `<div class="card-plain${split ? " xgr-card" : ""}"><h2 class="card-title">Notas</h2>
     <div class="rt">${lu.map(row).join("")}${nr.map(r => { const p = (S.squad || []).find(q => q.uid === r.uid) || { name: r.name, uid: r.uid };
       return `<div class="rt-r nr">${face(p, "sm")}<span class="rt-n">${esc(r.name)}${evIcons(r.ev)}</span><span class="muted">sem nota (pouco tempo em campo)</span><b>–</b></div>`; }).join("")}</div>
-    ${praise.length || crit.length ? `<div class="tips rt-tips">
+    ${split ? "" : rtTips(m, praise, crit)}</div>`;
+}
+function rtTips(m, praise, crit) {
+  return praise.length || crit.length ? `<div class="tips rt-tips">
       ${praise.length ? `<div class="tip alert renew"><b>Elogie: ${praise.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota ${praise.map(r => r.rating.toFixed(1).replace(".", ",")).join(" e ")}. Um elogio sobe a moral e a confiança. No FM: ficha do jogador, opção Elogiar.</p></div>` : ""}
       ${crit.length ? `<div class="tip alert sell"><b>Cobre: ${crit.map(r => esc(shortName(r.name))).join(", ")}</b><p>Nota abaixo de 6,5. ${m.comp && /amist|amig/i.test(m.comp) ? "Em amistoso, prefira uma cobrança leve: a moral pesa mais que o resultado." : "Uma cobrança pode reagir; evite com quem já está com moral baixa."} No FM: ficha do jogador, opção Criticar.</p></div>` : ""}
-    </div>` : ""}</div>`;
+    </div>` : "";
 }
 
 // Notas de um jogador nas partidas lidas (lado do seu time), da mais antiga para a mais recente.
@@ -263,13 +266,6 @@ function seasonView(all) {
     ${kpi("xG por jogo", `${nf(sum("xf") / n, 2)}`, `sofrido ${nf(sum("xa") / n, 2)}`)}
     ${kpi("Gols − xG", `${sum("f") - sum("xf") >= 0 ? "+" : "−"}${nf(Math.abs(sum("f") - sum("xf")), 1)}`, sum("f") - sum("xf") >= 0 ? "finalizando acima do esperado" : "finalizando abaixo do esperado")}
   </div>`;
-  // xG feito e sofrido por jogo
-  const mx = Math.max(...rows.map(r => Math.max(r.xf, r.xa, r.f, r.a)), 1);
-  const chart = `<div class="card-plain"><h2 class="card-title">xG feito e sofrido, jogo a jogo</h2>
-    <div class="xgb">${rows.map(r => `<div class="xgb-c" title="${esc(r.m.mine === "home" ? r.m.away : r.m.home)}: ${r.f}×${r.a}, xG ${nf(r.xf, 2)} × ${nf(r.xa, 2)}">
-      <span class="xgb-bars"><i class="f" style="height:${(100 * r.xf / mx).toFixed(1)}%"></i><i class="a" style="height:${(100 * r.xa / mx).toFixed(1)}%"></i></span>
-      <b class="${r.f > r.a ? "w" : r.f < r.a ? "l" : "d"}">${r.f}×${r.a}</b><small>${esc((r.m.mine === "home" ? r.m.away : r.m.home) || "").slice(0, 12)}</small></div>`).join("")}</div>
-    <div class="legend"><span><i class="lg" style="background:var(--blue)"></i>xG feito</span><span><i class="lg" style="background:var(--red);opacity:.75"></i>xG sofrido</span></div></div>`;
   // notas por jogador
   const per = new Map();
   for (const { m } of rows) for (const r of (m.sides[m.mine].lu || [])) {
@@ -280,6 +276,14 @@ function seasonView(all) {
     t.ass += (m.sides[m.mine].ev || []).filter(e => e.type === 0 && e.uid2 === r.uid).length;
     per.set(r.uid, t);
   }
+  // xG feito e sofrido por jogo
+  const mx = Math.max(...rows.map(r => Math.max(r.xf, r.xa)), 1);
+  const chart = `<div class="card-plain xgr-card"><h2 class="card-title">xG feito e sofrido, jogo a jogo</h2>
+    <div class="xgr">${rows.slice(-Math.max(10, per.size)).reverse().map(r => { const o = r.m.mine === "home" ? "away" : "home"; return `<div class="xgr-r" title="${esc(r.m[o])}: ${r.f}×${r.a}, xG ${nf(r.xf, 2)} × ${nf(r.xa, 2)}">
+      ${crest(r.m[o + "Uid"], "xs")}<span class="xgr-n"><b>${esc(r.m[o] || "")}</b><small>${esc([r.m.day ? fmtD(r.m.day).slice(0, 5) : "", compPt(r.m.comp)].filter(Boolean).join(" · "))}</small></span>
+      <b class="xgr-s ${r.f > r.a ? "w" : r.f < r.a ? "l" : "d"}">${r.f}×${r.a}</b>
+      <span class="xgr-b"><span><i style="width:${(100 * r.xf / mx).toFixed(1)}%"></i><small>${rt1(r.xf)}</small></span><span class="a"><i style="width:${(100 * r.xa / mx).toFixed(1)}%"></i><small>${rt1(r.xa)}</small></span></span></div>`; }).join("")}</div>
+    <div class="legend"><span><i class="lg" style="background:var(--blue)"></i>xG feito</span><span><i class="lg" style="background:var(--red);opacity:.75"></i>xG sofrido</span></div></div>`;
   const pl = [...per.values()].map(t => ({ ...t, avg: t.list.reduce((a, b) => a + b, 0) / t.list.length })).sort((a, b) => b.avg - a.avg);
   const sqm = new Map((S.squad || []).map(p => [p.uid, p]));
   const table = `<div class="card-plain"><h2 class="card-title">Notas na temporada</h2>
@@ -289,7 +293,7 @@ function seasonView(all) {
       <span><span class="lvchip" style="--c:${rtColor(t.avg)}">${rt1(t.avg)}</span></span>
       <span>${t.list.length}${t.starts < t.list.length ? ` <small class="muted">(${t.list.length - t.starts} saindo do banco)</small>` : ""}</span>
       <span>${t.goals} · ${t.ass}</span>
-      <span class="rt-chips">${t.list.slice(-6).map(v => `<i style="--c:${rtColor(v)}">${rt1(v)}</i>`).join("")}</span></${p.idx != null ? "button" : "div"}>`; }).join("")}</div>
+      <span class="rt-chips">${t.list.slice(-5).map(v => `<i style="--c:${rtColor(v)}">${rt1(v)}</i>`).join("")}</span></${p.idx != null ? "button" : "div"}>`; }).join("")}</div>
     <p class="note">Média das notas do FM em ${n} jogo${n === 1 ? "" : "s"}. ${n < 5 ? "Com poucos jogos a média ainda oscila bastante." : ""}</p></div>`;
   return `<div class="xi-top" style="margin:0 4px 14px">${scopeSeg}</div>${kp}<div class="fin-grid" style="margin-top:16px">${table}${chart}</div>`;
 }
@@ -341,6 +345,15 @@ function pageMatches() {
   const ins = matchInsights(m, mine, opp);
   const insCard = ins.length ? `<div class="card-plain tips"><h2 class="card-title">O que a partida diz</h2>
     ${ins.map(([k, t, d]) => `<div class="tip alert ${k === "warn" ? "" : "renew"}"><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}</div>` : "";
+  // amistoso antigo: o FM já apagou passes, posições e zonas. Sem mapas, e a conversa com o elenco vai para a coluna dos números.
+  const bare = ![mine, opp].some(s => ["pm", "ac", "ai"].some(k => ((m.sides[s] || {})[k] || []).length));
+  if (bare) {
+    const lu = ((m.sides[mine] || {}).lu || []).filter(r => r.rating != null).sort((a, b) => b.rating - a.rating);
+    const talk = rtTips(m, lu.filter(r => r.rating >= 7.3).slice(0, 3), lu.filter(r => r.rating < 6.5));
+    return `${head}${views}${pick}${header}<div class="pm-wrap">${postMatchCard(m)}</div>
+    <div class="fin-grid"><div class="stack">${stats}${insCard}${talk ? `<div class="card-plain"><h2 class="card-title">Conversa com o elenco</h2>${talk}</div>` : ""}</div>${ratingsCard(m, mine, true)}</div>
+    <p class="note" style="margin:14px 8px 0">Sem rede de passes, posição média e chutes por zona: o FM já não guardava esses dados quando o Radar recuperou este jogo.</p>`;
+  }
   return `${head}${views}${pick}${header}<div class="pm-wrap">${postMatchCard(m)}</div>
     <div class="fin-grid"><div class="stack">${stats}${insCard}</div>${ratingsCard(m, mine)}</div>
     ${foldSec("pt-maps", "Mapas da partida", `<div class="fin-grid b">${net}${posCard}</div><div style="margin-top:16px">${shots}</div>`, "rede de passes, posição média e chutes por zona")}`;

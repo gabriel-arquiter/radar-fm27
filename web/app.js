@@ -210,6 +210,11 @@ const keyOf = p => p.uid || p.idx;
 const fixRole = r => !r || /observa/i.test(r) ? null : String(r).replace(/Conteção/g, "Contenção");
 async function getJson(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
+// treino automático: com várias telas abertas, só uma cuida dele (a vez passa para outra se ela fechar)
+async function autoTurn() {
+  if (Date.now() - (S.turnAt || 0) < 15000) return S.turnOk;
+  S.turnAt = Date.now(); return S.turnOk = await radarClaim("treino-auto", 90, LV_ME);
+}
 async function poll() {
   try {
     S.status = await getJson("/api/status");
@@ -221,7 +226,7 @@ async function poll() {
     // Radar atualizado (arquivos da página mudaram): recarrega para não ficar com a versão velha
     if (st.webv) { if (S.webv && st.webv !== S.webv && !document.querySelector("input:focus")) { location.reload(); return; } S.webv = st.webv; }
     if (!was) render();
-    try { if (!/[?&]selftest=/.test(location.search)) { tmAutoTick().catch(() => {}); indTick().catch(() => {}); } } catch (e) { console.warn("treino automático", e); }
+    try { if (!/[?&]selftest=/.test(location.search) && await autoTurn()) { tmAutoTick().catch(() => {}); indTick().catch(() => {}); } } catch (e) { console.warn("treino automático", e); }
     const revChanged = st.rev != null && st.rev !== S.rev && st.phase === "pronto";
     if (S.loadedAt < 0 || (st.phase === "pronto" && grew !== 0) || grew > 8000 || revChanged) { S.rev = st.rev; S.squadRev = st.squadRev; await loadData(); }
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
@@ -230,7 +235,7 @@ async function poll() {
     // calendário e tabela relidos
     // partida ao vivo: a navegação acende e a tela Ao vivo se refaz a cada leitura (2 s)
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
-    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel")) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
+    if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel" || (S._lvMatch && S._lvEnd !== S._lvMatch))) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); hsMark("league"); render(); }
     // partida nova lida
@@ -1103,6 +1108,7 @@ function init() {
     if (tmClick(t) || indClick(t) || olClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    if (t.closest("[data-lvtips]")) { localStorage.setItem(LV_TIPS, lvTipsOn() ? "0" : "1"); render(); return; }
     if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }
     if (t.closest("[data-lvpos]")) { const K = Object.keys(LV_CORNER); localStorage.setItem(LV_POS, K[(K.indexOf(lvPos()) + 1) % K.length]); lvTest(); render(); return; }
     if (t.closest("[data-lvntf]")) { lvToggleNotify(); return; }

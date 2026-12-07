@@ -50,6 +50,9 @@ public class Engine
     bool staticBound;
     // Última partida: lida uma vez por jogo novo
     IEnumerator<int> matchIt; MatchReader matchJob; string lastFixtureKey = "", matchKeyPending;
+    // partidas que escaparam: procura na lista do FM a cada leitura do elenco, no fim de cada partida e de tempos em tempos
+    MatchFinder finder; IEnumerator<int> finderIt; bool oldMatch, wasLive, deepDone; int deepSave = -1, deepTries; readonly Stopwatch finderSw = new(); readonly Dictionary<string, int> matchTries = new();
+    public string FinderInfo = ""; public volatile bool FindRequested;
     // calendário e tabela: relidos depois de cada leitura do elenco (uma vez por dia de jogo)
     IEnumerator<int> leagueIt; LeagueReader leagueJob;
     public volatile bool LeagueRequested;
@@ -315,7 +318,9 @@ public class Engine
             try { more = matchIt.MoveNext(); } catch (Exception e) { more = false; matchJob.Abort(); matchJob.Result = null; Note = "Falha ao ler a partida: " + e.Message; }
             if (!more)
             {
-                var res = matchJob.Result;
+                var res = matchJob.Result; var wasOld = oldMatch; oldMatch = false;
+                // partida antiga sem escalação ou placar: não guarda pela metade
+                if (wasOld && res != null && !(res.ContainsKey("homeScore") && res.ContainsKey("awayScore") && res.GetValueOrDefault("sides") is Dictionary<string, object> sdo && sdo.GetValueOrDefault("home") is Dictionary<string, object> sho && sho.ContainsKey("lu"))) { FinderInfo += " | incompleta: " + matchKeyPending; res = null; }
                 if (res != null)
                 {
                     res["id"] = matchKeyPending;
@@ -323,13 +328,14 @@ public class Engine
                     res["mine"] = (res.GetValueOrDefault("home") as string) == HumanClub ? "home" : (res.GetValueOrDefault("away") as string) == HumanClub ? "away" : null;
                     Matches.Add(HumanClub, HumanName, res);
                     MatchRev++;
-                    SquadRequested = true;   // depois do jogo: condição, ritmo, notas e o próximo adversário mudam
+                    if (!wasOld) SquadRequested = true;   // depois do jogo: condição, ritmo, notas e o próximo adversário mudam
                 }
                 matchIt = null; matchJob = null;
                 if (Phase == "lendo a última partida") Phase = "pronto";
             }
             return;
         }
+        if (FindStep()) return;
         if (current == null && leagueIt != null)
         {
             bool more;
@@ -854,6 +860,44 @@ public class Engine
         if (cu != null) foreach (var r in list) if (!r.ContainsKey("clubUid")) r["clubUid"] = cu;
     }
 
+    // um passo da procura de partidas perdidas; true = usou este passo
+    bool FindStep()
+    {
+        bool live = Live?.Result is { } lr && lr.TryGetValue("live", out var lv) && lv is true;
+        if (live) { wasLive = true; if (finder != null) { finder.End(); finder = null; finderIt = null; } return false; }
+        if (wasLive) { wasLive = false; finderSw.Restart(); FindRequested = false; findAfter = 15; }
+        if (current != null || matchIt != null || HumanClub == "" || Squad.Count == 0) return false;
+        if (finder == null)
+        {
+            if (SquadRequested || OppRequested || YouthRequested || youthStage > 0 || ScanRequested || scanSw.IsRunning) return false;
+            if (!FindRequested && finderSw.IsRunning && finderSw.Elapsed.TotalSeconds < findAfter) return false;
+            FindRequested = false; findAfter = 180; finderSw.Restart();
+            if (deepSave != SaveRev) { deepSave = SaveRev; deepDone = false; deepTries = 0; }
+            string fc = HumanClub, fn = HumanName;
+            finder = new MatchFinder(fm, fc, !deepDone && deepTries++ < 2, k => Matches.Has(fc, fn, k)); finderIt = finder.Run();
+            return true;
+        }
+        if (finderIt != null)
+        {
+            bool more; try { more = finderIt.MoveNext(); } catch (Exception e) { FinderInfo = "erro: " + e.Message; finder.End(); finder = null; finderIt = null; return true; }
+            if (more) return true;
+            finderIt = null; if (finder.DeepDone) deepDone = true;
+            FinderInfo = $"{finder.Seen} partidas na lista do FM, {finder.Found.Count} faltando: {string.Join(", ", finder.Found.Select(f => f.key))}";
+            return true;
+        }
+        // lê uma por vez (o laço das partidas cuida da leitura)
+        while (finder.Found.Count > 0)
+        {
+            var (root, key) = finder.Found[0]; finder.Found.RemoveAt(0);
+            var tries = matchTries[key] = matchTries.GetValueOrDefault(key) + 1; if (tries > 2 || Matches.Has(HumanClub, HumanName, key)) continue;
+            matchJob = new MatchReader(fm, root); matchIt = matchJob.Run(); matchKeyPending = key; oldMatch = true;
+            return true;
+        }
+        finder.End(); finder = null;
+        return false;
+    }
+    double findAfter = 5;
+
     void Finish(Batch c)
     {
         foreach (var (i, row) in c.Out) if (c.Refs.TryGetValue(i, out var rf) && rf > 0 && row.TryGetValue("uid", out var ru) && ru is double rd) OpenPerson.Known[((long)rd).ToString()] = rf;
@@ -872,7 +916,7 @@ public class Engine
             else squadTries = 0;
             FillClubUid(list);
             Squad = list;
-            SquadRev++;
+            SquadRev++; FindRequested = true;
             LeagueRequested = true;
             History.Record(HumanClub, HumanName, GameDay, list);
             if (Phase == "aguardando um save carregado" || Phase == "aguardando") Phase = "elenco lido";

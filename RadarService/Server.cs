@@ -106,7 +106,7 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
                 else if (url.StartsWith("/api/overlay/")) res = Overlay(first[1], head);
@@ -213,6 +213,7 @@ public class Server
     }
 
     // Versão da página = arquivo mais recente da pasta web (a página recarrega sozinha quando muda).
+    static readonly Dictionary<string, (string who, DateTime until)> claims = new();
     string webv; DateTime webvAt;
     string WebVersion()
     {
@@ -295,6 +296,19 @@ public class Server
             IndivTrain.Request = url.EndsWith("/indiv/read") ? "ler" : url.Substring(23);
             return Json(new { ok = true });
         }
+        if (url.StartsWith("/api/claim/"))
+        {
+            // /api/claim/<chave>/<segundos>/<quem>: várias telas do Radar abertas ao mesmo tempo, só a primeira leva (quem já tem, renova)
+            var cp = url.Substring(11).Split('/');
+            if (cp.Length != 3 || !int.TryParse(cp[1], out var cs) || cs < 1 || cs > 3600) return Json(new { first = true });
+            lock (claims)
+            {
+                var now = DateTime.UtcNow; foreach (var k in claims.Where(c => c.Value.until < now).Select(c => c.Key).ToList()) claims.Remove(k);
+                bool first = !claims.TryGetValue(cp[0], out var cur) || cur.who == cp[2];
+                if (first && claims.Count < 500) claims[cp[0]] = (cp[2], now.AddSeconds(cs));
+                return Json(new { first });
+            }
+        }
         if (url.StartsWith("/api/fm/open/")) { var why = OpenPerson.Run(url.Substring(13)); return Json(new { ok = why == "", error = why }); }
         if (url == "/api/train/status") return Json(TrainApply.Status());
         if (url == "/api/live") { var lv = engine.Live?.Result; return lv != null ? Json(lv) : Json(new { live = false }); }
@@ -310,6 +324,7 @@ public class Server
         if (url.StartsWith("/api/_") && !Dev) return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
         if (url == "/api/_stop") { Stop(); return Json(new { ok = true }); }
         if (url == "/api/_overlay") return Json(new { diag = RadarOverlay.Diag });
+        if (url == "/api/_finder") return Json(new { info = engine.FinderInfo });
         if (url == "/api/_probe") return Json(engine.ProbeResults);
         if (url == "/api/_perf") return Json(new { perf = engine.Perf(), bench = engine.BenchResult, engine.LightBatch, engine.FullBatch, engine.MinWait, engine.StableNeed, engine.ScanBudgetMs });
         if (url.StartsWith("/api/_bench/") && int.TryParse(url.Substring(12), out var bn)) { engine.BenchResult = ""; engine.BenchRequested = bn; return Json(new { ok = true }); }
