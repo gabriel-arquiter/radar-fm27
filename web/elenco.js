@@ -456,7 +456,7 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
     if (r[2].game) { used.clear(); continue; }
     if (r[2].i === 0) continue;
     const P = prepOf(order.find(k => k >= r[2].i));
-    r[1] = r[1].map((x, j) => { if (!isPrep(x)) return x; const y = !used.has(x) ? x : x === "Penalties" ? "Rest" : [...P, "Corners", "Free Kicks"].find(z => isPrep(z) && !used.has(z) && !r[1].includes(z)) || (j ? "Rest" : "Possession Ball Work"); used.add(y); return y; });
+    r[1] = r[1].map((x, j) => { if (!isPrep(x)) return x; const y = !used.has(x) ? x : x === "Penalties" ? "Rest" : [...P, "Corners", "Free Kicks", "Ball Progression", "Defensive Block", "Final Third"].find(z => isPrep(z) && !used.has(z) && !r[1].includes(z)) || (j ? "Rest" : "Possession Ball Work"); used.add(y); return y; });
   }
   return out;
 }

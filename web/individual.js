@@ -134,7 +134,7 @@ async function indRun(undo = false) {
     S.indSeen = Date.now(); const A0 = mem.auto || {}, idle = !jobs.length && A0.day === day;
     mem.auto = { ...A0, re: 0, ...(undo ? { on: 0 } : {}), day, sq: indSq(), at: S.indAt, n: idle ? A0.n : ok.length, bad: idle ? A0.bad : jobs.length - ok.length }; await indKv("auto", mem.auto);
     const big = ok.filter(j => j.f !== "intensity");
-    if (!undo && big.length) lvOverlay("Treino individual ajustado", `${new Set(big.map(j => j.uid)).size} jogadores: foco e funções da sua tática.`, "good", myClubUid() ? `club.${myClubUid()}` : "");
+    if (!undo && big.length) lvOverlay("Treino individual ajustado", `${(n => `${n} ${n === 1 ? "jogador" : "jogadores"}`)(new Set(big.map(j => j.uid)).size)}: foco e funções da sua tática.`, "good", myClubUid() ? `club.${myClubUid()}` : "");
   } catch (e) { console.warn("treino individual", e); S.indErr = "Algo falhou ao ajustar o treino individual."; }
   finally { S.indRun = 0; S.indNext = Date.now() + 120000; render(); }
 }
