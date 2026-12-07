@@ -145,14 +145,21 @@ public class Server
         return ok ? Json(new { ok = true }) : bad;
     }
 
+    string ImageFile(string kind, long id) => Graphics == null ? null
+        : kind == "face" ? Path.Combine(Graphics, "facepack", id + ".png")
+        : kind == "club" ? Path.Combine(Graphics, "logos", "Clubs", "Normal", id + "_club.png") : null;
+
     (string, string, byte[]) Overlay(string target, string head)
     {
         if (Header(head, "X-Radar") != "1") return ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
-        var parts = target.Split('?')[0].Split('/');   // "", "api", "overlay", tom, título, texto
-        if (parts.Length != 6) return ("400 Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("pedido inválido"));
+        var parts = target.Split('?')[0].Split('/');   // "", "api", "overlay", tom, título, texto e, opcional, canto.som.imagem.uid (ex.: tr.1.club.311971)
+        if (parts.Length != 6 && parts.Length != 7) return ("400 Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("pedido inválido"));
         string Cut(string x, int n) { x = Uri.UnescapeDataString(x); return x.Length > n ? x.Substring(0, n) : x; }
         var tone = parts[3] is "good" or "info" ? parts[3] : "bad";
-        bool ok = RadarOverlay.Show(tone, Cut(parts[4], 80), Cut(parts[5], 180));
+        var o = (parts.Length == 7 ? parts[6] : "tr.0").Split('.');
+        var pos = o[0] is "tl" or "br" or "bl" ? o[0] : "tr";
+        var img = o.Length == 4 && long.TryParse(o[3], out var id) ? ImageFile(o[2], id) : null;
+        bool ok = RadarOverlay.Show(tone, Cut(parts[4], 80), Cut(parts[5], 180), pos, img, o.Length > 1 && o[1] == "1");
         return Json(new { ok, state = RadarOverlay.State });
     }
 
@@ -294,6 +301,7 @@ public class Server
         }
         if (url.StartsWith("/api/_") && !Dev) return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
         if (url == "/api/_stop") { Stop(); return Json(new { ok = true }); }
+        if (url == "/api/_overlay") return Json(new { diag = RadarOverlay.Diag });
         if (url == "/api/_probe") return Json(engine.ProbeResults);
         if (url == "/api/_perf") return Json(new { perf = engine.Perf(), bench = engine.BenchResult, engine.LightBatch, engine.FullBatch, engine.MinWait, engine.StableNeed, engine.ScanBudgetMs });
         if (url.StartsWith("/api/_bench/") && int.TryParse(url.Substring(12), out var bn)) { engine.BenchResult = ""; engine.BenchRequested = bn; return Json(new { ok = true }); }
@@ -327,8 +335,7 @@ public class Server
             var parts = url.Split('/');
             if (parts.Length == 4 && long.TryParse(parts[3], out var id) && Graphics != null)
             {
-                var file = parts[2] == "face" ? Path.Combine(Graphics, "facepack", id + ".png")
-                         : parts[2] == "club" ? Path.Combine(Graphics, "logos", "Clubs", "Normal", id + "_club.png") : null;
+                var file = ImageFile(parts[2], id);
                 if (file != null && File.Exists(file)) return ("200 OK", "image/png", File.ReadAllBytes(file));
             }
             return ("404 Not Found", "text/plain; charset=utf-8", Array.Empty<byte>());

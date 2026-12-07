@@ -396,6 +396,13 @@ public class Engine
     };
     public volatile Dictionary<string, string> Next = new();
     // Treino no FM (só leitura): semana atual (dia + 3 sessões, de segunda a domingo), nota média e avaliação do mês
+    // Compreensão tática que o FM mede em cada área (0 a 100), pelo nome da sessão de treino correspondente
+    const string UndPath = "game.GameCurrentManager.Team.ProjectedLineup.TacticalEffectiveness.TacticalUnderstanding.";
+    static readonly Dictionary<string, string> Understanding = new()
+    {
+        ["Build Up"] = "BuildUpStrategy", ["Chance Creation"] = "ChanceCreation", ["In Possession Shape"] = "InPossessionShape", ["Passing Style"] = "PassingStyle",
+        ["Line of Engagement"] = "LineOfEngagement", ["Out Of Possession Shape"] = "OutOfPossessionShape", ["Pressing Intensity"] = "PressingIntensity", ["Pressing Trap"] = "PressingTrap",
+    };
     static readonly string[] TrainFields = { "CurrentWeekTraining", "AverageTrainingRating", "TrainingPerformanceMonthlyString", "LastWeekTrainingTemplateName" };
     public volatile Dictionary<string, object> Training = new();
     void StartSquad()
@@ -413,6 +420,7 @@ public class Engine
         fm.Pin(MatchReader.L + ".FixtureDate"); fm.Pin(MatchReader.L + ".Result");
         foreach (var f in NextFields) fm.Pin(TeamPath + "." + f.Value);
         foreach (var f in TrainFields) fm.Pin(TeamPath + ".TeamTraining." + f);
+        foreach (var f in Understanding.Values) fm.Pin(UndPath + f + ".OverallEffectiveness");
         }
         current = new Batch { Prefix = "radar.sq", Base = TeamPath, Cols = Columns.Team, Stage = -1, Wait = WaitFrames };
     }
@@ -651,6 +659,11 @@ public class Engine
                     var avg = fm.Text(TeamPath + ".TeamTraining.AverageTrainingRating"); if (avg != "") tr["avg"] = avg;
                     var mon = fm.Text(TeamPath + ".TeamTraining.TrainingPerformanceMonthlyString"); if (mon != "") tr["month"] = mon;
                     var tpl = fm.Text(TeamPath + ".TeamTraining.LastWeekTrainingTemplateName"); if (tpl != "") tr["template"] = tpl;
+                    var und = new Dictionary<string, int>();
+                    foreach (var f in Understanding)
+                        foreach (var v in Elems(fm.Get(UndPath + f.Value + ".OverallEffectiveness")))
+                            try { if (int.TryParse(v?.AsString() ?? "", out var n) && n > 0 && n <= 100) { und[f.Key] = n; break; } } catch { }
+                    if (und.Count == Understanding.Count) tr["und"] = und;
                     if (tr.Count > 0) Training = tr;
                 }
                 catch { }

@@ -358,10 +358,13 @@ function matchPrepFor(tips, nx) {
 // Tipo de semana, o mesmo no Treino e no Hoje:
 // "off" = intertemporada (estreia oficial a mais de 6 semanas: técnico, tático e desenvolvimento, carga física moderada),
 // "pre" = pré-temporada (até 6 semanas antes da estreia, ou sem jogo perto) e "match" = semana de jogo.
+const calGame = ss => !!ss && (ss.some(v => /^jogo$/i.test(v || "")) || (ss.length >= 3 && ss.some(Boolean) && ss.some(v => !v)));
+const seasonOn = () => (S.matches || []).some(m => { const d = fromIso(m.day); if (!d || isFriendly(m.comp)) return false; const k = Math.round((gameDay() - d) / 864e5); return k >= 0 && k <= 21; });
 function trainMode(nx) {
   const firstReal = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).find(x => !x.friendly && (x.days == null || x.days >= 0));
   const dReal = firstReal ? firstReal.days : null, days = daysToMatch(nx);
-  const calm = days == null || days > 10 || (isFriendly(nx.competition) && dReal != null && dReal > 21);
+  // jogo oficial nas últimas 3 semanas = temporada em andamento: uma folga de até 3 semanas na tabela não vira pré-temporada
+  const calm = days == null || days > (seasonOn() ? 21 : 10) || (isFriendly(nx.competition) && dReal != null && dReal > 21);
   const mode = !calm ? "match" : dReal != null && dReal > 42 ? "off" : "pre";
   let preStart = null; if (firstReal && firstReal.d) { preStart = new Date(firstReal.d); preStart.setDate(preStart.getDate() - 42); }
   return { mode, days, dReal, firstReal, preStart };
@@ -387,10 +390,11 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
   const games = new Map();   // dia → { t: rótulo, fr: amistoso, x: jogo do calendário }
   const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo);
   for (const x of fx) { const k = dayOf(x.f.day); if (k != null) games.set(k, { t: x.friendly ? "Amistoso" : "Jogo", fr: x.friendly, x }); }
-  for (const [iso, ss] of Object.entries(S.trainCal || {})) { const k = dayOf(iso); if (k != null && k >= 0 && !games.has(k) && (ss || []).some(v => /^jogo$/i.test(v || ""))) games.set(k, { t: "Jogo" }); }
+  // no calendário do FM, o horário do jogo vem sem sessão
+  for (const [iso, ss] of Object.entries(S.trainCal || {})) { const k = dayOf(iso); if (k != null && !games.has(k) && calGame(ss)) games.set(k, { t: "Jogo" }); }
   if (mode === "match" && days != null && !games.has(days)) games.set(days, { t: "Jogo" });
-  for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k < 0) games.set(k, { t: "Jogo" }); }
-  const order = [...games.keys()].sort((a, b) => a - b), first = order.find(k => k >= 0), lastKnown = order[order.length - 1];
+  for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k <= 0) games.set(k, { t: "Jogo", fr: isFriendly(m.comp), done: true }); }
+  const order = [...games.keys()].sort((a, b) => a - b), first = order.find(k => k >= 0 && !games.get(k).done), lastKnown = order[order.length - 1];
   // preparação de cada jogo: do próximo, a leitura completa; dos seguintes, o jeito de jogar escolhido ou sugerido
   const prepCache = new Map(), prepOf = k => {
     if (k === first || k == null) return prep.map(z => z[0]);
@@ -405,8 +409,9 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
     const T1 = SEQ[abs % 6], T2 = SEQ2[abs % 6], nextK = order.find(k => k >= i), g = games.get(nextK);
     const real = order.find(k => k >= i && !games.get(k).fr), dReal = real != null ? real - i : null;
     // fase do dia: semana de jogo, pré-temporada (até 6 semanas da estreia), intertemporada, ou meio de temporada sem jogo marcado ainda
-    const calm = nextK == null || nextK - i > 10 || (g.fr && dReal != null && dReal > 21);
-    const md = i < 7 && i <= (first ?? 99) ? mode : !calm ? "match" : dReal != null && dReal > 42 ? "off" : nextK == null && i > (lastKnown ?? -1) && mode === "match" ? "mid" : nextK == null && mode === "off" ? "off" : "pre";
+    const on = order.some(k => k < i && k >= i - 21 && (games.get(k).done || games.get(k).x) && !games.get(k).fr);
+    const calm = nextK == null || nextK - i > (on ? 21 : 10) || (g.fr && dReal != null && dReal > 21);
+    const md = i < 7 && i <= (first ?? 99) ? mode : !calm ? "match" : dReal != null && dReal > 42 ? "off" : nextK == null && (on || (i > (lastKnown ?? -1) && mode === "match")) ? "mid" : nextK == null && mode === "off" ? "off" : "pre";
     let ss, tag = "";
     if (md === "off") {
       // intertemporada: técnico e tático, desenvolvimento individual, físico moderado, fim de semana livre
@@ -426,6 +431,7 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
       else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", pn === 2 ? "Penalties" : "Rest"]; tag = "D-2"; }
       else if (d === 3) { ss = [P1, "Defensive Ball Work", "Team Bonding"]; tag = "D-3"; }
       else if (d === 4) { ss = [T2, "Possession Ball Work", "Light Conditioning"]; tag = "D-4"; }
+      else if (w === 6 && d >= 6) { ss = ["Rest", "Rest", "Rest"]; tag = `D-${d}`; }
       else { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
     }
     // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)

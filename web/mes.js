@@ -28,7 +28,7 @@ function tmDiff(P) {
   // sessão tática já marcada numa das áreas mais fracas serve: não troca só por trocar
   const good = new Set(P.tat.slice(0, Math.max(2, Math.ceil(P.tat.length / 2))));
   return P.plan.map(([label, ss, m]) => {
-    const fm = tmInFm(m.iso, m.i), game = !!m.game || (fm || []).some(x => /^jogo$/i.test(x || ""));
+    const fm = tmInFm(m.iso, m.i), game = !!m.game || calGame(fm);
     const cells = ss.map((k, j) => {
       const to = fmName(k), from = fm ? fm[j] || "" : null, key = `${m.iso}.${j}`;
       const keep = from != null && (game || FM_FIXED.test(from) || FM_FIXED.test(to) || normS(from) === normS(to)
