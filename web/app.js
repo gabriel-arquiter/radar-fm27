@@ -1108,6 +1108,7 @@ function init() {
     if (tmClick(t) || indClick(t) || olClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
+    if (t.closest("[data-lvview]")) { localStorage.setItem(LV_VIEW, t.closest("[data-lvview]").dataset.lvview); render(); return; }
     if (t.closest("[data-lvtips]")) { localStorage.setItem(LV_TIPS, lvTipsOn() ? "0" : "1"); render(); return; }
     if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }
     if (t.closest("[data-lvpos]")) { const K = Object.keys(LV_CORNER); localStorage.setItem(LV_POS, K[(K.indexOf(lvPos()) + 1) % K.length]); lvTest(); render(); return; }

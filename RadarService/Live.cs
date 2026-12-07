@@ -33,12 +33,12 @@ public class LiveReader
     // campos ainda não mapeados: guardados em texto bruto ("raw") para mapear na próxima partida
     static readonly string[] RawF = { "XgValue", "MatchMomentum", "MatchDugoutEventCount", "MatchDugoutTimelineEvent0", "MatchDugoutTimelineEvent1", "MatchDugoutTimelineEvent2",
         "MatchLastFiveMinutesPossession", "MatchLatestScores", "HomeEventInfos", "AwayEventInfos", "Incidents", "MatchAnalysisFeedback", "Tactic.SubsRemaining", "Tactic.MentalityString",
-        "Tactic.FormationName", "MatchCurrentTimeSlice", "MatchInjuryTime", "AddedTime", "MatchHighlightCommentary" };
+        "Tactic.FormationName", "MatchCurrentTimeSlice", "MatchInjuryTime", "AddedTime", "MatchHighlightCommentary", "MatchIsInReplay" };
     static readonly string[] StatF = { "Player.Name", "Player.UniqueId", "TotalRating", "Goals", "Assists", "ShotAttempts", "ShotsOnTarget", "ExpectedGoals", "KeyPasses",
         "PassCompletionPercentage", "PassAttempts", "TackleCompleted", "Interceptions", "PossessionLost", "PossessionWon", "DistanceRan", "Sprints", "PressuresCompleted",
-        "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition", "PlayerTeamSelectionIndex", "IncidentType", "MatchTime" };
+        "YellowCardedInMatch", "RedCardedInMatch", "ChancesCreated", "Player.Condition", "PlayerTeamSelectionIndex", "IncidentType", "MatchTime", "Position" };
     static readonly string[] MpF = { "Condition", "MatchRating", "Morale", "BodyLanguage", "IsSub", "CameOnMinute", "CameOffMinute", "MatchWasSubbedOff", "MatchInjuryType",
-        "Performance", "Sharpness", "IsCaptain", "YellowCardedInMatch", "RedCardedInMatch", "UniqueId", "MatchWasSubbedOn" };
+        "Performance", "Sharpness", "IsCaptain", "YellowCardedInMatch", "RedCardedInMatch", "UniqueId", "MatchWasSubbedOn", "Position" };
 
     // Chamado a cada passo do motor (thread do jogo)
     public void Tick()
@@ -57,6 +57,8 @@ public class LiveReader
         if (!watching || nodesSw.ElapsedMilliseconds > 20000) { if (SetNodes()) { watching = true; nodesSw.Restart(); } }
         try { Snapshot(); } catch { }
     }
+
+    static string Short(string t) => string.IsNullOrEmpty(t) || t == "(null)" ? null : t.Length > 120 ? t.Substring(0, 120) : t;
 
     bool SetNodes()
     {
@@ -87,10 +89,10 @@ public class LiveReader
                 catch { }
             }
         hCount["lm"] = m;
-        // posição média de cada jogador no jogo (a mesma do painel Análise do FM), dos dois lados
-        foreach (var side in new[] { "Home", "Away" })
+        // posição média de cada jogador no jogo (a mesma do painel Análise do FM), dos dois lados: geral, com a bola e sem a bola
+        foreach (var side in new[] { "Home", "Away" }) foreach (var kind in new[] { "Combined", "InPossession", "OutOfPossession" })
         {
-            var path = $"match.{side}AveragePositionMap.CombinedPlayerData"; B(path);
+            var path = $"match.{side}AveragePositionMap.{kind}PlayerData"; B(path); var key = $"lap{side[0]}{kind[0]}";
             int c = 0;
             try
             {
@@ -98,23 +100,23 @@ public class LiveReader
                 if (ap != null)
                     for (int j = 0; j < ap.Count && j < 30; j++)
                     {
-                        var n = $"radar.lap{side[0]}{j}"; fm.Set(n, ap[j]); if (!nodes.Contains(n)) nodes.Add(n);
+                        var n = $"radar.{key}x{j}"; fm.Set(n, ap[j]); if (!nodes.Contains(n)) nodes.Add(n);
                         B(n + ".Player.UniqueId"); B(n + ".AveragePosition"); c++;
                     }
             }
             catch { }
-            hCount["lap" + side[0]] = c;
+            hCount[key] = c;
         }
         return true;
     }
 
     // uid -> (largura, comprimento) em metros a partir do centro; comprimento positivo = para o ataque do time
-    Dictionary<long, double[]> AvgPos(char side)
+    Dictionary<long, double[]> AvgPos(string side)
     {
         var d = new Dictionary<long, double[]>();
         for (int j = 0; j < hCount.GetValueOrDefault("lap" + side); j++)
         {
-            var n = $"radar.lap{side}{j}";
+            var n = $"radar.lap{side}x{j}";
             try
             {
                 var uid = N(n + ".Player.UniqueId"); if (uid == null) continue;
@@ -156,13 +158,13 @@ public class LiveReader
                 ["cond"] = N(n + ".Condition"), ["rating"] = N(n + ".MatchRating"), ["morale"] = N(n + ".Morale"), ["body"] = blm.Success ? blm.Groups[1].Value.Trim() : null,
                 ["sub"] = Bo(n + ".IsSub"), ["on"] = N(n + ".CameOnMinute"), ["off"] = N(n + ".CameOffMinute"), ["subbedOff"] = Bo(n + ".MatchWasSubbedOff"),
                 ["injury"] = N(n + ".MatchInjuryType"), ["perf"] = S(n + ".Performance"), ["sharp"] = N(n + ".Sharpness"), ["captain"] = Bo(n + ".IsCaptain"),
-                ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"), ["subOn"] = Bo(n + ".MatchWasSubbedOn"),
+                ["yellow"] = Bo(n + ".YellowCardedInMatch"), ["red"] = Bo(n + ".RedCardedInMatch"), ["subOn"] = Bo(n + ".MatchWasSubbedOn"), ["mpos"] = Short(fm.Text(n + ".Position")),
             };
         }
         List<object> Team(string pre)
         {
             var l = new List<object>();
-            var ap = AvgPos(pre == "lh" ? 'H' : 'A');
+            var ap = AvgPos(pre == "lh" ? "HC" : "AC"); var ip = AvgPos(pre == "lh" ? "HI" : "AI"); var op = AvgPos(pre == "lh" ? "HO" : "AO");
             for (int i = 0; i < hCount.GetValueOrDefault(pre); i++)
             {
                 var n = $"radar.{pre}{i}"; var name = S(n + ".Player.Name"); if (name == null) continue;
@@ -179,6 +181,10 @@ public class LiveReader
                     ["tsi"] = N(n + ".PlayerTeamSelectionIndex"), ["inc"] = N(n + ".IncidentType"), ["incMin"] = N(n + ".MatchTime"),
                 };
                 if (uid != null && ap.TryGetValue((long)uid.Value, out var xy)) { p["ax"] = xy[0]; p["ay"] = xy[1]; }
+                if (uid != null && ip.TryGetValue((long)uid.Value, out xy)) { p["ix"] = xy[0]; p["iy"] = xy[1]; }
+                if (uid != null && op.TryGetValue((long)uid.Value, out xy)) { p["ox"] = xy[0]; p["oy"] = xy[1]; }
+                // posição na formação, como o FM mostra na barra do jogo
+                p["pos"] = Short(fm.Text(n + ".Position"));
                 if (uid != null && mp.TryGetValue((long)uid.Value, out var m)) foreach (var kv in m) if (kv.Value != null && (!p.ContainsKey(kv.Key) || p[kv.Key] == null || kv.Key is "cond" or "rating")) p[kv.Key] = kv.Value;
                 l.Add(p);
             }
