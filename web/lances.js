@@ -75,12 +75,10 @@ function lcTraining() {
   const xi0 = X.xi, xi = trainXI(X.sq, xi0), units = unitScores(xi), L = [];
   if (units[0]) L.push({ k: "Fase mais fraca", tone: "warn", n: lvText(units[0].v), v: esc(units[0].name),
     why: `Nível médio do seu 11 nessa fase, de 1 a 20. É onde a semana de treino mais rende${units[1] ? `; depois vem ${esc(units[1].name.toLowerCase())} (${lvText(units[1].v)})` : ""}.`, fm: "Treino → Visão Geral → Plano de treinos" });
-  const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
-  if (indiv[0]) { const { s, w } = indiv[0];
-    L.push({ k: "Foco individual", tone: "pro", n: `${Math.round(w.v)}`, v: `${esc(shortName(s.p.name))}: ${esc(ATTR_PT[w.k])}`,
-      why: `O atributo que mais pesa na vaga de ${esc((SLOT_NAME[s.g] || "").toLowerCase())} e está mais baixo.${indiv[1] ? ` Depois: ${esc(shortName(indiv[1].s.p.name))} (${esc(ATTR_PT[indiv[1].w.k])} ${Math.round(indiv[1].w.v)}).` : ""}`,
-      fm: "ficha do jogador → Desenvolvimento → Treino → Foco Adicional", open: s.p.idx });
-  }
+  // treino individual: o Radar cuida sozinho (individual.js); aqui só o resumo
+  const ind = S.ind ? indPlan(S.ind, S.indMem || {}) : [], nInd = indJobs(ind).length, nMan = ind.reduce((t, x) => t + IND_F.filter(f => x.F[f].man).length, 0);
+  if (ind.length) L.push(indOn() && !nInd ? { k: "Treino individual", tone: "pro", n: `${ind.length}`, v: "jogadores no automático", why: `Foco, Função CPB, Função SPB e intensidade em dia, conferidos a cada dia do save.${nMan ? ` ${nMan} ${nMan === 1 ? "escolha sua ficou" : "escolhas suas ficaram"} como você deixou.` : ""}`, fm: "nada a fazer" }
+    : { k: "Treino individual", tone: "pro", n: `${nInd}`, v: `${nInd === 1 ? "ajuste" : "ajustes"} ${indOn() ? "a caminho" : "no elenco"}`, why: indOn() ? "O Radar aplica sozinho, por trás do jogo, sem mexer na sua tela." : "Foco, funções e intensidade. Ligue o Automático em Por jogador, no fim desta página.", fm: "Treino → Treino Individual" });
   const tr = (S.status.training || {}).week; let n = 0; try { n = tr && tr.length >= 28 ? trainingSwapCount() : 0; } catch { }
   if (n) L.push({ k: "Sua semana no FM", tone: "bad", n: `${n}`, v: `sess${n === 1 ? "ão diferente" : "ões diferentes"} do plano`, why: "O plano abaixo já leva o adversário, o descanso e os pênaltis em conta. Troque no FM ou aplique pelo Radar.", fm: "Treino → Visão Geral" });
   else { const lowFit = X.sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
@@ -296,7 +294,7 @@ function oppsData() {
     const pool = scoreGroup(w.g, 900, true).filter(p => !p.mine && (p.age ?? 99) <= 30 && p.score >= 62 && (!(p.wage > 0) || p.wage <= cap * 1.3));
     const top = pool.slice().sort((a, b) => b.cb - a.cb || b.score - a.score).slice(0, 10);
     for (const p of pool) {
-      const end = parseDate(p.contractEnd), free = !p.club || /sem clube/i.test(p.club), pre = !free && end && end <= m6;
+      const end = p.end, free = !p.club || /sem clube/i.test(p.club), pre = !free && end && end <= m6;
       const old = prev && prev[p.uid], isNew = prev && top.includes(p) && old == null, up = prev && old != null && p.score - old >= 4;
       snap.cur[p.uid] = Math.round(p.score);
       if (seen.has(p.uid) || !(free || pre || isNew || up)) continue;
@@ -317,7 +315,7 @@ function oppsCard() {
     <span class="op-n"><b>${esc(p.name)}</b><small>${crest(p.clubUid, "xs")}${esc(p.club || "Sem clube")} · ${p.age} anos · ${p.wage > 0 ? money(p.wage) : "sem salário"}</small><small class="op-w">${esc(kind[2])}</small></span>
     <span class="op-t"><span class="why ${kind[1] === "pro" ? "pro" : kind[1] === "warn" ? "con" : ""}">${esc(kind[0])}</span><small>para ${esc(slot(w))}</small></span>
     <span class="score-pill">${Math.round(p.score)}</span></button>`).join("");
-  return `<div class="card-plain op" style="margin-top:16px"><div class="xi-top"><h2 class="card-title">Oportunidades do mercado</h2>
+  return `<div class="card-plain op op-mk"><div class="xi-top"><h2 class="card-title">Oportunidades do mercado</h2>
     <span class="muted">para ${D.weak.map(w => esc((SLOT_NAME[w.g] || w.g).toLowerCase())).join(", ")} · no seu orçamento</span></div>
     ${rows || `<p class="muted">Nada novo hoje: ninguém sem clube, em fim de contrato ou subindo nessas vagas.${D.first ? " A partir de amanhã no jogo, o Radar também mostra quem apareceu ou subiu desde o dia anterior." : ""}</p>`}
     <p class="note">No FM: ficha do jogador → Transferência → Fazer proposta (ou Contrato → Oferecer contrato, para quem está sem clube ou em pré-contrato).</p></div>`;

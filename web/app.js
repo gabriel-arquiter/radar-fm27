@@ -221,7 +221,7 @@ async function poll() {
     // Radar atualizado (arquivos da página mudaram): recarrega para não ficar com a versão velha
     if (st.webv) { if (S.webv && st.webv !== S.webv && !document.querySelector("input:focus")) { location.reload(); return; } S.webv = st.webv; }
     if (!was) render();
-    try { tmAutoTick(); } catch (e) { console.warn("treino automático", e); }
+    try { if (!/[?&]selftest=/.test(location.search)) { tmAutoTick(); indTick().catch(() => {}); } } catch (e) { console.warn("treino automático", e); }
     const revChanged = st.rev != null && st.rev !== S.rev && st.phase === "pronto";
     if (S.loadedAt < 0 || (st.phase === "pronto" && grew !== 0) || grew > 8000 || revChanged) { S.rev = st.rev; S.squadRev = st.squadRev; await loadData(); }
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
@@ -277,6 +277,7 @@ async function loadData() {
       out[r] = p;
     }
     S.players = out;
+    syncBase();
     S.byIdx = new Map(S.players.map(p => [p.idx, p]));
     scoreCache.clear(); teamCache.clear(); S._divs = null;   // a base mudou (releitura ou complemento)
     render();
@@ -286,12 +287,26 @@ async function loadData() {
   } finally { S.loading = false; }
 }
 
+// A base é uma foto: quem já está no seu elenco vale como seu (clube e contrato de hoje), e contrato que venceu antes
+// do dia do save não diz nada (ele renovou, saiu ou parou): fica sem data até a próxima atualização do mercado.
+function syncBase() {
+  if (!S.players.length) return;
+  const sq = new Map((S.squad || []).filter(p => p.uid).map(p => [p.uid, p])), today = gameDay(); let moved = false;
+  for (const p of S.players) {
+    const q = sq.get(p.uid);
+    if (q && !p.mine) { p.mine = true; p.club = q.club || S.status.club; p.clubUid = q.clubUid || p.clubUid; if (q.division) { p.division = q.division; p.divUid = q.divUid; } p.contractEnd = q.contractEnd; p.wage = q.wage; p.end = q.end; moved = true; }
+    if (p.end && p.end < today && !q) { p.end = null; p.endOld = true; }
+  }
+  if (moved) { scoreCache.clear(); teamCache.clear(); S._divs = null; }
+}
+const endText = p => p.endOld ? "contrato a confirmar" : p.contractEnd && p.contractEnd !== "N/D" ? `até ${p.contractEnd}` : "contrato N/D";
 async function loadSquad() {
   // o histórico é gravado logo depois da leitura do elenco
   const [squad, opp, hist] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })), new Promise(r => setTimeout(r, 800)).then(() => getJson("/api/history")).catch(() => S.hist)]);
   S.hist = hist; hsMark("squad");
   S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
   S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+  syncBase();
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
 }
 
@@ -317,7 +332,7 @@ function renderLive() {
   $("liveText").innerHTML = /</.test(t) ? t : esc(t);
   live.setAttribute("aria-label", $("liveText").textContent);
   live.classList.toggle("is-match", !!st.live); live.onclick = st.live ? () => { location.hash = "#aovivo"; } : null; live.setAttribute("role", st.live ? "link" : "status");
-  $("live").title = !S.online ? "" : `Ligado ao FM27${st.gameDate ? `, no dia ${st.gameDate} do save` : ""}: elenco, condição, adversário, calendário e partidas atualizam sozinhos a cada dia que você avança.${st.lastScanEnd ? ` A base de jogadores (estatísticas da temporada) foi lida ${baseWhen(st.lastScanEnd)}.` : ""}`;
+  $("live").title = !S.online ? "" : `Ligado ao FM27${st.gameDate ? `, no dia ${st.gameDate} do save` : ""}: elenco, condição, adversário, calendário e partidas atualizam sozinhos a cada dia que você avança.${st.lastScanEnd ? ` A base de jogadores foi atualizada ${baseWhen(st.lastScanEnd)}; clube, contrato e salário se atualizam sozinhos a cada 14 dias do save.` : ""}`;
   { const w = $("who"), h = st.club ? `<span class="av">${myClubUid() ? crest(myClubUid()) : esc((st.club || "?").slice(0, 2).toUpperCase())}</span><span class="who-t"><b>${esc(st.club)}</b></span>` : ""; if (w.dataset.h !== h) { w.dataset.h = h; w.innerHTML = h; } }
   $("who").title = st.club ? `${st.club}${st.manager ? ` · técnico: ${st.manager}` : ""}` : "";
   $("btnScan").disabled = !S.online || scanning;
@@ -468,7 +483,7 @@ function playerCard(p, i, opts = {}) {
       <span class="chip">${p.age ?? "–"} <small>anos</small></span>
       <span class="chip">${esc(p.nation || "–")}</span>
       <span class="chip">${p.wage > 0 ? `${money(p.wage, false)} <small>/${moneyPer()}</small>` : "sem salário"}</span>
-      <span class="chip${soon ? " warn" : ""}">${p.contractEnd && p.contractEnd !== "N/D" ? `até ${esc(p.contractEnd)}` : "contrato N/D"}</span>
+      <span class="chip${soon ? " warn" : ""}">${esc(endText(p))}</span>
       ${opts.squad && p._lv && p._lv[p.group] != null ? `<span class="chip lv" style="--c:${lvColor(p._lv[p.group])}">nível <b>${lvText(p._lv[p.group])}</b></span>` : ""}
       ${(p.minutes || 0) > 0 ? `<span class="chip${p.minutes < 1350 ? " sample" : ""}">${nint(p.minutes)} <small>min</small></span>` : ""}
     </div>
@@ -919,7 +934,7 @@ function renderSheet() {
       <div class="fact"><span>Nota média</span><b>${nf(p.rating)}</b></div>
       <div class="fact"><span>Gols · assist.</span><b>${p.goals ?? "–"} · ${p.assists ?? "–"}</b></div>
       <div class="fact"><span>Salário</span><b>${p.wage > 0 ? money(p.wage) : "sem salário"}</b></div>
-      <div class="fact"><span>Contrato</span><b>${esc(p.contractEnd || "–")}</b></div>
+      <div class="fact"><span>Contrato</span><b>${esc(p.endOld ? `venceu em ${p.contractEnd}: confira no FM` : p.contractEnd || "–")}</b></div>
       ${p.mine && !(p.minutes > 0) && p.uid && S.matches && readGames(p) ? `<div class="fact wide"><span>Amistosos e jogos lidos pelo Radar</span><b>${readGames(p)} jogo${readGames(p) === 1 ? "" : "s"}, ${ratingsOf(p.uid).length} com nota <small>(as notas estão mais abaixo; os números oficiais vêm da base e não contam amistoso)</small></b></div>` : ""}
       ${p.bestRole || p.bestOop ? `<div class="fact wide"><span>Melhor função no FM</span><b>${esc(p.bestRole || "–")} <small>com bola</small> · ${esc(p.bestOop || "–")} <small>sem bola</small></b></div>` : ""}
     </div>
@@ -1082,7 +1097,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (tmClick(t) || olClick(t)) return;
+    if (tmClick(t) || indClick(t) || olClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }

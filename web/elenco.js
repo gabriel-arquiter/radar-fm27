@@ -474,7 +474,6 @@ function pageTraining() {
   const plan = weekPlan(mode, tat, prep, pen, days);
   const old = sq.filter(p => (p.age || 0) >= 32), young = sq.filter(p => (p.age || 99) <= 23);
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
-  const indiv = xi.filter(s => s.p).map(s => ({ s, w: weakestKey(s.p, s.g) })).filter(x => x.w).sort((a, b) => b.w.gap - a.w.gap);
   const lead = mode === "off"
     ? `Próximo jogo oficial em ${nDias(dReal)} (${realTxt}). Até ${preD} é intertemporada: treino técnico e tático, desenvolvimento individual e carga física moderada, para o elenco evoluir sem acumular desgaste. A pré-temporada começa em ${preD}, 6 semanas antes da estreia, com carga física e de 4 a 6 amistosos. Até lá, um amistoso a cada duas semanas segura o ritmo de jogo (Portal → Calendário).`
     : mode === "pre"
@@ -506,15 +505,10 @@ function pageTraining() {
   const units5 = `<div class="card-plain grow"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
     <div class="grow-in">${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}</div>
     <p class="note">Média dos atributos (1 a 20) ${fromFM ? `dos 11 da sua tática no FM${tName ? ` (${esc(tName)})` : ""}` : `de quem está no time ideal em ${esc(fname)}`}, nas posições que fazem cada fase.</p></div>`;
-  const indivCard = `<div class="card-plain"><h2 class="card-title">Treino individual</h2>
-    <div class="inds">${indiv.map(({ s, w }) => `<button class="ind" data-open="${s.p.idx}">${face(s.p, "sm")}
-      <span class="ind-t"><b>${esc(s.p.name)}</b><small>${esc(PROFILES[s.g].name)}</small></span>
-      <span class="ind-f"><small>foco extra</small><b>${esc(ATTR_PT[w.k])}</b><span class="ind-v">${nf(w.v, 0)}<i style="width:${(w.v * 5).toFixed(0)}%;background:${lvColor(w.v)}"></i></span></span></button>`).join("")}</div>
-    <p class="note">O atributo-chave mais fraco de cada titular ${fromFM ? "da sua tática no FM" : "do time ideal"} para a vaga em que ele joga. Configure em Treino → Treino Individual.${young.length ? ` Para ${young.slice(0, 5).map(p => esc(shortName(p.name))).join(", ")}${young.length > 5 ? ` e mais ${young.length - 5}` : ""} (até 23 anos), priorize desenvolvimento individual.` : ""}</p></div>`;
   return `<section class="hero"><div>${hero("treino", lead)}</div>${kp}</section>
     ${monthCard()}
     <div class="home-grid train-grid">${why}${units5}</div>
-    <h2 class="section-title">Por jogador</h2>${indivCard}`;
+    <h2 class="section-title">Por jogador</h2>${indivCard()}`;
 }
 
 // ---------- Finanças ----------
@@ -604,7 +598,7 @@ function homeTeam() {
       <span class="k">Time ideal · ${esc(fname)}</span><b class="v">${lvText(avg)}</b><span class="s">nível médio, de 1 a 20</span>${pitchXI(xi, true)}</a>
     ${card("#elenco", "Onde reforçar", w0 ? esc(SLOT_NAME[w0.g]) : "Equilibrado", w0 ? (w0.p ? `${esc(w0.p.name)} joga ${w0.r.pen >= 1 ? "improvisado" : "abaixo da média"}` : "vaga sem jogador") : "nenhuma vaga muito abaixo",
       r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · índice ${Math.round(r.score)}</small></span></span>` : "")}
-    ${card("#treino", days != null && days <= 10 ? "Semana de jogo" : "Pré-temporada", units[0] ? esc(SESSION[units[0].tat][0]) : "–", units[0] ? `${esc(units[0].name)} é o ponto mais fraco (${lvText(units[0].v)})` : "",
+    ${card("#treino", days != null && days <= 10 ? "Semana de jogo" : seasonOn() ? "Treino" : "Pré-temporada", units[0] ? esc(SESSION[units[0].tat][0]) : "–", units[0] ? `${esc(units[0].name)} é o ponto mais fraco (${lvText(units[0].v)})` : "",
       `<span class="hc-tags">${[...new Set(units.slice(0, 2).map(u => u.tat))].map(t => `<span class="chip">${esc(SESSION[t] ? SESSION[t][0] : t)}</span>`).join("")}</span>`)}
     ${card("#financas", `Folha ${moneyAdj()}`, moneyKpi(total * moneyK()), top ? `${esc(top.name)} leva ${Math.round(100 * (top.wage || 0) / (total || 1))}% da folha` : "",
       `<span class="hc-bar">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).map(p => `<i style="flex:${p.wage || 0}" title="${esc(p.name)}"></i>`).join("")}<i class="rest" style="flex:${Math.max(0, total - sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).reduce((a, p) => a + (p.wage || 0), 0))}"></i></span>`)}
@@ -738,8 +732,8 @@ function fitnessTips(sq, xi, F, nx) {
   if (lowS.length >= 6) {
     const a = Math.round(avgOf(lowS.map(p => F.get(p)), "sharp"));
     T.push(["", `Ritmo de jogo baixo em ${lowS.length} jogadores (média ${a}%)`, null,
-      days == null || days > 14 ? "Normal na pré-temporada. Marque 3 ou 4 amistosos antes da estreia e dê de 45 a 60 minutos a cada titular: o ritmo sobe jogando, não treinando."
-        : `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)}: dê minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
+      (days == null || days > 14) && !seasonOn() ? "Normal na pré-temporada. Marque 3 ou 4 amistosos antes da estreia e dê de 45 a 60 minutos a cada titular: o ritmo sobe jogando, não treinando."
+        : `${days == null ? "Dê" : `${days === 1 ? "Falta" : "Faltam"} ${nDias(days)}: dê`} minutos em amistoso ou no time B a quem está abaixo de 70% antes de escalar.`]);
   } else if (lowS.length) T.push(["", `Precisam de minutos: ${lowS.length}`, null, `${lowS.map(p => `${shortName(p.name)} (${pct(F.get(p).sharp)}${xiSet.has(p) ? ", titular" : ""})`).join(", ")}. Ritmo de jogo abaixo de 70%: amistoso ou time B.`]);
   // risco de lesão: um aviso por nível, com os nomes (em vez de uma linha igual por jogador)
   // longe do jogo, só o risco alto ou maior vira aviso

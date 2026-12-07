@@ -142,6 +142,7 @@ public class Engine
         // partida ao vivo (só lê enquanto o FM está num jogo)
         Live ??= new LiveReader(fm);
         try { Live.Tick(); } catch { }
+        IndivTrain.Tick(fm, Live?.Result is { } inl && inl.TryGetValue("live", out var inv) && inv is true);
         { var was = TrainApply.State; TrainApply.Tick(); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
         if (UiActionRequested != null)
@@ -285,6 +286,7 @@ public class Engine
         // Dia novo no jogo: relê o elenco (condição, ritmo e lesões mudam a cada dia).
         if (current == null && HumanClub != "" && ++dateCheck % 60 == 0)
         {
+            MarketCheck();
             var d = fm.Text("game.CurrentGameDate");   // "GameDate { Data1 = ... }": muda todo dia
             // a data do jogo traz a hora também (byte de baixo): o elenco só é relido quando muda o DIA
             var day = DecodeDay(d)?.ToString("yyyy-MM-dd") ?? d;
@@ -353,7 +355,7 @@ public class Engine
             else if (BenchRequested > 0 && !scanSw.IsRunning) { benchLimit = BenchRequested; BenchRequested = 0; ResetPerf(); Diff.Clear(); StartScan(); }
             else if (EnrichRequested && !scanSw.IsRunning && !Rows.IsEmpty) StartEnrich();
             if (scanSw.IsRunning && current == null) NextScanBatch();
-            else if (current == null && enrichQueue.Count > 0) NextEnrichBatch();
+            else if (current == null && enrichQueue.Count > 0 && !InMatch) NextEnrichBatch();
         }
         if (current != null) Work();
     }
@@ -548,6 +550,7 @@ public class Engine
             Phase = "leitura incompleta: mantida a base anterior";
             return;
         }
+        MarketDone();
         Rows = fresh;   // troca de uma vez: a página nunca fica sem base
         LastScanEnd = DateTime.Now;
         Source = "ao vivo";
@@ -560,15 +563,40 @@ public class Engine
     // falta clube/liga: base de versão antiga (sem clubUid) ou clube que não chegou na leitura
     static bool NeedsEnrich(Dictionary<string, object> r) => !r.ContainsKey("clubUid") && (!r.ContainsKey("enr") || r.ContainsKey("divUid"));
 
+    // Mercado em dia: a cada 14 dias do save, fora de partida, relê clube, contrato, salário, valor e idade de toda a
+    // base, sem trocar as estatísticas (no começo da temporada elas virariam números de 2 ou 3 jogos).
+    const int MarketEvery = 14;
+    bool marketRun, marketKnown; public volatile int MarketDay;   // dia do save da última atualização (aaaammdd)
+    static int DayNum(DateTime d) => d.Year * 10000 + d.Month * 100 + d.Day;
+    bool InMatch => Live?.Result is { } r && r.TryGetValue("live", out var v) && v is true;
+    void MarketCheck()
+    {
+        if (marketRun || EnrichRequested || enrichQueue.Count > 0 || scanSw.IsRunning || Rows.IsEmpty || GameDay == null || Squad.Count == 0 || Phase != "pronto" || InMatch) return;
+        if (!marketKnown)
+        {
+            marketKnown = true;
+            try { using var doc = System.Text.Json.JsonDocument.Parse(Notes.Get(HumanClub, HumanName, "meta")); if (doc.RootElement.TryGetProperty("marketDay", out var e) && e.TryGetInt32(out var d)) MarketDay = d; } catch { }
+        }
+        // também quando o save volta no tempo (outro save do mesmo clube)
+        if (MarketDay > 0) { var last = new DateTime(MarketDay / 10000, MarketDay / 100 % 100, MarketDay % 100); if (Math.Abs((GameDay.Value - last).TotalDays) < MarketEvery) return; }
+        marketRun = true; EnrichRequested = true;
+    }
+    void MarketDone()
+    {
+        marketRun = false; if (GameDay == null) return;
+        MarketDay = DayNum(GameDay.Value); marketKnown = true;
+        try { Notes.Set(HumanClub, HumanName, "meta", "marketDay", MarketDay.ToString()); } catch { }
+    }
+
     void StartEnrich()
     {
         EnrichRequested = false;
         enrichQueue.Clear(); enrichTries.Clear();
         // quem ainda não foi completado, ou tem liga mas o clube não chegou (sem clube = livre, não insiste)
         foreach (var kv in Rows)
-            if (NeedsEnrich(kv.Value)) enrichQueue.Enqueue(kv.Key);
+            if (marketRun || NeedsEnrich(kv.Value)) enrichQueue.Enqueue(kv.Key);
         enrichTotal = enrichQueue.Count; enrichDone = 0;
-        if (enrichTotal == 0) return;
+        if (enrichTotal == 0) { marketRun = false; return; }
         Phase = $"completando clubes (0/{enrichTotal})";
     }
     void NextEnrichBatch()
@@ -589,16 +617,26 @@ public class Engine
             }
             enrichDone++;
             if (!Rows.TryGetValue(i, out var cur)) continue;
+            // parou de jogar, ou o FM reaproveitou o lugar para outra pessoa: sai da base
+            if (row.TryGetValue("isPlayer", out var ip) && (string)ip == "False"
+                || row.TryGetValue("uid", out var nu) && cur.TryGetValue("uid", out var cu) && cu != null && Convert.ToInt64(nu) != Convert.ToInt64(cu)) { Rows.TryRemove(i, out _); continue; }
+            row.Remove("isPlayer");
             // cópia nova: o servidor pode estar lendo a linha antiga em outra thread
             var merged = new Dictionary<string, object>(cur);
+            // ficou sem clube: some o clube antigo (só com a confirmação do FM de que não há contrato)
+            if (!row.ContainsKey("clubUid") && !row.ContainsKey("club") && row.TryGetValue("contractEnd", out var ce) && (string)ce == "N/D")
+                foreach (var k in new[] { "club", "clubUid", "division", "divUid", "wage" }) merged.Remove(k);
             foreach (var kv in row) merged[kv.Key] = kv.Value;
             if (row.ContainsKey("age")) merged["enr"] = 1;
-            if (row.TryGetValue("club", out var club) && (string)club == HumanClub) merged["mine"] = true; else merged.Remove("mine");
+            if (merged.TryGetValue("club", out var club) && (string)club == HumanClub) merged["mine"] = true; else merged.Remove("mine");
             Rows[i] = merged;
         }
         Phase = $"completando clubes ({enrichDone}/{enrichTotal})";
         if (enrichQueue.Count == 0)
         {
+            // leitura que tirou gente demais: não grava (na próxima abertura volta a base do disco)
+            if (marketRun && Rows.Count < enrichTotal * 0.6) { marketRun = false; MarketDay = GameDay == null ? 0 : DayNum(GameDay.Value); Note = "A atualização do mercado veio incompleta e não foi gravada."; Phase = "pronto"; return; }
+            if (marketRun) MarketDone();
             Phase = "pronto";
             LastScanEnd = DateTime.Now;
             Rev++;

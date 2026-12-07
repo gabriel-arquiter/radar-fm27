@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **07/12/2026** · **v2.30.0** 🎯 **Treino individual no automático, direto no save.** O Radar cuida do foco, da Função CPB, da Função SPB e da intensidade de cada jogador, sem abrir tela no FM e sem botão para apertar a cada vez. Você liga o Automático uma vez, em Treino, e ele confere a cada dia do save e quando o elenco muda. As funções seguem a sua tática, o foco treina o que mais pesa na posição e está mais baixo, e a intensidade só sai do Automático do FM para poupar ou acelerar alguém. O que você mudar à mão no FM ele respeita, nada é enviado durante uma partida e dá para desfazer. A base do mercado agora se atualiza sozinha a cada 14 dias do save, e quem você já contratou some das sugestões na hora. O Hoje não sugere mais amistosos com a temporada em andamento, e os blocos do mercado ganharam espaço entre eles. Vale depois de reabrir o FM.
 - **07/12/2026** · **v2.29.0** 🔔 **Aviso dentro do FM refeito, com som e ×, e treino que ataca a área fraca de verdade.** O aviso da partida por cima do jogo não aparecia no FM27; agora aparece como um cartão pequeno no canto, com o escudo ou a foto do jogador, o placar em letra grande, um toque curto (diferente para gol seu, gol deles e intervalo) e uma barra que mostra quando ele some. Só o × recebe clique: no resto o mouse passa para o jogo. No Ao vivo dá para escolher o canto e desligar o som. O treino passa a usar o entendimento tático que o próprio FM mede nas 8 áreas, reconhece o jogo que você acabou de disputar (a Recuperação do dia seguinte fica), nunca mexe no horário da partida e não trata uma folga na tabela como pré-temporada.
 - **07/12/2026** · **v2.28.0** 📅 **Treino do mês, olheiro por frase e você contra a liga.** O Treino mostra o mês todo, dia a dia, montado em volta de cada jogo: recuperação depois, véspera leve, trabalho tático nas áreas fracas e semanas com dois jogos respeitadas. O Radar lê o calendário do FM, mostra o que está diferente e aplica uma semana ou o mês de uma vez, com botão de parar e de desfazer. No modo automático (você liga), basta abrir a tela de treino no FM: cada semana é aplicada uma vez só, e o que você mudar depois fica como você deixou. Dia de jogo e viagem não são mexidos, e nada é aplicado durante uma partida. No Mercado, a aba Olheiro aceita pedido em português ("zagueiro rápido e forte", "lateral que cruza, fim de contrato") e acha quem joga como um jogador seu em três prazos: pronto hoje, para desenvolver e aposta. Em Análise, a aba Liga compara cada posição sua com a média e o melhor time da divisão. Vale depois de reabrir o FM.
 - **05/12/2026** · **v2.27.0** 📣 **Aviso da partida por cima do jogo.** Gol (seu e deles), intervalo, decisão urgente e o adversário por cima aparecem numa faixa colorida no topo da própria tela do FM, por alguns segundos, sem precisar olhar para a segunda tela nem clicar em nada. O botão "Aviso no FM", no Ao vivo, liga e desliga (ao ligar, aparece um aviso de teste no jogo). Se o FM fechar ao mostrar o aviso, o Radar desliga o recurso sozinho na próxima abertura. Ao atualizar, a janela do Radar agora reabre de verdade, com as opções que impedem o Edge de pô-la para dormir. Vale depois de reabrir o FM.
@@ -169,15 +170,16 @@ Toda vez que abre, o app confere se há uma versão nova aqui no GitHub. Se houv
 
 ## 🛡️ É trapaça?
 
-Não. O Radar **lê** o que o FM já mostra nas telas dele e organiza isso em análise. A única coisa que ele faz no jogo é aplicar o treino, e só quando você pede.
+Não. O Radar **lê** o que o FM já mostra nas telas dele e organiza isso em análise. A única coisa que ele muda no jogo é o treino, e só depois que você pede ou liga o Automático.
 
 | | O Radar |
 |---|---|
 | Atributos de jogadores que o seu olheiro não conhece | ❌ Continuam escondidos, igual no jogo. A tela do adversário mostra quantos o olheiro conhece e pede para mandar observar. |
 | Estatísticas da temporada (gols, npxG, passes, pressões...) | ✅ O FM deixa abertas para qualquer jogador. O Radar compara todos de uma vez. |
 | Condição, ritmo, treino, partidas do seu time | ✅ É o que o FM já te mostra, transformado em recomendação. |
-| Alterar o save ou a tática | ❌ Nunca. Para ler a tática, o Radar só abre a tela de Tácticas e a ficha de cada função, como você faria para olhar. |
-| Treino | ✅ Só quando você clica em **Aplicar no FM**: o Radar usa os botões da própria tela de treino do FM, como você faria à mão. Nada é escrito direto nos dados do jogo. |
+| Alterar a tática, os jogadores ou o resto do save | ❌ Nunca. Para ler a tática, o Radar só abre a tela de Tácticas e a ficha de cada função, como você faria para olhar. |
+| Treino da equipe | ✅ Só quando você clica em **Aplicar no FM** ou liga o Automático: o Radar usa os botões da própria tela de treino do FM, como você faria à mão. |
+| Treino individual | ✅ Só com o **Automático** ligado (vem desligado). O Radar manda ao FM o mesmo comando que os menus de foco, Função CPB, Função SPB e intensidade mandam, sem abrir a tela. O que você mudar à mão fica como você deixou, e dá para desfazer. |
 | Mandar dados para fora do PC | ❌ Nada sai do seu computador. A página roda em `127.0.0.1` e só ela lê os dados: outros sites abertos no navegador são bloqueados. |
 | Atualização | ✅ O app só confere a versão nova aqui no GitHub e só aplica pacotes assinados por quem publica o Radar. |
 

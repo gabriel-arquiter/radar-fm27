@@ -55,6 +55,8 @@ public static class Columns
     // Complemento de uma base já lida: clube, liga e contrato atuais (sem reler as estatísticas).
     public static readonly Col[] Enrich =
     {
+        N("uid", "UniqueId"),
+        T("isPlayer", "IsPlayer"),
         T("club", "Club.Name"),
         N("clubUid", "Club.UniqueId"),
         T("division", "Division.Name"),

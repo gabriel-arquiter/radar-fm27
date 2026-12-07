@@ -53,7 +53,8 @@ function scoutReport(p) {
   }
   // contrato e próximo passo
   const cut6 = plusMonths(gameDay(), 6), cut12 = plusMonths(gameDay(), 12);
-  if (!p.end) { R.act.push("Contrato não informado: veja na ficha do jogo se ele está livre ou é amador. Se for, dá para oferecer contrato direto."); }
+  if (p.endOld) R.act.push(`O contrato que o Radar conhecia venceu em ${p.contractEnd}: confira na ficha do FM se ele renovou ou está livre.`);
+  else if (!p.end) { R.act.push("Contrato não informado: veja na ficha do jogo se ele está livre ou é amador. Se for, dá para oferecer contrato direto."); }
   else if (p.end <= cut6) { R.act.push(`Contrato até ${p.contractEnd}: já dá para oferecer pré-contrato e levar de graça.`); R.tag.unshift(["act", "pré-contrato"]); }
   else if (p.end <= cut12) R.act.push(`Contrato até ${p.contractEnd}: no último ano o clube costuma aceitar menos. Faça proposta agora ou espere a janela do pré-contrato.`);
   else if ((p.age || 99) <= 21) R.act.push("Contrato longo e jovem: tente empréstimo com opção de compra.");
