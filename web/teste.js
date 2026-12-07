@@ -5,7 +5,7 @@
 // Uso: abrir http://127.0.0.1:8765/?selftest=1 — o resultado sai em <pre id="selftest"> (installer/teste_web.py lê).
 
 const ST_PAGES = ["inicio", "proximo", "adversario", "condicao", "minutagem", "aovivo", "painel", "elenco", "decisoes", "evolucao", "base",
-  "financas", "treino", "mercado", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub"];
+  "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub"];
 const ST_KEYS = ["matches", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
 // texto que nunca pode aparecer na tela (sem \b: no textContent os elementos ficam colados, como em "3NaN")
 const ST_BAD = /NaN|undefined|(?<!\p{L})null(?!\p{L})|\[object Object\]|Infinity/u;

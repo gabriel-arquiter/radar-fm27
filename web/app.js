@@ -59,7 +59,7 @@ const PAGES = {
   observados: { thin: "Seus", bold: "observados", lead: () => "Jogadores que você marcou para acompanhar." },
   elenco: { thin: "Seu", bold: "time" },
   adversario: { thin: "Próximo", bold: "adversário" },
-  treino: { thin: "Treino da", bold: "semana" },
+  treino: { thin: "Treino do", bold: "mês" },
   condicao: { thin: "Condição e", bold: "carga" },
   evolucao: { thin: "Evolução do", bold: "elenco" },
   base: { thin: "Base e", bold: "jovens", lead: () => "Sub-20 e quem tem até 23 anos no principal: onde cada um vai estar em 6 e 12 meses e o que fazer com ele agora." },
@@ -68,12 +68,14 @@ const PAGES = {
   aovivo: { thin: "Jogo", bold: "ao vivo" },
   painel: { thin: "Painel", bold: "ao vivo" },
   proximo: { thin: "Próximo", bold: "jogo" },
+  olheiro: { thin: "Peça ao", bold: "olheiro" },
+  liga: { thin: "Você contra", bold: "a liga" },
   mercado: { thin: "Plano de", bold: "mercado" },
   financas: { thin: "Folha e", bold: "contratos" },
   decisoes: { thin: "Decisões do", bold: "elenco" },
   datahub: { thin: "Data", bold: "Hub" },
 };
-const MB_TABS = [["mercado", "Plano de mercado"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
+const MB_TABS = [["mercado", "Plano de mercado"], ["olheiro", "Olheiro"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
 
 // ---------- Utilidades ----------
 const $ = id => document.getElementById(id);
@@ -219,6 +221,7 @@ async function poll() {
     // Radar atualizado (arquivos da página mudaram): recarrega para não ficar com a versão velha
     if (st.webv) { if (S.webv && st.webv !== S.webv && !document.querySelector("input:focus")) { location.reload(); return; } S.webv = st.webv; }
     if (!was) render();
+    try { tmAutoTick(); } catch (e) { console.warn("treino automático", e); }
     const revChanged = st.rev != null && st.rev !== S.rev && st.phase === "pronto";
     if (S.loadedAt < 0 || (st.phase === "pronto" && grew !== 0) || grew > 8000 || revChanged) { S.rev = st.rev; S.squadRev = st.squadRev; await loadData(); }
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
@@ -251,7 +254,7 @@ async function loadData() {
     const [squad, opp, hist, matches] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })),
       getJson("/api/history").catch(() => null), getJson("/api/matches").catch(() => [])]);
     S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
-    getJson("/api/train/status").then(t => { if (t && t.cal && Object.keys(t.cal).length) { S.trainCal = t.cal; if (S.page === "treino") render(); } }).catch(() => {});
+    getJson("/api/train/status").then(t => { tmSetCal(t); if (S.trainCal && S.page === "treino") render(); }).catch(() => {});
     S.hist = hist;
     S.matches = cleanMatches(matches); hsMark("squad"); hsMark("matches");
     S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
@@ -563,6 +566,8 @@ function render() {
     else if (S.page === "financas") html = pageMoney();
     else if (S.page === "decisoes") html = pageDecisions();
     else if (S.page === "datahub") html = pageHub();
+    else if (S.page === "olheiro") html = pageScout();
+    else if (S.page === "liga") html = pageLeague();
     else html = pageList(S.page);
   } catch (e) {
     console.error("página", S.page, e);
@@ -1077,11 +1082,8 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (t.closest("[data-train-apply]")) { S.trainConfirm = true; render(); return; }
-    if (t.closest("[data-train-go]")) { applyTraining(); return; }
-    if (t.closest("[data-train-cancel]")) { S.trainConfirm = false; render(); return; }
-    if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) applyTraining(true); return; }
-    const sw = t.closest("[data-swap]"); if (sw) { S.trainOff = S.trainOff || new Set(); sw.checked ? S.trainOff.delete(sw.dataset.swap) : S.trainOff.add(sw.dataset.swap); S.trainConfirm = false; render(); return; }
+    if (tmClick(t) || olClick(t)) return;
+    if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }
     if (t.closest("[data-lvntf]")) { lvToggleNotify(); return; }

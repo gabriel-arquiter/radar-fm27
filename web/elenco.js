@@ -287,89 +287,8 @@ const FM_NAME = {
 const fmName = k => FM_NAME[k] || (SESSION[k] || [k])[0];
 const normS = t => fold(t).replace(/[^a-z]/g, "");
 
-// Semana do FM (status.training.week: dia + 3 sessões, segunda a domingo) x plano do Radar, dia a dia.
 // sessões que o FM põe sozinho e o Radar não troca
 const FM_FIXED = /^(jogo|viagem)$/i;
-function trainingDiff(plan) {
-  const tr = S.status.training || {}, wk = tr.week || [];
-  S.trainChanges = [];
-  if (wk.length < 28) return "";
-  const base = gameDay(), dow = (base.getDay() + 6) % 7;   // 0 = segunda
-  const rows = [], fmAt = {}, iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  for (let i = 0; dow + i < 7 && i < plan.length; i++) {
-    // o calendário lido na tela de treino vale mais que o resumo da semana (que o FM só atualiza depois)
-    const live = (S.trainCal || {})[iso(i)];
-    const fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4), rd = plan[i][1];
-    fmS.forEach((s, j) => { if (s) fmAt[`${iso(i)}.${j}`] = s; });
-    // dia de jogo não se mexe: a sessão "Jogo" fica fora das trocas (e da contagem)
-    // dia de jogo não se mexe: o FM monta jogo e viagem sozinho; "Viagem" em outro dia também é do FM
-    const game = rd.includes("Match") || fmS.some(x => /^jogo$/i.test(x || ""));
-    const ch = game ? [] : rd.map((k, j) => ({ j, from: fmS[j] || "–", to: fmName(k), date: iso(i) })).filter(x => normS(x.from) !== normS(x.to) && !FM_FIXED.test(x.from) && !FM_FIXED.test(x.to));
-    rows.push({ label: plan[i][0], fmS, rd, ch, game });
-  }
-  const n = rows.reduce((a, r) => a + r.ch.length, 0);
-  // o que dá para o Radar trocar sozinho no FM (dia de jogo fica como está)
-  S.trainChanges = rows.flatMap(r => r.ch).map(c => ({ date: c.date, slot: c.j, name: c.to, from: c.from, key: `${c.date}.${c.j}` }));
-  S.trainOff = S.trainOff || new Set();
-  const chosen = S.trainChanges.filter(c => !S.trainOff.has(c.key));
-  if (S.trainUndo && !(S.trainRun && S.trainRun.state === "aplicando")) {
-    const keep = S.trainUndo.filter(c => { const now = fmAt[`${c.date}.${c.slot}`]; return now == null || normS(now) === normS(c.name); });
-    if (keep.length !== S.trainUndo.length) {
-      S.trainUndo = keep.length ? keep : null; if (!keep.length) S.trainUndoAt = null;
-      if (keep.length) localStorage.setItem("radar.trainUndo", JSON.stringify({ at: S.trainUndoAt, club: S.status.club, list: keep })); else localStorage.removeItem("radar.trainUndo");
-    }
-  }
-  return `<div class="card-plain tdiff"><div class="xi-top"><h2 class="card-title">No FM × o que o Radar sugere</h2>
-      <span class="muted">${n ? `${n} troca${n === 1 ? "" : "s"} até domingo` : "sua semana já está igual à sugestão"}</span></div>
-    ${rows.map(r => `<div class="td-r${r.ch.length ? "" : " same"}"><div class="td-d">${r.label.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>
-      <div class="td-s">${r.ch.length ? r.ch.map(c => { const k = `${c.date}.${c.j}`, on = !S.trainOff.has(k); return `<label class="td-c${on ? "" : " off"}"><input type="checkbox" data-swap="${k}"${on ? " checked" : ""} aria-label="Trocar a sessão ${c.j + 1}: ${esc(c.from)} por ${esc(c.to)}"><small>Sessão ${c.j + 1}</small><span class="td-from">${esc(c.from)}</span><i>→</i><b>${abbrLong(esc(c.to))}</b></label>`; }).join("") : r.game ? `<span class="muted">dia de jogo: o FM cuida das sessões (${r.fmS.filter(Boolean).map(esc).join(" · ")})</span>` : `<span class="muted">igual ao plano: ${r.fmS.map(esc).join(" · ")}</span>`}</div></div>`).join("")}
-    ${S.trainChanges.length ? (S.trainConfirm ? `<div class="tr-apply confirm" role="alertdialog" aria-label="Confirmar troca de sessões"><b>Trocar ${chosen.length} ${chosen.length === 1 ? "sessão" : "sessões"} no FM?</b>
-        <span class="muted">${nDias([...new Set(chosen.map(c => c.date))].length)}, dia de jogo não muda. Depois dá para desfazer.</span>
-        <button class="btn primary" data-train-go${chosen.length ? "" : " disabled"}>Sim, trocar</button><button class="btn" data-train-cancel>Cancelar</button></div>`
-      : `<div class="tr-apply"><button class="btn primary writes" data-train-apply${S.trainRun && S.trainRun.state === "aplicando" || !chosen.length || S.status.live ? " disabled" : ""}>Aplicar ${chosen.length} no FM</button>
-      <span class="muted">${S.status.live ? "<b>Termine o jogo no FM para aplicar.</b> " : ""}<span class="writes-tag">Altera o seu save</span> Desmarque o que não quiser. Deixe o FM aberto em Treino → Visão Geral; o Radar troca pelos botões do próprio jogo.</span></div>`) : ""}
-    ${S.trainUndo && S.trainUndo.length && !(S.trainRun && S.trainRun.state === "aplicando") ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Aplicada em ${esc(S.trainUndoAt || "")}: ${[...new Set(S.trainUndo.map(c => fmtD(c.date).slice(0, 5)))].join(", ")}. Volta essas sessões para o que estavam antes.</span></div>` : ""}
-    <div class="tr-run">${trainRunHtml()}</div>
-    <p class="note">Leitura da semana que está no FM agora (Treino → Visão Geral → Plano de treinos). Para repetir na semana seguinte, use Copiar e Colar do próprio FM.</p></div>`;
-}
-function trainRunHtml() {
-  const r = S.trainRun; if (!r) return "";
-  const head = r.state === "aplicando" ? `Aplicando no FM… ${(r.done || 0) + (r.skipped || 0) + (r.failed || 0)} de ${r.total || "?"}`
-    : r.state === "concluído" ? (r.done ? `Pronto: ${r.done} ${r.done === 1 ? "sessão trocada" : "sessões trocadas"} no FM.` : "Nada a trocar: o FM já está com essas sessões.")
-    : r.state === "concluído com falhas" ? `${r.done} trocada${r.done === 1 ? "" : "s"}, ${r.failed} não ${r.failed === 1 ? "foi" : "foram"}.` : (r.log || [])[0] || "Não deu para aplicar.";
-  const items = (r.log || []).slice(["aplicando", "concluído", "concluído com falhas"].includes(r.state) ? 0 : 1);
-  return `<div class="tr-st ${r.state === "aplicando" ? "on" : r.failed || r.state === "erro" ? "bad" : "ok"}"><b>${esc(head)}</b>${items.length ? `<ul>${items.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
-}
-async function applyTraining(undo = false) {
-  const list = undo ? (S.trainUndo || []).map(c => ({ ...c, name: c.from, from: c.name })) : (S.trainChanges || []).filter(c => !(S.trainOff || new Set()).has(c.key));
-  if (!list.length || (S.trainRun && S.trainRun.state === "aplicando")) return;
-  S.trainConfirm = false;
-  const show = () => { const el = document.querySelector(".tr-run"); if (el) el.innerHTML = trainRunHtml(); const b = document.querySelector("[data-train-apply]"); if (b) b.disabled = S.trainRun.state === "aplicando"; };
-  const st0 = await getJson("/api/train/status").catch(() => ({ id: -1 }));
-  const req = list.map(c => `${c.date}.${c.slot}.${c.name}`).join("|");
-  const r = await fetch("/api/train/apply/" + encodeURIComponent(req), { cache: "no-store", headers: { "X-Radar": "1" } }).then(x => x.json()).catch(() => null);
-  if (!r || !r.ok) { S.trainRun = { state: "erro", log: [r && r.error ? `O Radar ${r.error}.` : "Não consegui falar com o Radar."] }; show(); return; }
-  S.trainRun = { state: "aplicando", total: list.length, done: 0, log: [] }; show();
-  for (const t0 = Date.now(); Date.now() - t0 < 180000;) {
-    await new Promise(res => setTimeout(res, 700));
-    const st = await getJson("/api/train/status").catch(() => null);
-    if (!st || (st.id === st0.id && st.state !== "aplicando")) continue;   // ainda não começou
-    S.trainRun = st; show();
-    if (st.state !== "aplicando") {
-      // o que o FM fez com cada sessão, pelo registro: ✓ trocou, = já estava, ✗ não aceitou, – pulou (o ✗ da conferência final vem depois do ✓)
-      const mark = {}, key = c => `${c.date.slice(5)}.${c.slot}`;
-      (st.log || []).forEach(l => { const m = /^([✓✗=–])\s(\d\d)\/(\d\d) sessão (\d)/.exec(l); if (m) mark[`${m[3]}-${m[2]}.${m[4] - 1}`] = m[1]; });
-      if (undo) { S.trainUndo = (S.trainUndo || []).filter(c => !/[✓=]/.test(mark[key(c)] || "")); if (!S.trainUndo.length) S.trainUndo = S.trainUndoAt = null; }
-      else {
-        const did = list.filter(c => mark[key(c)] === "✓" && c.from && !/^[–-]$/.test(c.from));
-        if (did.length) { S.trainUndo = did; S.trainUndoAt = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
-      }
-      // guardado no navegador: o "Desfazer" continua lá depois de recarregar a página
-      if (S.trainUndo && S.trainUndo.length) localStorage.setItem("radar.trainUndo", JSON.stringify({ at: S.trainUndoAt, club: S.status.club, list: S.trainUndo })); else localStorage.removeItem("radar.trainUndo");
-      if (st.cal) S.trainCal = st.cal; render(); break; }
-  }
-  if (S.trainRun.state === "aplicando") { S.trainRun = { ...S.trainRun, state: "erro", log: ["O FM não respondeu a tempo. Confira o calendário no jogo."] }; show(); }
-}
 
 const CAT_NAME = { tat: "Entendimento tático", jogo: "Preparação de jogo", dev: "Desenvolvimento", fis: "Físico", rec: "Recuperação", ext: "Extracampo", match: "Jogo" };
 
@@ -448,49 +367,77 @@ function trainMode(nx) {
   return { mode, days, dReal, firstReal, preStart };
 }
 
+// Áreas táticas da mais fraca para a mais forte: a compreensão que o FM mede (quando lida) ou os atributos do seu 11
+function tatOrder(units) {
+  const u = ((S.status || {}).training || {}).und;
+  if (u && Object.keys(u).length >= 4) return Object.entries(u).filter(x => SESSION[x[0]]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  return [...new Set(units.map(x => x.tat))];
+}
 // pen: 2 = volta do mata-mata (pênaltis na véspera e dois dias antes), 1 = copa em jogo único (na véspera), 0 = sem pênaltis
-function weekPlan(mode, tat, prep, pen, days) {
-  const T1 = tat[0] || "Build Up", T2 = tat[1] || "Out Of Possession Shape";
-  const P = prep.map(x => x[0]);
-  const P1 = P[0] || "Defensive Positioning", P2 = P[1] || "Corners";
-  const P3 = P.find(x => x !== P1 && x !== P2) || "Free Kicks";
-  // os próximos 7 dias a partir de hoje (data do jogo), com a contagem até a partida
+// n dias a partir de hoje. Cada dia olha o jogo seguinte e o anterior; a área tática do dia sai da data, não da contagem:
+// assim o plano de um dia não muda só porque o tempo passou.
+function weekPlan(mode, tat, prep, pen, days, n = 7) {
+  const A = tat.length ? tat : ["Build Up", "Out Of Possession Shape"], at = k => A[Math.min(k, A.length - 1)];
+  const SEQ = [at(0), at(1), at(0), at(2), at(1), at(3)], SEQ2 = [at(1), at(2), at(3), at(0), at(2), at(1)];
   const base = gameDay(), WD = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-  const lab = (i, tag) => { const d = new Date(base); d.setDate(d.getDate() + i); return `${i === 0 ? "Hoje" : WD[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}${tag ? " · " + tag : ""}`; };
-  // Jogos de verdade na semana (amistosos e oficiais marcados no FM) e a última partida jogada, em dias a partir de hoje.
-  const dayOf = iso => { const [y, m, dd] = String(iso || "").split("-").map(Number); return y ? Math.round((new Date(y, m - 1, dd) - base) / 864e5) : null; };
-  const games = new Map();
-  for (const f of (S.league || {}).fixtures || []) { const k = dayOf(f.day); if (k != null) games.set(k, /amig/i.test(f.comp || "") ? "Amistoso" : "Jogo"); }
-  if (mode === "match" && days != null && !games.has(days)) games.set(days, "Jogo");
-  for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k < 0) games.set(k, "Jogo"); }
+  const dateAt = i => { const d = new Date(base); d.setDate(d.getDate() + i); return d; };
+  const lab = (i, tag) => { const d = dateAt(i); return `${i === 0 ? "Hoje" : WD[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}${tag ? " · " + tag : ""}`; };
+  // Jogos de verdade (marcados no FM, no calendário de treino lido e os já jogados), em dias a partir de hoje
+  const dayOf = iso => { const d = fromIso(iso); return d ? Math.round((d - base) / 864e5) : null; };
+  const games = new Map();   // dia → { t: rótulo, fr: amistoso, x: jogo do calendário }
+  const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo);
+  for (const x of fx) { const k = dayOf(x.f.day); if (k != null) games.set(k, { t: x.friendly ? "Amistoso" : "Jogo", fr: x.friendly, x }); }
+  for (const [iso, ss] of Object.entries(S.trainCal || {})) { const k = dayOf(iso); if (k != null && k >= 0 && !games.has(k) && (ss || []).some(v => /^jogo$/i.test(v || ""))) games.set(k, { t: "Jogo" }); }
+  if (mode === "match" && days != null && !games.has(days)) games.set(days, { t: "Jogo" });
+  for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k < 0) games.set(k, { t: "Jogo" }); }
+  const order = [...games.keys()].sort((a, b) => a - b), first = order.find(k => k >= 0), lastKnown = order[order.length - 1];
+  // preparação de cada jogo: do próximo, a leitura completa; dos seguintes, o jeito de jogar escolhido ou sugerido
+  const prepCache = new Map(), prepOf = k => {
+    if (k === first || k == null) return prep.map(z => z[0]);
+    if (prepCache.has(k)) return prepCache.get(k);
+    let P = []; const g = games.get(k);
+    try { if (g && g.x && !g.x.friendly) { const E = apEval(g.x, { all: apFixtures() }), mine = apLoad()[E.key], a = E.list.find(z => z.k === mine) || E.list.find(z => z.k === E.rec); P = a.train.map(z => z[0]); } } catch (e) { console.warn("plano do mês", e); }
+    P = [...new Set([...P, "Corners", "Defensive Positioning", "Free Kicks"])]; prepCache.set(k, P); return P;
+  };
   const out = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < n; i++) {
+    const dd = dateAt(i), w = (dd.getDay() + 6) % 7, abs = Math.round(Date.UTC(dd.getFullYear(), dd.getMonth(), dd.getDate()) / 864e5);
+    const T1 = SEQ[abs % 6], T2 = SEQ2[abs % 6], nextK = order.find(k => k >= i), g = games.get(nextK);
+    const real = order.find(k => k >= i && !games.get(k).fr), dReal = real != null ? real - i : null;
+    // fase do dia: semana de jogo, pré-temporada (até 6 semanas da estreia), intertemporada, ou meio de temporada sem jogo marcado ainda
+    const calm = nextK == null || nextK - i > 10 || (g.fr && dReal != null && dReal > 21);
+    const md = i < 7 && i <= (first ?? 99) ? mode : !calm ? "match" : dReal != null && dReal > 42 ? "off" : nextK == null && i > (lastKnown ?? -1) && mode === "match" ? "mid" : nextK == null && mode === "off" ? "off" : "pre";
     let ss, tag = "";
-    if (mode === "off") {
+    if (md === "off") {
       // intertemporada: técnico e tático, desenvolvimento individual, físico moderado, fim de semana livre
-      const dd = new Date(base); dd.setDate(dd.getDate() + i);
       ss = [[T1, "Individual Development", "Rest"], ["Conditioning", "Possession Ball Work", "Individual Development"], [T2, "Attacking Ball Work", "Rest"],
-        ["Light Conditioning", "Defensive Ball Work", "Individual Development"], [T1, "Possession Ball Work", "Team Bonding"], ["Rest", "Rest", "Rest"], ["Rest", "Rest", "Rest"]][(dd.getDay() + 6) % 7];
-    } else if (mode === "pre") {
-      // grade por dia da semana (segunda a domingo): carga no começo, sábado leve, domingo de folga
-      const dd = new Date(base); dd.setDate(dd.getDate() + i);
-      ss = [["Conditioning", T1, "Team Bonding"], ["Heavy Conditioning", "Possession Ball Work", "Rest"], [T2, "Conditioning", "Individual Development"],
-        ["Light Conditioning", T1, "Team Bonding"], ["Attacking Ball Work", "Defensive Ball Work", "Individual Development"], ["Light Conditioning", "Possession Ball Work", "Rest"], ["Rest", "Rest", "Rest"]][(dd.getDay() + 6) % 7];
+        ["Light Conditioning", "Defensive Ball Work", "Individual Development"], [T1, "Possession Ball Work", "Team Bonding"], ["Rest", "Rest", "Rest"], ["Rest", "Rest", "Rest"]][w];
+    } else if (md === "pre") {
+      // grade por dia da semana (segunda a domingo): carga no começo, sábado leve, domingo de folga; sem carga pesada nas 2 últimas semanas
+      ss = [["Conditioning", T1, "Team Bonding"], [dReal != null && dReal <= 14 ? "Conditioning" : "Heavy Conditioning", "Possession Ball Work", "Rest"], [T2, dReal != null && dReal <= 14 ? T1 : "Conditioning", "Individual Development"],
+        ["Light Conditioning", T1, "Team Bonding"], ["Attacking Ball Work", "Defensive Ball Work", "Individual Development"], ["Light Conditioning", "Possession Ball Work", "Rest"], ["Rest", "Rest", "Rest"]][w];
+    } else if (md === "mid") {
+      ss = [["Light Conditioning", T1, "Individual Development"], ["Conditioning", "Possession Ball Work", T2], [T1, "Attacking Ball Work", "Rest"],
+        ["Conditioning", T2, "Individual Development"], ["Corners", "Defensive Ball Work", "Team Bonding"], ["Light Conditioning", "Free Kicks", "Rest"], ["Rest", "Rest", "Rest"]][w];
     } else {
-      const d = days - i;
-      if (d === 1) { ss = [P3, pen ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
-      else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", pen === 2 ? "Penalties" : "Rest"]; tag = "D-2"; }
+      const d = nextK - i, P = prepOf(nextK), pn = nextK === first ? pen : 0;
+      const P1 = P[0] || "Defensive Positioning", P2 = P[1] || "Corners", P3 = P.find(x => x !== P1 && x !== P2) || "Free Kicks";
+      if (d === 1) { ss = [P3, pn ? "Penalties" : "Rest", "Rest"]; tag = "D-1"; }
+      else if (d === 2) { ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", pn === 2 ? "Penalties" : "Rest"]; tag = "D-2"; }
       else if (d === 3) { ss = [P1, "Defensive Ball Work", "Team Bonding"]; tag = "D-3"; }
       else if (d === 4) { ss = [T2, "Possession Ball Work", "Light Conditioning"]; tag = "D-4"; }
-      else if (d > 4) { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
-      else { ss = ["Conditioning", T1, "Individual Development"]; tag = d < 0 ? `D+${-d}` : ""; }
+      else { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
     }
     // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)
-    if (mode !== "match" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
-    if (games.has(i)) { ss = ["Rest", "Match", "Rest"]; tag = games.get(i); }
-    else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" ? "Rest" : "Individual Development"]; tag = tag ? tag + " · após o jogo" : "após o jogo"; }
+    if (md !== "match" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
+    const G = games.get(i);
+    if (G) { ss = ["Rest", "Match", "Rest"]; tag = G.t; }
+    else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" || games.has(i + 1) || games.has(i + 2) ? "Rest" : "Individual Development"]; tag = tag && tag !== "véspera" ? tag + " · após o jogo" : "após o jogo"; }
     else ss = ss.map(x => x === "Recovery" ? "Rest" : x);
-    out.push([lab(i, mode !== "match" && !games.has(i) && !games.has(i - 1) && tag !== "véspera" ? "" : tag), ss]);
+    // duas sessões iguais no mesmo dia não rendem em dobro: troca a segunda por posse
+    if (ss[0] === ss[1] && ss[0] !== "Rest") ss = [ss[0], "Possession Ball Work", ss[2]];
+    if (ss[2] !== "Rest" && ss[2] === ss[1]) ss = [ss[0], ss[1], "Individual Development"];
+    out.push([lab(i, tag), ss, { i, iso: isoDay(dd), md, tag, game: G || null, w }]);
   }
   return out;
 }
@@ -510,7 +457,7 @@ function pageTraining() {
   const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
   const xi0 = bestXI(sq, fname, true), xi = trainXI(sq, xi0), fromFM = xi !== xi0, tName = ((S.tactic || {}).tactic || {}).name || "";
   const units = unitScores(xi);
-  const tat = [...new Set(units.map(u => u.tat))];
+  const tat = tatOrder(units);
   const { mode, days, dReal, firstReal, preStart } = trainMode(nx);
   const preD = preStart ? fmtD(`${preStart.getFullYear()}-${String(preStart.getMonth() + 1).padStart(2, "0")}-${String(preStart.getDate()).padStart(2, "0")}`).slice(0, 5) : "";
   const realTxt = firstReal ? `${fmtD(firstReal.f.day).slice(0, 5)}, ${esc(firstReal.opp)}` : "";
@@ -539,13 +486,7 @@ function pageTraining() {
     : mode === "pre"
     ? (planS.includes("Heavy Conditioning") ? (dReal != null && dReal <= 14 ? `Faltam ${nDias(dReal)} para a estreia: já nesta semana troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.` : `A carga pesada é para agora${dReal != null ? `, com ${nDias(dReal)} até a estreia` : ""}. Nas duas últimas semanas antes dela, troque "${fmName("Heavy Conditioning")}" por "${fmName("Conditioning")}" e aumente o tático.`) : "Nas duas últimas semanas antes da estreia, aumente o tático.")
     : `Se houver dois jogos na semana, ${fisS ? `troque "${esc(fmName(fisS))}" por "${fmName("Recovery")}" e ` : ""}corte uma sessão tática.`;
-  const grid = `<div class="card-plain week">
-    <div class="xi-top"><h2 class="card-title">Plano do Radar: ${mode === "off" ? "semana de intertemporada" : mode === "pre" ? "semana de pré-temporada" : "semana do jogo"}</h2>
-      <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext", "match"].filter(c => inPlan.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}</div></div>
-    <div class="wk"><div class="wk-h"></div><div class="wk-h">Sessão 1</div><div class="wk-h">Sessão 2</div><div class="wk-h">Sessão 3</div>
-      ${plan.map(([d, ss]) => `<div class="wk-d">${d.split(" · ").map((x, i) => i ? `<small>${esc(x)}</small>` : `<b>${esc(x)}</b>`).join("")}</div>${ss.map(sessionPill).join("")}`).join("")}</div>
-    <p class="note">Nome da sessão como está no FM (Treino → Visão Geral → Plano de treinos) e, embaixo, o que ela trabalha em português. ${gridTip}</p>
-  </div>`;
+  const gridNote = `<p class="note tm-tip">${gridTip}</p>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
     ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco ${fromFM ? "do seu time no FM" : "do time ideal"} (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
@@ -554,6 +495,7 @@ function pageTraining() {
       : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
     ${mode === "match" && pen && xN ? `<div class="tip"><b>Pênaltis <span class="muted">· no FM: ${esc(fmName("Penalties"))}</span></b><p>${esc(tieText(tN, xN))}</p></div>` : ""}
     ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
+    ${gridNote}
   </div>`;
   const units5 = `<div class="card-plain grow"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
     <div class="grow-in">${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}</div>
@@ -564,8 +506,7 @@ function pageTraining() {
       <span class="ind-f"><small>foco extra</small><b>${esc(ATTR_PT[w.k])}</b><span class="ind-v">${nf(w.v, 0)}<i style="width:${(w.v * 5).toFixed(0)}%;background:${lvColor(w.v)}"></i></span></span></button>`).join("")}</div>
     <p class="note">O atributo-chave mais fraco de cada titular ${fromFM ? "da sua tática no FM" : "do time ideal"} para a vaga em que ele joga. Configure em Treino → Treino Individual.${young.length ? ` Para ${young.slice(0, 5).map(p => esc(shortName(p.name))).join(", ")}${young.length > 5 ? ` e mais ${young.length - 5}` : ""} (até 23 anos), priorize desenvolvimento individual.` : ""}</p></div>`;
   return `<section class="hero"><div>${hero("treino", lead)}</div>${kp}</section>
-    ${trainingDiff(plan)}
-    ${grid}
+    ${monthCard()}
     <div class="home-grid train-grid">${why}${units5}</div>
     <h2 class="section-title">Por jogador</h2>${indivCard}`;
 }

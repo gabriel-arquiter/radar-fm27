@@ -19,10 +19,56 @@ public static class TrainApply
     static readonly List<string> log = new();
     static readonly Stopwatch sw = new();
     static Change cur;
+    static bool jumped;
     static int step, catTry, total, done, skipped, failed;
     public static volatile string Request;      // pedido do servidor: "aaaa-mm-dd.slot.Nome|..."
     public static volatile string State = "parado";
     static long runId;
+
+    // Leitura do calendário (não troca nada): abre Treino → Visão Geral se precisar e guarda as sessões de todas as semanas da tela
+    public static volatile bool ReadRequested, StopRequested;
+    public static volatile string ReadState = "parado";
+    static int readStep; static long readId; static readonly Stopwatch rsw = new();
+    static readonly Dictionary<string, int> catOf = new();   // sessão → categoria da janela, aprendido a cada troca
+    static string calAt = "";
+    // Automático ligado na página: a cada 2 s vê se a tela de treino está aberta (busca por nome, sem varrer a tela)
+    public static volatile bool Watch, Open;
+    static readonly Stopwatch wsw = Stopwatch.StartNew();
+    static void WatchTick()
+    {
+        if (!Watch) { Open = false; return; }
+        if (wsw.ElapsedMilliseconds < 2000) return;
+        wsw.Restart();
+        bool hit = false;
+        try
+        {
+            foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppInterop.Runtime.Il2CppType.Of<UnityEngine.UIElements.UIDocument>()))
+            {
+                var root = o.TryCast<UnityEngine.UIElements.UIDocument>()?.rootVisualElement; if (root == null) continue;
+                var e = UnityEngine.UIElements.UQueryExtensions.Q(root, "TrainingOverviewCalendar", (string)null);
+                if (e != null && UiScan.Shown(e)) { hit = true; break; }
+            }
+        }
+        catch { Watch = false; }
+        Open = hit;
+    }
+    static void ReadTick()
+    {
+        if (ReadRequested) { ReadRequested = false; if (State != "aplicando" && ReadState != "lendo") { ReadState = "lendo"; readStep = 0; readId++; rsw.Reset(); } }
+        if (ReadState != "lendo") return;
+        if (rsw.IsRunning && rsw.ElapsedMilliseconds < 1800) return;
+        try
+        {
+            UiScan.Dump("", 1); UiScan.Calendar();
+            if (UiScan.CalendarCards.Count > 0) { SnapCal(); UiScan.Collect(); rsw.Reset(); ReadState = "pronto"; return; }
+            // menu do FM: primeiro "Treino", depois a aba "Visão Geral"
+            if (readStep == 0) UiScan.ClickNorm("treino");
+            else if (readStep == 2) UiScan.ClickNorm("visaogeral");
+            else if (readStep >= 4) { UiScan.Collect(); rsw.Reset(); ReadState = "erro"; return; }
+            readStep++; rsw.Restart();
+        }
+        catch { rsw.Reset(); ReadState = "erro"; }
+    }
 
     // Sessões como estão no calendário do FM na última leitura (o resumo da semana que o jogo expõe só se atualiza depois)
     static Dictionary<string, string[]> cal = new();
@@ -36,11 +82,11 @@ public static class TrainApply
             if (!d.TryGetValue(key, out var a)) d[key] = a = new string[3];
             a[k.slot] = k.text;
         }
-        if (d.Count > 0) lock (log) cal = d;
+        if (d.Count > 0) lock (log) { cal = d; calAt = DateTime.Now.ToString("dd/MM HH:mm"); }
     }
     public static object Status()
     {
-        lock (log) return new { state = State, id = runId, total, done, skipped, failed, log = log.ToArray(), cal };
+        lock (log) return new { state = State, id = runId, total, done, skipped, failed, log = log.ToArray(), cal, calAt, read = ReadState, readId };
     }
     static void Log(string s) { lock (log) log.Add(s); }
 
@@ -75,7 +121,13 @@ public static class TrainApply
     {
         var rq = Request;
         if (rq != null) { Request = null; if (State != "aplicando") Start(rq); }
-        if (State != "aplicando") return;
+        ReadTick(); if (State != "aplicando" && ReadState != "lendo") WatchTick();
+        if (State != "aplicando") { StopRequested = false; return; }
+        if (StopRequested)   // parar: termina a troca em andamento e larga o resto
+        {
+            StopRequested = false;
+            if (todo.Count > 0) { Log($"– parado por você: {todo.Count} {(todo.Count == 1 ? "sessão ficou" : "sessões ficaram")} como {(todo.Count == 1 ? "estava" : "estavam")}"); skipped += todo.Count; todo.Clear(); }
+        }
         try { Step(); }
         catch (Exception e) { Fail("erro inesperado: " + (e.InnerException ?? e).Message); CloseIfOpen(); }
     }
@@ -103,7 +155,7 @@ public static class TrainApply
                 if (now == "jogo" || now.Contains("jogo") && now.Length < 12) { skipped++; Log($"– {Label(cur)}: é dia de jogo, fica como está"); cur = null; return; }
                 if (now == Norm(cur.Name)) { skipped++; Log($"= {Label(cur)}: já estava {cur.Name}"); cur = null; return; }
                 card.btn.SimulateButtonClick(false);
-                catTry = -1; Next(1);
+                catTry = -1; jumped = false; Next(1);
                 return;
             }
             case 1:   // espera a janela de escolha abrir
@@ -125,12 +177,16 @@ public static class TrainApply
                 int idx = labels.FindIndex(l => Norm(l) == Norm(cur.Name));
                 if (idx >= 0)
                 {
+                    if (catTry >= 0) catOf[Norm(cur.Name)] = catTry;
                     UiScan.Picker.SelectValue(idx, true, false, false);
                     Next(3); return;
                 }
                 var cg = UiScan.CategoryGroup();
                 int nCats = cg == null ? 0 : UiScan.RadioLabels(cg).Count;
-                catTry++;
+                // já trocou essa sessão antes: vai direto na categoria dela
+                if (catTry == -1 && catOf.TryGetValue(Norm(cur.Name), out var known) && known < nCats) { catOf.Remove(Norm(cur.Name)); catTry = known; jumped = true; }
+                else if (jumped) { jumped = false; catTry = 0; }
+                else catTry++;
                 if (cg == null || catTry >= nCats) { Fail($"a sessão \"{cur.Name}\" não aparece em nenhuma categoria"); CloseIfOpen(); return; }
                 cg.SelectValue(catTry, true, false, false);
                 Next(2);

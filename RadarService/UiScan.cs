@@ -220,6 +220,13 @@ public static class UiScan
         try { foreach (var o in UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UIDocument>())) Go(o.TryCast<UIDocument>()?.rootVisualElement, 0); } catch { }
         return r;
     }
+    // Botão visível com esse texto, sem diferença de maiúscula e acento ("TREINO", "Treino"). Nunca o "Continuar" do FM.
+    public static bool ClickNorm(string norm)
+    {
+        var b = Buttons().FirstOrDefault(x => TrainApply.Norm(x.text) == norm && Shown(x.btn));
+        if (b.btn == null || b.btn.name == "buttons-controls-pc-default") return false;
+        try { b.btn.SimulateButtonClick(false); return true; } catch { return false; }
+    }
     public static string ClickText(string text)
     {
         var all = Buttons().Where(x => x.text == text).ToList(); var b = all.FirstOrDefault(x => Shown(x.btn)); if (b.btn == null && all.Count > 0) b = all[0];

@@ -106,7 +106,7 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/watch/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
                 else if (url.StartsWith("/api/overlay/")) res = Overlay(first[1], head);
@@ -241,7 +241,7 @@ public class Server
                     gameDate = engine.GameDate,
                     graphics = Graphics != null,
                     rev = engine.Rev,
-                    squadRev = engine.SquadRev, youthRev = engine.YouthRev, overlay = RadarOverlay.State,
+                    squadRev = engine.SquadRev, youthRev = engine.YouthRev, overlay = RadarOverlay.State, trainOpen = TrainApply.Open, trainWatch = TrainApply.Watch,
                     training = engine.Training,
                     webv = WebVersion(),
                     matchRev = engine.MatchRev,
@@ -278,6 +278,9 @@ public class Server
             case "/api/ping":
                 return Json(new { ok = true, phase = engine.Phase });
         }
+        if (url == "/api/train/read") { if (engine.Live?.Result is { } tl && tl.TryGetValue("live", out var tlv) && tlv is true) return Json(new { ok = false, error = "há uma partida em andamento" }); if (TrainApply.State == "aplicando") return Json(new { ok = false, error = "já está aplicando" }); TrainApply.ReadRequested = true; return Json(new { ok = true }); }
+        if (url.StartsWith("/api/train/watch/")) { TrainApply.Watch = url.EndsWith("/1"); return Json(new { ok = true }); }
+        if (url == "/api/train/stop") { TrainApply.StopRequested = true; return Json(new { ok = true }); }
         if (url == "/api/train/status") return Json(TrainApply.Status());
         if (url == "/api/live") { var lv = engine.Live?.Result; return lv != null ? Json(lv) : Json(new { live = false }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
@@ -285,6 +288,7 @@ public class Server
         if (url.StartsWith("/api/train/apply/"))
         {
             if (TrainApply.State == "aplicando") return Json(new { ok = false, error = "já está aplicando" });
+            if (engine.Live?.Result is { } al && al.TryGetValue("live", out var alv) && alv is true) return Json(new { ok = false, error = "há uma partida em andamento" });
             TrainApply.Request = url.Substring(17);
             return Json(new { ok = true });
         }

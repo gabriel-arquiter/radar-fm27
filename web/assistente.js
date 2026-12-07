@@ -140,23 +140,11 @@ function alertsCard() {
   return `<section class="answers" aria-label="Hoje">${top.map(([k, t, d, h]) => `<a class="ans ${tone[k]}" href="${h}"><span class="ans-k">${esc(where[h] || "Hoje")}</span><b class="ans-v">${esc(t)}</b><span class="ans-w">${esc(d)}</span></a>`).join("")}</section>
     ${rest.length ? `<div class="alerts"><h2 class="card-title">Mais avisos</h2>${rest.map(([k, t, d, h]) => `<a class="al ${k}" href="${h}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</div>` : ""}`;
 }
+// trocas até domingo, pela mesma conta do Treino
 function trainingSwapCount() {
-  const sq = squadPrepared(); if (!sq.length) return 0;
-  const nx = S.status.next || {}, fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
-  const { mode, days } = trainMode(nx);
-  const xi0 = bestXI(sq, fname, true), units = unitScores(trainXI(sq, xi0)), tat = [...new Set(units.map(u => u.tat))];
-  const prep = matchPrepFor(nx.opponent ? rivalTips(sq, S.opp || [], nx) : [], nx);
-  const plan = weekPlan(mode, tat, prep, penaltyWeek(), days);
-  const wk = (S.status.training || {}).week || [], dow = (gameDay().getDay() + 6) % 7;
-  let n = 0;
-  // a mesma leitura do Treino: o calendário lido na tela de treino vale mais que o resumo da semana
-  const base = gameDay(), iso = i => { const d = new Date(base); d.setDate(d.getDate() + i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  for (let i = 0; dow + i < 7 && i < plan.length; i++) {
-    const live = (S.trainCal || {})[iso(i)], fmS = live && live.every(Boolean) ? live : wk.slice((dow + i) * 4 + 1, (dow + i) * 4 + 4);
-    if (plan[i][1].includes("Match") || fmS.some(x => /^jogo$/i.test(x || ""))) continue;   // dia de jogo: o FM cuida
-    plan[i][1].forEach((k, j) => { const from = fmS[j] || "", to = fmName(k); if (normS(from) !== normS(to) && !FM_FIXED.test(from) && !FM_FIXED.test(to)) n++; });
-  }
-  return n;
+  const P = tmPlan(7); if (!P) return 0;
+  const end = tmMonday(gameDay()); end.setDate(end.getDate() + 7);
+  return tmListOf(tmDiff(P).filter(r => r.date < end)).length;
 }
 
 // ===== 3. Plano de mercado e mudanças nos observados =====
