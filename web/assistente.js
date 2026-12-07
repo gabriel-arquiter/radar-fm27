@@ -8,6 +8,12 @@ function friendlyMinutes() {
   const nx = (S.status || {}).next || {}; if (!isFriendly(nx.competition) || !(S.squad || []).length) return null;
   try { return matchdayPlan(nx, oppAnalysis(nx, S.opp || [])).subs.map(s => s.in); } catch (e) { return null; }
 }
+// quem entra na vaga de um titular que está fora: a mesma resposta em Hoje, no Resumo e na Escalação para o jogo
+function planSubs() {
+  const nx = (S.status || {}).next || {}, M = new Map(); if (!nx.opponent) return M;
+  try { for (const s of matchdayPlan(nx, oppAnalysis(nx, S.opp || [])).xi) if (s.repl && s.p && s.r) M.set(s.repl.uid || s.repl.name, { q: s.p, lv: s.r.lv }); } catch (e) { console.warn("trocas", e); }
+  return M;
+}
 function matchdayPlan(nx, A) {
   const sq = squadPrepared(), days = daysToMatch(nx);
   let fname = FORMATIONS[S.formation] ? S.formation : "4-3-3";
@@ -107,7 +113,7 @@ function matchdayCard(nx, A) {
         ${P.marks.length ? `<h3>Marcações</h3>${P.marks.map(m => `<div class="md-sub">${esc(shortName(m.who.name))} cuida de ${esc(shortName(m.t.r.o.name))}<small>${esc(m.t.plan ? m.t.plan[0] : "")}</small></div>`).join("")}` : ""}
         ${P.duties.length ? `<h3>Bolas paradas</h3>${P.duties.map(([k, d, a]) => `<div class="md-sub">${k}: <b>${esc(shortName(d.p.name))}</b><small>${esc(ATTR_PT[a] || a)} ${nf(attr(d.p, a), 0)}</small></div>`).join("")}` : ""}`;
   const body = view === "campo"
-    ? `<div class="md-g field"><div><div class="ph-bar">${phaseSeg()}</div>${pitchXI(P.xi, false, S.phase)}${phaseNote(P.xi)}</div><div>${bench}${extra}</div></div>`
+    ? `<div class="md-g field"><div><div class="ph-bar">${phaseSeg()}</div>${pitchXI(P.xi, false, S.phase)}${phaseNote(P.xi)}${fillWeb(P.xi)}</div><div>${bench}${extra}</div></div>`
     : `<div class="md-g">${starters}<div>${bench}</div><div>${extra}</div></div>`;
   return `<div class="card-plain md"><div class="xi-top"><h2 class="card-title">Escalação para o jogo · ${esc(P.fname)}</h2>
       <span class="md-tools"><span class="muted">${P.days != null ? `condição prevista para daqui a ${P.days} dia${P.days === 1 ? "" : "s"}` : ""}</span>${seg}<button class="btn sm" data-share="plan">${shareIcon()}Imagem</button></span></div>
@@ -189,10 +195,11 @@ function pageMarket() {
   const endSoon = renewList(xi);
   const heirs = successionList(xi).map(h => {
     const t = reinforcements(h.g, cap * 1.2).find(c => !usedHeir.has(c)); if (t) usedHeir.add(t);
-    return `<div class="tip"><b>${esc(h.p.name)} · ${esc(SLOT_NAME[h.g] || "")} (${h.p.age} anos)</b>
-      <p>No elenco: ${h.inH ? `<button class="link" data-open="${h.inH.idx}">${esc(h.inH.name)}</button>, ${h.inH.age} anos, nível ${lvText(lvAt(h.inH, h.g))} na vaga${esc(heirGap(h))}` : esc(heirNone(h))}.
-      De fora: ${t ? `<button class="link" data-open="${t.idx}">${esc(t.name)}</button>, ${t.age} anos, ${money(t.wage)}, índice ${Math.round(t.score)}${weakLeague(t) ? " (liga fraca: desconte 10 a 20%)" : ""}` : "ninguém no orçamento hoje"}.</p></div>`;
-  }).join("") + (endSoon.length ? `<div class="tip"><b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
+    const who = (p, k, sub, n, c) => p ? `<button class="sx-p" data-open="${p.idx}">${face(p, "")}<span><em>${k}</em><b>${esc(p.name)}</b><small>${sub}</small></span>${n}</button>` : `<span class="sx-p none">${vtile("eye")}<span><em>${k}</em><small>${c}</small></span></span>`;
+    return `<div class="tip sx"><button class="sx-p now" data-open="${h.p.idx}">${face(h.p, "")}<span><em>${esc(SLOT_NAME[h.g] || "")}</em><b>${esc(h.p.name)}</b><small>${h.p.age} anos, titular</small></span></button>${vic("fwd", "sx-a")}
+      ${who(h.inH, "No elenco", h.inH ? `${h.inH.age} anos${esc(heirGap(h))}` : "", h.inH ? vring(lvAt(h.inH, h.g) / 20, 42, lvColor(lvAt(h.inH, h.g)), lvText(lvAt(h.inH, h.g))) : "", esc(heirNone(h)))}
+      ${who(t, "De fora", t ? `${t.age} anos · ${money(t.wage)}${weakLeague(t) ? " · liga fraca: desconte 10 a 20%" : ""}` : "", t ? vring(t.score / 100, 42, "var(--ink)", Math.round(t.score)) : "", "ninguém no orçamento hoje")}</div>`;
+  }).join("") + (endSoon.length ? `<div class="tip ic">${vtile("doc", "warn")}<b>Renovar, não substituir</b><p>${endSoon.length > 3 ? `${endSoon.length} titulares no auge têm contrato no último ano (${endSoon.slice(0, 3).map(p => esc(shortName(p.name))).join(", ")} e mais ${endSoon.length - 3})` : `${endSoon.map(p => `${esc(p.name)} (${p.age} anos, contrato até ${esc(p.contractEnd || "")})`).join(", ")}: titular${endSoon.length === 1 ? "" : "es"} no auge`}. Veja em <a href="#financas">Time → Folha e contratos</a>.</p></div>` : "");
   const wc = watchChanges();
   const watched = S.players.filter(p => S.watch.has(keyOf(p)));
   const wcard = `<div class="card-plain tips" data-fit="3" data-fit-item=".tip"><h2 class="card-title">Seus observados</h2>

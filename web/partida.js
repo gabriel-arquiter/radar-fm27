@@ -300,7 +300,7 @@ function pageMatches() {
   const ms = (S.matches || []).filter(m => m.sides);
   if (!ms.length) return head + stateCard("Nenhuma partida lida ainda", "Jogue uma partida (pode ser amistoso). O Radar lê a análise sozinho quando o jogo termina.");
   const st = mtState();
-  const views = `<nav class="subtabs" aria-label="Partidas">${[["match", "Partida"], ["season", "Temporada"]].map(([k, l]) => `<a href="#partidas" data-mt-view="${k}" class="${(st.view || "match") === k ? "on" : ""}">${l}</a>`).join("")}</nav>`;
+  const views = `<div class="seg mt-views" aria-label="Ver">${[["match", "Partida"], ["season", "Temporada"]].map(([k, l]) => `<button data-mt-view="${k}" class="${(st.view || "match") === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
   if (st.view === "season") return head + views + seasonView(ms);
   const m = ms[Math.min(st.i, ms.length - 1)];
   const mine = m.mine || "home", opp = otherSide(mine), side = st.side === "opp" ? opp : mine;

@@ -454,6 +454,7 @@ function tacticCard() {
         <div class="tat-bar">${seg}<span class="tat-shape"><b>${shapeOf(xi)}</b> ${ph === "ip" ? "com bola" : "sem bola"} <span class="muted">· ${shapeOf(other)} ${ph === "ip" ? "sem" : "com"}</span></span></div>
         ${tacticPitch(xi)}
         <p class="tat-legend"><i class="fitdot" style="background:var(--green)"></i>boa ou melhor <i class="fitdot" style="background:var(--amber)"></i>mediana <i class="fitdot" style="background:var(--red)"></i>fraca · capacidade que o FM dá ao jogador na função</p>
+        ${fillWeb(xi)}
       </div>
       <div class="tat-ins"><h3 class="sub-title">Leitura da tática</h3>${insHtml}</div>
     </div>

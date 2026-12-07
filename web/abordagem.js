@@ -204,10 +204,10 @@ function apNext() {
 function approachCard() {
   const P = apNext(); if (!P) return "";
   const { E, a: sel, chosen } = P, rec = E.list.find(a => a.k === E.rec);
-  const opt = a => `<button class="ap-o${a.k === sel.k ? " on" : ""}" data-ap="${a.k}" data-ap-fx="${esc(E.key)}" aria-pressed="${a.k === sel.k}">
+  const opt = a => `<button class="ap-o${a.k === sel.k ? " on" : ""}" data-ap="${a.k}" data-ap-fx="${esc(E.key)}" aria-pressed="${a.k === sel.k}">${apPitch(a.k)}
       <span class="ap-n"><b>${esc(a.name)}</b><small>${esc(a.why[0] ? a.why[0][1] : a.idea)}</small></span><span class="why ${a.verdict[1]}">${a.verdict[0]}</span></button>`;
   const pen = E.T && (E.T.leg === 2 || E.T.leg === 0) && !E.x.friendly;
-  const train = [...sel.train.map(([s, w]) => `<span class="ap-chip" title="${esc(w)}">${esc(fmName(s))}</span>`), ...(pen ? [`<span class="ap-chip pen" title="Volta do mata-mata: pode acabar nos pênaltis">${esc(fmName("Penalties"))}</span>`] : [])].join("");
+  const train = [...sel.train.map(([s, w]) => `<span class="ap-chip" title="${esc(w)}">${vic(sesIcon(s))}${esc(fmName(s))}</span>`), ...(pen ? [`<span class="ap-chip pen" title="Volta do mata-mata: pode acabar nos pênaltis">${vic("spot")}${esc(fmName("Penalties"))}</span>`] : [])].join("");
   const ws = sel.why.slice(0, 4);
   return `<section class="card-plain ap">
     <div class="xi-top"><h2 class="card-title">Como jogar contra o ${esc(E.x.opp)}</h2><span class="muted">o Radar diz se cada jeito de jogar faz sentido; escolha o seu e o treino da semana segue</span></div>
@@ -217,7 +217,7 @@ function approachCard() {
       <div class="ap-l" role="group" aria-label="Jeito de jogar">${E.list.map(opt).join("")}</div>
       <div class="ap-d">
         <div class="ap-dh"><b>${esc(sel.name)}</b><span class="why ${sel.verdict[1]}">${sel.verdict[0]}</span><small>${chosen ? "sua escolha" : "sugestão do Radar"}</small></div>
-        <p>${esc(sel.idea)}</p>
+        ${apPitch(sel.k, "lg")}<p>${esc(sel.idea)}</p>
         ${ws.length ? `<ul class="ap-why">${ws.map(([v, t]) => `<li class="${v > 0 ? "pro" : "con"}">${esc(t)}.</li>`).join("")}</ul>` : `<p class="muted">Nada forte a favor nem contra: depende mais do seu elenco do que do adversário.</p>`}
         <div class="ap-sec"><small>No FM, na tática</small><div class="ap-chips">${sel.fm.map(f => `<span class="ap-chip">${esc(f)}</span>`).join("")}</div></div>
         <div class="ap-sec"><small>${E.x.friendly ? "No treino (na semana de um jogo oficial)" : "No treino desta semana"}</small><div class="ap-chips">${train}</div></div>

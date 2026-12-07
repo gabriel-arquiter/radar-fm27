@@ -211,9 +211,9 @@ function pageMinutes() {
   const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => !x.friendly);
   const nextEasy = fx.find(x => x.r <= .85);
   const plan = `<div class="card-plain tips"><h2 class="card-title">Rodízio para os próximos jogos</h2>
-    ${rest.length ? `<div class="tip"><b>Poupar: ${rest.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>${nextEasy ? `O jogo contra o ${esc(nextEasy.opp)} (${fmtD(nextEasy.f.day).slice(0, 5)}) é o mais favorável para isso.` : "Escolha o jogo mais fácil da semana para descansar."}</p></div>` : ""}
-    ${need.length ? `<div class="tip"><b>Dar minutos: ${need.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>Ritmo de jogo baixo: amistoso, time B ou o segundo tempo de um jogo resolvido.</p></div>` : ""}
-    ${noRoom.length ? `<div class="tip"><b>Sem espaço: ${noRoom.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>Jovens parados não evoluem: empréstimo para um clube onde sejam titulares.</p></div>` : ""}
+    ${rest.length ? `<div class="tip ic">${vtile("bat", "warn")}<b>Poupar: ${rest.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>${nextEasy ? `O jogo contra o ${esc(nextEasy.opp)} (${fmtD(nextEasy.f.day).slice(0, 5)}) é o mais favorável para isso.` : "Escolha o jogo mais fácil da semana para descansar."}</p>${faceStack(rest.map(r => r.p), 8)}</div>` : ""}
+    ${need.length ? `<div class="tip ic">${vtile("clock", "nt")}<b>Dar minutos: ${need.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>Ritmo de jogo baixo: amistoso, time B ou o segundo tempo de um jogo resolvido.</p>${faceStack(need.map(r => r.p), 12)}</div>` : ""}
+    ${noRoom.length ? `<div class="tip ic">${vtile("door")}<b>Sem espaço: ${noRoom.map(r => esc(shortName(r.p.name))).join(", ")}</b><p>Jovens parados não evoluem: empréstimo para um clube onde sejam titulares.</p></div>` : ""}
     ${!rest.length && !need.length && !noRoom.length ? `<div class="tip"><b>Minutagem equilibrada</b><p>Ninguém precisa de rodízio agora.</p></div>` : ""}</div>`;
   const rows = sq.map(r => `<div class="mn-r">
       <span class="ft-p">${face(r.p, "sm")}<span><button class="linklike" data-open="${r.p.idx}">${esc(r.p.name)}</button><small>${esc((PROFILES[r.p.group] || {}).short || "")} · ${r.p.age || "–"} anos</small></span></span>
@@ -221,7 +221,7 @@ function pageMinutes() {
       <span class="mn-n"><b>${nint(r.est)}'</b><small>jogou ${r.st + r.on} de ${D.N} · ${r.st} tit.</small></span>
       <span class="mn-n"><b>${r.avg != null ? r1(r.avg) : "–"}</b><small>nota média</small></span>
       <span class="mn-v"><span class="why ${r.v[1] === "good" ? "pro" : r.v[1] === "bad" || r.v[1] === "warn" ? "con" : ""}">${r.v[0]}</span>${r.v[2] ? `<small>${esc(r.v[2])}</small>` : ""}</span></div>`).join("");
-  return head + elTabs() + `<div class="fin-grid top"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
+  return head + elTabs() + `<div class="fin-grid"><div class="card-plain"><h2 class="card-title">Minutos nos últimos ${D.N} jogos</h2>
       <div class="mn-h"><span>Jogador</span><span>Parcela dos minutos</span><span>Minutos (jogos lidos)</span><span>Nota do FM</span><span>Situação</span></div>${rows}
       <p class="note">Minutos estimados pelas partidas lidas (titular 90, quem saiu 65, quem entrou 25). Os minutos oficiais do FM entram quando a temporada começar.</p></div>
     <div class="stack stick">${plan}</div></div>`;

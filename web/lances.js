@@ -11,7 +11,7 @@ function lcItem(i) {
   const tag = i.go ? "a" : i.open != null ? "button" : "div";
   const at = i.go ? ` href="${i.go}"` : i.open != null ? ` type="button" data-open="${i.open}"` : "";
   return `<${tag} class="lc-i ${i.tone || ""}${i.go || i.open != null ? " lc-act" : ""}"${at}>
-    <span class="lc-k">${esc(i.k)}</span>
+    <span class="lc-ic">${lanceIcon(i)}</span><span class="lc-k">${esc(i.k)}</span>
     ${i.n != null ? `<b class="lc-n">${i.n}</b>` : ""}
     <b class="lc-v">${i.v}</b>
     ${i.why ? `<span class="lc-w">${i.why}</span>` : ""}
@@ -269,13 +269,13 @@ function predScore() {
   }
   return out.sort((a, b) => (a.p.day < b.p.day ? 1 : -1));
 }
-const PRED_TXT = { w: "vitória", d: "empate", l: "derrota" };
+const PRED_TXT = { w: "vitória", d: "empate", l: "derrota" }, PRED_ART = { w: "a vitória", d: "o empate", l: "a derrota" };
 function predLance() {
   const R = predScore(); if (!R.length) return null;
   const hit = R.filter(r => r.hit).length, ex = R.filter(r => r.exact).length, last = R[0];
   return { k: `Previsões do Radar · ${R.length} jogo${R.length === 1 ? "" : "s"}`, tone: hit / R.length >= .5 ? "pro" : "warn", n: `${hit}<sup>/${R.length}</sup>`,
     v: `acertos do resultado${ex ? ` · ${ex} placar${ex === 1 ? "" : "es"} exato${ex === 1 ? "" : "s"}` : ""}`,
-    why: `${(() => { const K = predCalib(); return K.n >= 3 && (Math.abs(K.f - 1) >= .03 || Math.abs(K.a - 1) >= .03) ? `Ajustado ao seu save: gols seus ×${nf(K.f, 2)}, deles ×${nf(K.a, 2)}. ` : ""; })()}Último: contra o ${esc(last.p.opp)} o Radar deu ${PRED_TXT[last.pick]} (${Math.round(100 * last.p[last.pick])}%)${last.p.top ? `, placar mais provável ${last.p.top[0]}×${last.p.top[1]}` : ""}; deu ${last.gf}×${last.ga}.${last.hit ? " Acertou." : ` O ${PRED_TXT[last.real]} tinha ${Math.round(100 * last.prob)}%.`}` };
+    why: `${(() => { const K = predCalib(); return K.n >= 3 && (Math.abs(K.f - 1) >= .03 || Math.abs(K.a - 1) >= .03) ? `Ajustado ao seu save: gols seus ×${nf(K.f, 2)}, deles ×${nf(K.a, 2)}. ` : ""; })()}Último: contra o ${esc(last.p.opp)} o Radar deu ${PRED_TXT[last.pick]} (${Math.round(100 * last.p[last.pick])}%)${last.p.top ? `, placar mais provável ${last.p.top[0]}×${last.p.top[1]}` : ""}; deu ${last.gf}×${last.ga}.${last.hit ? " Acertou." : ` Para o Radar, ${PRED_ART[last.real]} tinha ${Math.round(100 * last.prob)}%.`}` };
 }
 
 // ===== Oportunidades do mercado (Hoje) =====

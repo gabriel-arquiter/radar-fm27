@@ -59,10 +59,10 @@ function monthCard() {
   S.trainChanges = rows.flatMap(r => r.cells).filter(c => c.change);
   const unread = weeks.filter(w => w.rows.some(r => !r.known)).length, live = S.status.live, busy = tmBusy(), C = S.tmConfirm;
   const d5 = iso => fmtD(iso).slice(0, 5), cats = new Set(rows.flatMap(r => r.cells.map(c => c.cat)));
-  const cell = c => `<button class="tm-s ${c.cat || "dev"}${c.change ? tmOn(c) ? " chg" : " chg off" : ""}" ${c.change ? `data-tmswap="${c.key}" aria-pressed="${tmOn(c)}"` : "disabled"} title="${esc(c.change ? `No FM: ${c.from || "vazio"}. O Radar põe ${c.name}. Clique para ${tmOn(c) ? "deixar como está" : "trocar"}.` : c.show)}"><i></i><span>${esc(c.show)}</span></button>`;
+  const cell = c => `<button class="tm-s ${c.cat || "dev"}${c.change ? tmOn(c) ? " chg" : " chg off" : ""}" ${c.change ? `data-tmswap="${c.key}" aria-pressed="${tmOn(c)}"` : "disabled"} title="${esc(c.change ? `No FM: ${c.from || "vazio"}. O Radar põe ${c.name}. Clique para ${tmOn(c) ? "deixar como está" : "trocar"}.` : c.show)}">${vic(sesIconByName(c.show))}<span>${esc(c.show)}</span></button>`;
   const day = r => `<div class="tm-d${r.game ? " game" : ""}${r.m.iso === today ? " now" : ""}">
-      <div class="tm-dh"><b>${esc(r.label.split(" · ")[0])}</b>${r.m.tag ? `<small>${esc(r.m.tag)}</small>` : ""}</div>
-      ${r.game ? `<div class="tm-g">${r.m.game && r.m.game.x ? `${crest(r.m.game.x.oppUid, "sm")}<span>${esc(r.m.game.x.opp)}<small>${r.m.game.x.home ? "em casa" : "fora"}</small></span>` : "<span>Jogo</span>"}</div>` : r.cells.map(cell).join("")}</div>`;
+      <div class="tm-dh"><b>${esc(r.label.split(" · ")[0])}</b>${r.m.tag ? `<small title="${esc(r.m.tag)}">${esc(/^D-/.test(r.m.tag) ? r.m.tag.split(" · ")[0] : r.m.tag)}</small>` : ""}${r.game ? "" : loadBars(dayLoad(r.cells.map(c => tmOn(c) ? c.name : c.change ? c.from : c.show)))}</div>
+      ${r.game ? `<div class="tm-g">${r.m.game && r.m.game.x ? `${crest(r.m.game.x.oppUid, "md")}<span>${esc(r.m.game.x.opp)}<small>${vic(r.m.game.x.home ? "home" : "bus")}${r.m.game.x.home ? "em casa" : "fora"}</small></span>` : `${vic("ball", "big")}<span>Jogo</span>`}</div>` : r.cells.map(cell).join("")}</div>`;
   const week = (w, i) => {
     const n = tmListOf(w.rows).length, unk = w.rows.some(r => !r.known), pad = (w.rows[0].date.getDay() + 6) % 7;
     return `<section class="tm-w"><div class="tm-wh"><h3>${i === 0 ? "Esta semana" : i === 1 ? "Semana que vem" : `${d5(w.rows[0].m.iso)} a ${d5(w.rows[w.rows.length - 1].m.iso)}`}</h3>
@@ -78,7 +78,7 @@ function monthCard() {
         <span class="muted">${live ? "<b>Termine o jogo no FM para aplicar.</b> " : ""}<span class="writes-tag">Altera o seu save</span> Clique numa sessão em azul para deixá-la como está no FM.</span></div>`;
   const undo = S.trainUndo && S.trainUndo.length && !busy && !C ? `<div class="tr-apply"><button class="btn" data-train-undo>Desfazer a última aplicação (${S.trainUndo.length})</button><span class="muted">Aplicada em ${esc(S.trainUndoAt || "")}. Volta essas sessões para o que estavam antes.</span></div>` : "";
   return `<div class="card-plain tmonth"><div class="xi-top"><h2 class="card-title">Seu mês de treino</h2>
-      <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext"].filter(c => cats.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}<span><i class="lg tm-lg"></i>Troca sugerida</span></div></div>
+      <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext"].filter(c => cats.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}<span><i class="lg tm-lg"></i>Troca sugerida</span><span>${loadBars(5)}Carga do dia</span></div></div>
     ${bar}<div class="tr-run">${tmRunHtml()}</div>${undo}
     ${weeks.map(week).join("")}
     <p class="note">${S.trainCalAt ? `Calendário do FM lido em ${esc(S.trainCalAt)}. ` : ""}Dias de jogo e viagem ficam com o FM. Semanas sem jogo marcado ainda seguem uma grade comum e se ajustam quando o FM marcar a partida.</p></div>`;

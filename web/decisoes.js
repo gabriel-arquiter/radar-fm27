@@ -79,15 +79,15 @@ function pageDecisions() {
   if (!D.length) return head + stateCard("Elenco ainda não lido", "Abra o FM com o save carregado: o Radar lê o elenco sozinho.");
   const { fromFM } = xiSlots(squadPrepared());
   const cnt = k => D.filter(d => d.k === k).length;
-  const sum = `<div class="dc-sum">${DEC_ORDER.filter(cnt).map(k => `<a class="dc-k" href="#dc-${k}" style="--c:${DEC[k][1]}"><b>${cnt(k)}</b><span>${esc(DEC[k][0])}</span></a>`).join("")}</div>`;
+  const sum = `<div class="dc-sum">${DEC_ORDER.filter(cnt).map(k => `<a class="dc-k" href="#dc-${k}" style="--c:${DEC[k][1]}"><span class="vt tc">${vic(VI_DEC[k])}</span><b>${cnt(k)}</b><span>${esc(DEC[k][0])}</span></a>`).join("")}</div>`;
   const rows = DEC_ORDER.filter(cnt).map(k => {
     const L = D.filter(d => d.k === k);
-    return `<div class="dc-g" id="dc-${k}"><h3 class="dc-h"><span class="ft-s" style="--c:${DEC[k][1]}">${esc(DEC[k][0])}</span><small>${L.length} jogador${L.length === 1 ? "" : "es"}${DEC[k][2] ? ` · no FM: ${esc(DEC[k][2])}` : ""}</small></h3>${DEC_WHY[k] ? `<p class="dc-d">${esc(DEC_WHY[k])}</p>` : ""}
+    return `<div class="dc-g" id="dc-${k}"><h3 class="dc-h"><span class="vt tc" style="--c:${DEC[k][1]}">${vic(VI_DEC[k])}</span><b>${esc(DEC[k][0])}</b><small>${L.length} jogador${L.length === 1 ? "" : "es"}${DEC[k][2] ? ` · no FM: ${esc(DEC[k][2])}` : ""}</small></h3>${DEC_WHY[k] ? `<p class="dc-d">${esc(DEC_WHY[k])}</p>` : ""}
       ${L.map(d => `<button class="dc-r" data-open="${d.p.idx}">
         <span class="ft-p">${face(d.p, "sm")}<span><b>${esc(d.p.name)}</b><small>${esc(posLbl(d.p, true))} · ${d.p.age ?? "–"} anos</small></span></span>
         <span class="dc-why">${esc(d.row)}</span>
-        <span class="dc-n"><small>nível</small><b>${lvText(d.my)}</b></span>
-        <span class="dc-n"><small>contrato</small><b>${esc((d.p.contractEnd || "–").replace(/^(\d+)\/(\d+)\/(\d{2})(\d{2})$/, "$2/$4"))}</b></span>
+        <span class="dc-n"><small>nível</small><b>${lvText(d.my)}</b><span class="cb"><i style="width:${Math.round(5 * (d.my || 0))}%;background:${lvColor(d.my)}"></i></span></span>
+        <span class="dc-n"><small>contrato</small><b>${esc((d.p.contractEnd || "–").replace(/^(\d+)\/(\d+)\/(\d{2})(\d{2})$/, "$2/$4"))}</b>${contractBar(d.p)}</span>
         <span class="dc-n"><small>salário</small><b>${d.p.wage > 0 ? money(d.p.wage, false) : "–"}</b></span></button>`).join("")}</div>`;
   }).join("");
   return `${head}${sum}<div class="card-plain dc">${rows}
@@ -108,7 +108,8 @@ function todoItems() {
   const { set, slot, fromFM } = xiSlots(sq);
   const avail = p => !["out", "hol"].includes(fitOf(p, days).st);
   const subFor = p => { const g = slot(p); return sq.filter(q => q !== p && !set.has(q) && avail(q) && lvAt(q, g) != null).sort((a, b) => lvAt(b, g) - lvAt(a, g))[0]; };
-  const subTxt = p => { const s = subFor(p); return s ? ` Melhor opção no elenco: ${s.name} (nível ${lvText(lvAt(s, slot(p)))} na vaga).` : ""; };
+  const PS = planSubs();
+  const subTxt = p => { const k = PS.get(p.uid || p.name), s = k ? k.q : subFor(p); return s ? ` Melhor opção no elenco: ${s.name} (nível ${lvText(k ? k.lv : lvAt(s, slot(p)))} na vaga).` : ""; };
 
   // escalação do próximo jogo: só faz sentido com a tática do FM lida (o time ideal já tira quem está fora)
   if (!fromFM) add("tatica", "warn", "Time", "Leia sua tática no Radar", "Com o FM aberto em Tácticas, clique em Ler tática na tela Time. Sem isso, os avisos de escalação usam o time ideal do Radar, não quem você escala.", "Tácticas (deixe a tela aberta enquanto o Radar lê)", "#elenco");
@@ -172,8 +173,8 @@ function seasonAgenda() {
 function todoCard() {
   const all = todoItems(); if (!(S.squad || []).length) return "";
   const dn = doneIds(), open = all.filter(x => !dn.has(x.id)), done = all.filter(x => dn.has(x.id));
-  const row = (x, isDone) => `<li class="do-i is-${x.tone}${isDone ? " done" : ""}"><i class="do-dot" aria-hidden="true"></i>
-    <div class="do-t"><span class="do-a">${esc(x.area)}</span><b>${esc(x.title)}</b><span class="do-w">${esc(x.why)}</span>${x.fm && !isDone ? `<span class="do-fm">No FM: ${esc(x.fm)}</span>` : ""}</div>
+  const row = (x, isDone) => `<li class="do-i is-${x.tone}${isDone ? " done" : ""}">${todoMark(x)}
+    <div class="do-t"><span class="do-a">${esc(x.area)}</span><b>${esc(x.title)}</b><span class="do-w">${esc(x.why)}</span>${todoFaces(x).length > 1 ? faceStack(todoFaces(x)) : ""}${x.fm && !isDone ? `<span class="do-fm">No FM: ${esc(x.fm)}</span>` : ""}</div>
     <div class="do-act">${x.href && !isDone ? `<a class="btn sm" href="${x.href}">Ver no Radar</a>` : ""}<button class="btn sm" data-todo="${esc(x.id)}" data-on="${isDone ? 0 : 1}">${isDone ? "Desfazer" : "Já fiz"}</button></div></li>`;
   const top = open.slice(0, 6), more = open.slice(6);
   return `<section class="card-plain do" aria-label="Antes de continuar no FM"><div class="xi-top"><h2 class="card-title">Antes de continuar no FM</h2>
@@ -221,6 +222,7 @@ function formCard() {
   const who = (L, t) => L.length ? `<div class="fo-p"><small>${t}</small>${L.map(x => `<button class="fo-w" data-open="${x.p.idx}">${face(x.p, "xs")}<span>${esc(shortName(x.p.name))}</span><i style="--c:${rtColor(x.v)}">${rt1(x.v)}</i></button>`).join("")}</div>` : "";
   return `<section class="card-plain fo" aria-label="Forma recente"><div class="xi-top"><h2 class="card-title">Forma recente</h2><a class="muted" href="#partidas">últimos ${n} jogo${n === 1 ? "" : "s"}</a></div>
     <div class="fo-m">${R.slice().reverse().map(r => `<a class="fo-r ${r.f > r.a ? "w" : r.f < r.a ? "l" : "d"}" href="#partidas" title="${esc(r.opp)}${r.fr ? " (amistoso)" : ""}: xG ${x2(r.xf)} × ${x2(r.xa)}"><b>${r.f}×${r.a}</b><small>${esc(shortName(r.opp))}</small></a>`).join("")}</div>
+    ${xgGames(R.slice().reverse())}
     <p class="fo-s"><b>${W}V ${Dr}E ${Lo}D</b> · xG ${x2(xf)} × ${x2(xa)} por jogo${R.some(r => r.fr) ? " · inclui amistosos" : ""}</p>
     <p class="fo-read">${esc(read)}</p>
     ${who(up, "Em alta")}${who(dn, "Em baixa")}${nextGames()}</section>`;

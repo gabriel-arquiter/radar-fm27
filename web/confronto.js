@@ -210,7 +210,7 @@ function rxCard(C) {
   const top = M.top[0], base = M.mode === "attr" ? `pelos atributos dos dois 11 prováveis (o olheiro conhece ${M.opN} dos 11 deles), a condição, o ritmo e o mando`
     : M.mode === "fm" ? "pelo que o FM diz dos elencos (mesmo valor), com a condição, o ritmo e o mando; o olheiro conhece poucos titulares deles"
     : "pela reputação dos clubes, com o mando; o olheiro conhece poucos titulares deles";
-  const kp = (lbl, a, b, fmt) => a == null && b == null ? "" : `<div class="rx-kp"><small>${lbl}</small><span><b>${a == null ? "–" : fmt(a)}</b><i>×</i><b>${b == null ? "?" : fmt(b)}</b></span></div>`;
+  const kp = (lbl, a, b, fmt) => a == null && b == null ? "" : `<div class="rx-kp"><small>${lbl}</small><span><b>${a == null ? "–" : fmt(a)}</b><i>×</i><b>${b == null ? "?" : fmt(b)}</b></span>${vsBar(a, b)}</div>`;
   const outN = O ? O.out.length : null;
   return `<section class="card-plain rx">
     <div class="rx-g">
@@ -232,7 +232,7 @@ function rxCard(C) {
         <p class="note">Estimativa do Radar ${base}. Gols esperados: ${nf(M.lm, 1)} × ${nf(M.lo, 1)}.</p>
       </div>
       <div class="rx-i"><h3>O que só o Radar mostra</h3>
-        ${I.length ? I.map(x => `<div class="rx-in ${x.tone}"><i></i><span><b>${esc(x.t)}</b><small>${esc(x.d)}</small></span></div>`).join("") : `<p class="muted">Nada fora do normal entre os dois elencos.</p>`}
+        ${I.length ? I.map(x => `<div class="rx-in ${x.tone}"><span class="vt dk">${vic(viPick(VI_INS, x.t) || (x.tone === "bad" ? "alert" : "duel"))}</span><span><b>${esc(x.t)}</b><small>${esc(x.d)}</small></span></div>`).join("") : `<p class="muted">Nada fora do normal entre os dois elencos.</p>`}
         <a class="btn sm" href="#adversario">Adversário em detalhe<svg><use href="#i-arrow"/></svg></a>
       </div>
     </div></section>`;
@@ -315,5 +315,5 @@ function scriptCard(C) {
     "Empatando e precisando vencer: Mentalidade Positiva e um atacante descansado.",
   ].filter(Boolean)]);
   return `<section class="card-plain gs"><div class="xi-top"><h2 class="card-title">Roteiro do jogo</h2><span class="muted">o plano minuto a minuto, com o jeito de jogar ${ap && ap.chosen ? "que você escolheu" : "sugerido"}</span></div>
-    <ol class="gs-l">${steps.map(([m, t, L]) => `<li class="gs-s"><span class="gs-m">${esc(m)}</span><b>${esc(t)}</b>${L.map(x => `<p>${esc(x)}</p>`).join("")}</li>`).join("")}</ol></section>`;
+    <ol class="gs-l">${steps.map(([m, t, L]) => `<li class="gs-s"><span class="gs-t">${vtile({ "Na tática": "board", "Primeiro tempo": "ball", "Conforme o placar": "clock", "Trocas": "swap", "Reta final": "bolt" }[t] || "ball")}<span class="gs-m">${esc(m)}</span></span><b>${esc(t)}</b>${L.map(x => `<p>${esc(x)}</p>`).join("")}</li>`).join("")}</ol></section>`;
 }

@@ -48,7 +48,7 @@ function indWant(row, p, tac, top) {
   if (best && best.s > 0) {
     const now = row.focus.k, keep = score(now) * 1.2 >= best.s, k = keep ? now : best.k;
     const top2 = (IND_FOCUS[k] || []).filter(a => w[a] && attr(p, a) != null).sort((a, b) => w[b] * (20 - attr(p, b)) - w[a] * (20 - attr(p, a))).slice(0, 2);
-    W.focus = [k, top2.map(a => `${ATTR_PT[a].toLowerCase()} ${nf(attr(p, a), 0)}`).join(" e ")];
+    W.focus = [k, top2.map(a => `${ATTR_PT[a].toLowerCase()} ${nf(attr(p, a), 0)}`).join(" e "), top2];
   }
   // 3) Intensidade: o Automático do FM já baixa a carga de quem está cansado. Só sai dele quem precisa poupar ou pode render mais
   const hurt = p.injured === true || p.injured === "True", cond = +p.cond, tired = +p.fatigue;
@@ -68,7 +68,7 @@ function indPlan(rows, mem) {
       // mudou depois que o Radar aplicou: foi você. Na primeira vez, intensidade fora do Automático também é escolha sua
       if (f0[f] != null ? f0[f] !== now : f === "intensity" && now !== "-1") man.add(f);
       if (w && w[0] === now) man.delete(f);
-      F[f] = { now, want: w && row[f].can ? w[0] : now, why: w ? w[1] : "", man: man.has(f) };
+      F[f] = { now, want: w && row[f].can ? w[0] : now, why: w ? w[1] : "", top: w && w[2], man: man.has(f) };
       F[f].chg = !F[f].man && F[f].want !== now;
     }
     return { row, p, F };
@@ -145,17 +145,17 @@ function indivCard() {
   const rate = x => parseFloat(String(x.row.rating).replace(",", ".")) || 0, by = plan.filter(x => rate(x)).sort((a, b) => rate(b) - rate(a));
   const up = by.filter(x => rate(x) >= 8).slice(0, 4), down = by.filter(x => rate(x) < 6).reverse().slice(0, 4), nm = L => L.map(x => `${esc(shortName(x.p.name))} <b>${nf(rate(x), 1)}</b>`).join(", ");
   const val = (x, f, label) => { const v = x.F[f], to = indTxt(f, indName(x.row, f, v.want)), from = indTxt(f, indName(x.row, f, v.now));
-    return `<div class="in-v${v.chg ? " chg" : ""}" title="${esc(v.man ? "Você mudou no FM. O Radar não mexe." : v.why ? `${to}: ${v.why}.` : to)}"><small>${label}</small><b>${esc(v.man ? from : to)}</b>
-      ${v.man ? `<button class="linklike" data-indfree="${x.row.uid}.${f}">sua escolha · devolver ao Radar</button>` : v.chg ? `<span>no FM: ${esc(from)}</span>` : f === "focus" && v.why ? `<span>${esc(v.why)}</span>` : ""}</div>`; };
+    return `<div class="in-v${v.chg ? " chg" : ""}" title="${esc(v.man ? "Você mudou no FM. O Radar não mexe." : v.why ? `${to}: ${v.why}.` : to)}">${f === "focus" ? vtile(VI_FOCUS[v.man ? v.now : v.want] || "ball", "c-dev") : f === "intensity" ? gauge(v.man ? v.now : v.want) : f === "cpb" ? posPitch(+String(v.man ? v.now : v.want).split(".")[0]) : vtile("shield", "", "sm")}<div><small>${label}</small><b>${esc(v.man ? from : to)}</b>
+      ${v.man ? `<button class="linklike" data-indfree="${x.row.uid}.${f}">sua escolha · devolver ao Radar</button>` : v.chg ? `<span>no FM: ${esc(from)}</span>` : f === "focus" && v.top ? v.top.map(a => vmeter(ATTR_PT[a], attr(x.p, a))).join("") : ""}</div></div>`; };
   const order = ["GOL", "ZAG", "LAT", "VOL", "MC", "MEI", "PON", "CA"];
   return `<div class="card-plain in-card"><div class="xi-top"><h2 class="card-title">Treino individual</h2>
       <label class="tm-auto"><input type="checkbox" data-indauto${indOn() ? " checked" : ""}${S.indMem ? "" : " disabled"}><span><b>Automático</b><small>${!S.indMem ? "Carregando…" : indOn() ? "O Radar cuida sozinho, direto no save" : "Desligado: nada muda no save"}</small></span></label></div>
     <p class="in-st">${indBusy() ? "Conferindo o treino de cada jogador no FM…" : S.status.live ? "Pausado durante a partida." : S.indErr ? esc(S.indErr) : !plan.length ? "Lendo o treino individual do FM…" : indOn() ? n ? `${n} ${n === 1 ? "ajuste" : "ajustes"} a caminho.` : `Tudo em dia. Conferido em ${esc(A.day || S.status.gameDate || "")} do save${A.n ? `, com ${A.n} ${A.n === 1 ? "ajuste" : "ajustes"}` : ""}.${A.bad ? ` ${A.bad} o FM não aceitou.` : ""}` : `${n} ${n === 1 ? "ajuste sugerido" : "ajustes sugeridos"}. Ligue o Automático para o Radar aplicar.`}
       ${undo && !indBusy() && !S.status.live ? ` <button class="linklike" data-indundo>Desfazer o último ajuste (${undo})</button>` : ""}</p>
-    ${up.length || down.length ? `<div class="in-talk">${up.length ? `<span class="good">Elogie o treino de ${nm(up)}</span>` : ""}${down.length ? `<span class="bad">Cobre ${nm(down)}</span>` : ""}</div>` : ""}
+    ${up.length || down.length ? `<div class="in-talk">${up.length ? `<span class="good">${vic("up")}Elogie o treino de ${nm(up)}</span>` : ""}${down.length ? `<span class="bad">${vic("alert")}Cobre ${nm(down)}</span>` : ""}</div>` : ""}
     <div class="in-list">${plan.sort((a, b) => order.indexOf(a.p.group) - order.indexOf(b.p.group) || (b.p.minutes || 0) - (a.p.minutes || 0)).map(x => `<div class="in-r">
       <button class="in-p" data-open="${x.p.idx}">${face(x.p, "sm")}<span><b>${esc(x.p.name)}</b><small>${esc(posShort(x.p.pos))} · ${x.p.age} anos</small></span></button>
-      <span class="in-n${rate(x) >= 8 ? " good" : rate(x) && rate(x) < 6 ? " bad" : ""}" title="Classificação do treino no FM">${rate(x) ? nf(rate(x), 1) : "–"}</span>
+      <span class="in-n${rate(x) >= 8 ? " good" : rate(x) && rate(x) < 6 ? " bad" : ""}" title="Classificação do treino no FM">${vring(rate(x) / 10, 42, rate(x) >= 8 ? "var(--green)" : rate(x) >= 6 ? "var(--amber)" : rate(x) ? "var(--red)" : "var(--line-2)", rate(x) ? nf(rate(x), 1) : "–")}</span>
       ${val(x, "focus", "Foco")}${val(x, "cpb", "Função CPB")}${val(x, "spb", "Função SPB")}${val(x, "intensity", "Intensidade")}</div>`).join("")}</div>
     <p class="note">O Radar confere a cada dia do save. O foco treina o que mais pesa na posição e está mais baixo; as funções seguem a sua tática; a intensidade só sai do Automático do FM para poupar ou acelerar alguém. Mudou algo à mão no FM, ele respeita.</p></div>`;
 }

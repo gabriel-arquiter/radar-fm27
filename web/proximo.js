@@ -39,9 +39,9 @@ function pageNext() {
   const nm = p => `<button class="linklike" data-open="${p.idx}">${esc(shortName(p.name))}</button>`;
   // fora (lesão, férias) e quem entra no lugar: o melhor reserva disponível da mesma posição
   const usable = q => !starters.has(q) && !["out", "hol"].includes(F.get(q).st);
-  const usedSub = new Set();
+  const PS = planSubs(), usedSub = new Set([...PS.values()].map(x => x.q));
   const swaps = list.filter(p => ["out", "hol"].includes(F.get(p).st)).map(p => {
-    const sub = sq.filter(q => usable(q) && !usedSub.has(q)).map(q => ({ q, lv: roleLevel(q, p.group) ?? 0 })).sort((a, b) => b.lv - a.lv)[0];
+    const sub = PS.get(p.uid || p.name) || sq.filter(q => usable(q) && !usedSub.has(q)).map(q => ({ q, lv: roleLevel(q, p.group) ?? 0 })).sort((a, b) => b.lv - a.lv)[0];
     if (sub) usedSub.add(sub.q);
     return { p, sub, why: F.get(p).st === "out" ? `lesionado${p.injDays ? `, ${nDias(p.injDays)}` : ""}` : "de férias" };
   });

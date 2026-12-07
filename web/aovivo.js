@@ -428,7 +428,7 @@ function lvLastMatch() {
   const m = (S.matches || []).filter(x => x.sides && x.mine)[0]; if (!m) return "";
   const me = m.mine, op = me === "home" ? "away" : "home", a = m[me + "Score"], b = m[op + "Score"];
   const res = a > b ? "Vitória" : a < b ? "Derrota" : "Empate";
-  return `<a class="card-plain lv-last" href="#partidas"><small>Último jogo</small><b>${res} ${a}×${b} contra o ${esc(me === "home" ? m.away : m.home)}</b><span class="muted">${[compPt(m.comp), m.day ? fmtD(m.day) : ""].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m[me + "Xg"] || 0)} × ${x2(m[op + "Xg"] || 0)}</span><span class="btn">Ver a análise<svg><use href="#i-arrow"/></svg></span></a>`;
+  return `<a class="card-plain lv-last" href="#partidas"><span class="lv-lc">${crest(m.homeUid)}${crest(m.awayUid)}</span><span class="lv-lt"><small>Último jogo</small><b>${res} ${a}×${b} contra o ${esc(me === "home" ? m.away : m.home)}</b><span class="muted">${[compPt(m.comp), m.day ? fmtD(m.day) : ""].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m[me + "Xg"] || 0)} × ${x2(m[op + "Xg"] || 0)}</span></span><span class="btn">Ver a análise<svg><use href="#i-arrow"/></svg></span></a>`;
 }
 // Números do placar na ordem casa × fora, com o seu lado em destaque
 function lvPair(mine, theirs, label, homeMine) {

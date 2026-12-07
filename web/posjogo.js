@@ -48,7 +48,7 @@ function pmPred(m) { try { return predScore().find(r => r.m === m) || null; } ca
 function pmExtra(m) {
   if (!m || !m.mine) return "";
   const P = pmPred(m), F = pmForm(m), T = pmTrain(m), parts = [];
-  if (P) parts.push(`<div class="pmx-p ${P.hit ? "good" : "warn"}"><small>O Radar previu</small><b>${esc(PRED_TXT[P.pick])} · ${Math.round(100 * P.p[P.pick])}%${P.p.top ? ` · ${P.p.top[0]}×${P.p.top[1]}` : ""}</b><span>${P.exact ? "Acertou o placar exato." : P.hit ? "Acertou o resultado." : `Errou: o ${esc(PRED_TXT[P.real])} tinha ${Math.round(100 * P.prob)}%.`}</span></div>`);
+  if (P) parts.push(`<div class="pmx-p ${P.hit ? "good" : "warn"}"><small>O Radar previu</small><b>${esc(PRED_TXT[P.pick])} · ${Math.round(100 * P.p[P.pick])}%${P.p.top ? ` · ${P.p.top[0]}×${P.p.top[1]}` : ""}</b><span>${P.exact ? "Acertou o placar exato." : P.hit ? "Acertou o resultado." : `Errou: ${esc(PRED_ART[P.real])} tinha ${Math.round(100 * P.prob)}%.`}</span></div>`);
   const sq = squadPrepared(), idxOf = u => { const q = sq.find(p => p.uid === u); return q ? q.idx : null; };
   const who = x => { const i = idxOf(x.r.uid), n = esc(shortName(x.r.name)); return `${i != null ? `<button class="link" data-open="${i}">${n}</button>` : n} ${nf(x.r.rating, 1)} <small>(normal ${nf(x.avg, 1)})</small>`; };
   if (F.up.length || F.down.length) parts.push(`<div class="pmx-f">${F.up.length ? `<p><span class="why pro">Acima do normal</span> ${F.up.map(who).join(" · ")}</p>` : ""}${F.down.length ? `<p><span class="why con">Abaixo do normal</span> ${F.down.map(who).join(" · ")}</p>` : ""}</div>`);

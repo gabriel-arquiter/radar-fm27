@@ -494,16 +494,16 @@ function pageTraining() {
   const gridNote = `<p class="note tm-tip">${gridTip}</p>`;
   const why = `<div class="card-plain tips">
     <h2 class="card-title">Por que essas sessões</h2>
-    ${units.slice(0, 2).map(u => `<div class="tip"><b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco ${fromFM ? "do seu time no FM" : "do time ideal"} (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
-    ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip"><b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
-      : mode === "off" ? `<div class="tip"><b>Desenvolvimento individual <span class="muted">· no FM: Desenvolvimento individual</span></b><p>Sem jogo, o treino rende mais em atributo: é a melhor época para evoluir o elenco${young.length ? `, principalmente os jovens (${young.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")})` : ""}. Confira o foco de cada um em Treino → Treino Individual.</p></div>`
-      : `<div class="tip"><b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
-    ${mode === "match" && pen && xN ? `<div class="tip"><b>Pênaltis <span class="muted">· no FM: ${esc(fmName("Penalties"))}</span></b><p>${esc(tieText(tN, xN))}</p></div>` : ""}
-    ${lowFit.length ? `<div class="tip"><b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
+    ${units.slice(0, 2).map(u => `<div class="tip ic">${vtile(sesIcon(u.tat), "c-tat")}<b>${esc(SESSION[u.tat][0])} <span class="muted">· no FM: ${esc(fmName(u.tat))}</span></b><p>${esc(u.name)} é o ponto mais fraco ${fromFM ? "do seu time no FM" : "do time ideal"} (média ${lvText(u.v)} em ${u.attrs.map(k => ATTR_PT[k].toLowerCase()).join(", ")}).</p></div>`).join("")}
+    ${mode === "match" ? prep.slice(0, 2).map(([s, w]) => `<div class="tip ic">${vtile(sesIcon(s), "c-" + SESSION[s][1])}<b>${esc(SESSION[s][0])} <span class="muted">· no FM: ${esc(fmName(s))}</span></b><p>Preparação de jogo: ${esc(w)}.</p></div>`).join("")
+      : mode === "off" ? `<div class="tip ic">${vtile("grow", "c-dev")}<b>Desenvolvimento individual <span class="muted">· no FM: Desenvolvimento individual</span></b><p>Sem jogo, o treino rende mais em atributo: é a melhor época para evoluir o elenco${young.length ? `, principalmente os jovens (${young.slice(0, 4).map(p => esc(shortName(p.name))).join(", ")})` : ""}. Confira o foco de cada um em Treino → Treino Individual.</p></div>`
+      : `<div class="tip ic">${vtile("team", "c-ext")}<b>Integração do grupo <span class="muted">· no FM: Coesão da equipa</span></b><p>Na pré-temporada a coesão sobe rápido e ajuda quem chegou agora.</p></div>`}
+    ${mode === "match" && pen && xN ? `<div class="tip ic">${vtile("spot", "c-jogo")}<b>Pênaltis <span class="muted">· no FM: ${esc(fmName("Penalties"))}</span></b><p>${esc(tieText(tN, xN))}</p></div>` : ""}
+    ${lowFit.length ? `<div class="tip ic">${vtile("bat", "warn")}<b>Carga com cuidado</b><p>${lowFit.map(p => esc(p.name)).join(", ")} ${lowFit.length === 1 ? "tem" : "têm"} forma natural baixa: ponha a intensidade em Metade quando a condição cair.</p></div>` : ""}
     ${gridNote}
   </div>`;
   const units5 = `<div class="card-plain grow"><h2 class="card-title">${fromFM ? "Seu time" : "O time ideal"} por fase do jogo</h2>
-    <div class="grow-in">${units.slice().sort((a, b) => b.v - a.v).map(u => `<div class="unit"><span>${esc(u.name)}</span><span class="lvbar"><i style="width:${(u.v * 5).toFixed(0)}%;background:${lvColor(u.v)}"></i></span><b>${lvText(u.v)}</b></div>`).join("")}</div>
+    <div class="grow-in pw-w">${phaseWeb(units)}</div>
     <p class="note">Média dos atributos (1 a 20) ${fromFM ? `dos 11 da sua tática no FM${tName ? ` (${esc(tName)})` : ""}` : `de quem está no time ideal em ${esc(fname)}`}, nas posições que fazem cada fase.</p></div>`;
   return `<section class="hero"><div>${hero("treino", lead)}</div>${kp}</section>
     ${monthCard()}
@@ -528,7 +528,7 @@ function pageMoney() {
     ${kpi("Três maiores salários", `${Math.round(100 * top3 / (total || 1))}<sup>%</sup>`, "da folha")}
   </div>`;
   const bars = `<div class="card-plain" data-fit="3" data-fit-item=".wrow"><h2 class="card-title">Quem pesa na folha</h2>
-    ${byWage.map(p => `<button class="wrow" data-open="${p.idx}"><span class="dn">${esc(p.name)} <small>${esc(posLbl(p))}${xiSet.has(p) ? "" : " · reserva"}</small></span>
+    ${byWage.map(p => `<button class="wrow" data-open="${p.idx}"><span class="dn wr-n">${face(p, "xs")}<span>${esc(p.name)} <small>${esc(posLbl(p))}${xiSet.has(p) ? "" : " · reserva"}</small></span></span>
       <span class="lvbar"><i style="width:${(100 * (p.wage || 0) / (byWage[0].wage || 1)).toFixed(1)}%"></i></span>
       <b>${money(p.wage, false)}</b><span class="muted pc-of">${Math.round(100 * (p.wage || 0) / (total || 1))}%</span>
       <span class="lvchip" style="--c:${lvColor(lv(p))}">${lvText(lv(p))}</span></button>`).join("")}
@@ -564,7 +564,7 @@ function pageMoney() {
   }
   const contracts = `<div class="card-plain"><h2 class="card-title">Contratos</h2>
     ${[...groups].map(([d, ps]) => `<div class="cgroup"><div class="cg-h"><b>${esc(d)}</b><span class="muted">${ps.length} jogador${ps.length === 1 ? "" : "es"} · ${money(ps.reduce((s, p) => s + (p.wage || 0), 0))}</span></div>
-      <div class="chips">${ps.map(p => `<button class="chip${xiSet.has(p) ? " dark" : ""}" data-open="${p.idx}">${esc(p.name)}</button>`).join("")}</div></div>`).join("")}
+      <div class="chips">${ps.map(p => `<button class="chip fch${xiSet.has(p) ? " dark" : ""}" data-open="${p.idx}">${face(p, "xs")}${esc(p.name)}</button>`).join("")}</div></div>`).join("")}
     <p class="note">Escuro = está no time ideal. No Brasil, a partir de 6 meses do fim o jogador pode assinar com outro clube.</p></div>`;
   const pts = sq.filter(p => lv(p) != null).map(p => ({ x: Math.max(p.wage || 0, 1), y: lv(p), idx: p.idx, img: p.uid ? `/img/face/${p.uid}` : "", ini: initials(p.name),
     label: p.name, short: shortName(p.name), sub: `${p.age} anos · ${esc(posLbl(p, true))}${xiSet.has(p) ? " · titular" : " · reserva"}`, hl: 0 }));
@@ -597,11 +597,11 @@ function homeTeam() {
     <a class="hcard xi" href="#elenco"><span class="round sm corner" aria-hidden="true"><svg><use href="#i-arrow"/></svg></span>
       <span class="k">Time ideal · ${esc(fname)}</span><b class="v">${lvText(avg)}</b><span class="s">nível médio, de 1 a 20</span>${pitchXI(xi, true)}</a>
     ${card("#elenco", "Onde reforçar", w0 ? esc(SLOT_NAME[w0.g]) : "Equilibrado", w0 ? (w0.p ? `${esc(w0.p.name)} joga ${w0.r.pen >= 1 ? "improvisado" : "abaixo da média"}` : "vaga sem jogador") : "nenhuma vaga muito abaixo",
-      r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · índice ${Math.round(r.score)}</small></span></span>` : "")}
+      (w0 ? `<span class="hc-pt">${posPitch(VI_GRP[w0.g])}</span>` : "") + (r ? `<span class="hc-p">${face(r, "sm")}<span><b>${esc(r.name)}</b><small>${esc(r.club || "")} · índice ${Math.round(r.score)}</small></span></span>` : ""))}
     ${card("#treino", days != null && days <= 10 ? "Semana de jogo" : seasonOn() ? "Treino" : "Pré-temporada", units[0] ? esc(SESSION[units[0].tat][0]) : "–", units[0] ? `${esc(units[0].name)} é o ponto mais fraco (${lvText(units[0].v)})` : "",
-      `<span class="hc-tags">${[...new Set(units.slice(0, 2).map(u => u.tat))].map(t => `<span class="chip">${esc(SESSION[t] ? SESSION[t][0] : t)}</span>`).join("")}</span>`)}
+      unitBars(units))}
     ${card("#financas", `Folha ${moneyAdj()}`, moneyKpi(total * moneyK()), top ? `${esc(top.name)} leva ${Math.round(100 * (top.wage || 0) / (total || 1))}% da folha` : "",
-      `<span class="hc-bar">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).map(p => `<i style="flex:${p.wage || 0}" title="${esc(p.name)}"></i>`).join("")}<i class="rest" style="flex:${Math.max(0, total - sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).reduce((a, p) => a + (p.wage || 0), 0))}"></i></span>`)}
+      `<span class="hc-top">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 4).map(p => `<span title="${esc(p.name)}">${face(p, "sm")}<small>${Math.round(100 * (p.wage || 0) / (total || 1))}%</small></span>`).join("")}</span><span class="hc-bar">${sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).map(p => `<i style="flex:${p.wage || 0}" title="${esc(p.name)}"></i>`).join("")}<i class="rest" style="flex:${Math.max(0, total - sq.slice().sort((a, b) => (b.wage || 0) - (a.wage || 0)).slice(0, 5).reduce((a, p) => a + (p.wage || 0), 0))}"></i></span>`)}
     ${(() => {
       if (!sq.some(p => p.cond != null)) return S.players.length ? card("#datahub", "Data Hub", "Compare", "jogadores e times em gráficos de dispersão, com rosto e escudo") : "";
       const F = sq.map(p => fitOf(p, days)), ac = avgOf(F, "cond"), as = avgOf(F, "sharp"), out = F.filter(f => ["out", "hol"].includes(f.st)).length, back = F.filter(f => f.st === "back").length, warn = F.filter(f => ["rest", "tired", "risk"].includes(f.st)).length;

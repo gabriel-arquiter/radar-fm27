@@ -595,6 +595,7 @@ function render() {
   try { const lc = lancesFor(S.page); if (lc) { const t = v.querySelector(".subtabs") || v.querySelector(".hero"); if (t) t.insertAdjacentHTML("afterend", lc); } } catch (e) { console.warn("lances", e); }
   if (!S._foldHook) { S._foldHook = 1; document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-fold]")) { S.folds = S.folds || {}; S.folds[d.dataset.fold] = d.open; } }, true); }
   if (S.status.note) v.insertAdjacentHTML("afterbegin", `<div class="notice">${esc(S.status.note)}</div>`);
+  try { decorate(v); } catch (e) { console.warn("ícones", e); }
   requestAnimationFrame(declutter);
   requestAnimationFrame(fitPairs);
   requestAnimationFrame(navFade);
