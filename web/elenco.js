@@ -127,7 +127,8 @@ function bestXI(squad, fname, avail = false, penFn = null) {
 
 const lvColor = v => v == null ? "var(--line-2)" : v >= 14 ? "var(--green)" : v >= 12 ? "var(--lime)" : v >= 10 ? "var(--amber)" : "var(--red)";
 const lvText = v => v == null ? "–" : (+v).toFixed(1).replace(".", ",");
-const shortName = n => { const s = String(n || "").trim().split(/\s+/); return s.length > 1 && s.join(" ").length > 13 ? s[s.length - 1] : s.join(" "); };
+// nome curto: o último, com a partícula junto ("De Lucia", não "Lucia"); até 14 letras fica inteiro ("Carlos Alberto")
+const shortName = n => { const s = String(n || "").trim().split(/\s+/); return s.length > 1 && s.join(" ").length > 14 ? s.slice(s.length > 2 && /^(d[aeio]s?|del|della|van|von|el|al|la|le|san|são)$/i.test(s[s.length - 2]) ? -2 : -1).join(" ") : s.join(" "); };
 
 function squadPrepared() {
   const sq = S.squad || [];

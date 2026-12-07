@@ -199,7 +199,7 @@ public static class RadarOverlay
 
         var b = Div(); b.name = BoxName; var st = b.style;
         st.position = new StyleEnum<Position>(Position.Absolute); st.width = Px(Mathf.Min(400 * s, panelW * .4f));
-        if (m.Pos.StartsWith("b")) st.bottom = Px(110 * s); else st.top = Px(104 * s);
+        if (m.Pos.StartsWith("b")) st.bottom = Px(110 * s); else st.top = Px(128 * s);   // abaixo da caixa "Repetição" do FM
         st.backgroundColor = new StyleColor(new Color(.05f, .065f, .11f, 1f)); st.overflow = new StyleEnum<Overflow>(Overflow.Hidden);
         Round(st, 12 * s); st.borderLeftWidth = new StyleFloat(5 * s); st.borderLeftColor = new StyleColor(c);
         st.borderTopWidth = st.borderRightWidth = st.borderBottomWidth = new StyleFloat(Mathf.Max(1, s)); st.borderTopColor = st.borderRightColor = st.borderBottomColor = new StyleColor(new Color(.16f, .19f, .28f));

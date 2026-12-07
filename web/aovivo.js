@@ -18,6 +18,9 @@ function livePerson(uid, mine) {
   return pool.find(p => +p.uid === +uid) || null;
 }
 
+// lateral de origem jogando por dentro conta pelo que faz no jogo (posição média do FM): volante ou zagueiro
+const lvPlayed = (g, p, min) => g === "LAT" && min >= 10 && p.ax != null && p.ay != null && Math.abs(p.ax) < 8 ? (p.ay < -12 ? "ZAG" : "VOL") : g;
+
 // Tudo o que a tela precisa, calculado uma vez por leitura
 function liveModel(L) {
   const homeMine = L.isHomeTeamHuman !== false, k = homeMine ? "h" : "a", o = homeMine ? "a" : "h";
@@ -36,7 +39,7 @@ function liveModel(L) {
     const prevT = [...s].reverse().find(x => x.t != null && x.t >= 0);
     const rr = mine && p.uid != null && typeof ratingsOf === "function" ? ratingsOf(+p.uid).slice(-8).map(r => +r.rating).filter(x => x > 0) : [];
     const avg = rr.length >= 3 ? rr.reduce((a, b) => a + b, 0) / rr.length : null;
-    return { ...p, sq, avg, nAvg: rr.length, g: sq ? (sq.group || groupOf(sq.pos)) : null, onPitch, r10, drain, at60, lastTsi: prevT ? prevT.t : null,
+    return { ...p, sq, avg, nAvg: rr.length, g: lvPlayed(sq ? (sq.group || groupOf(sq.pos)) : null, p, min), onPitch, r10, drain, at60, lastTsi: prevT ? prevT.t : null,
       cameOn: p.subOn || p.inc === 1 ? (p.incMin || p.on || null) : null, wentOff: p.tsi === -1 && p.inc === 2 ? (p.incMin || null) : null };
   });
   const me = enrich(homeMine ? L.home || [] : L.away || [], true), them = enrich(homeMine ? L.away || [] : L.home || [], false);
@@ -54,13 +57,14 @@ function liveModel(L) {
   const d = key => now && ago ? Math.round(100 * ((now[key] || 0) - (ago[key] || 0))) / 100 : 0;
   const w10 = { myXg: d(k + "xg"), opXg: d(o + "xg"), mySh: d(k + "sh"), opSh: d(o + "sh") };
   const goals = [];
-  for (let i = 1; i < hist.length; i++) {
-    if ((hist[i][k + "s"] ?? 0) > (hist[i - 1][k + "s"] ?? 0)) goals.push({ m: hist[i].m, mine: true });
-    if ((hist[i][o + "s"] ?? 0) > (hist[i - 1][o + "s"] ?? 0)) goals.push({ m: hist[i].m, mine: false });
-  }
+  // cada gol no primeiro minuto em que o placar chegou a ele (na repetição o FM volta o placar e ele "acontece" de novo)
+  for (const [key, n, mine] of [[k + "s", gf, true], [o + "s", ga, false]]) for (let g = 1; g <= n; g++) { const h = hist.find(x => (x[key] ?? 0) >= g); if (h) goals.push({ m: h.m, mine }); }
+  goals.sort((a, b) => a.m - b.m);
   return { L, homeMine, k, o, hist, min, period, gf, ga, diff: gf - ga, me, them, w10, goals,
     pitch: me.filter(p => p.onPitch), bench: me.filter(p => !p.onPitch && !p.cameOn && !p.wentOff && !p.red),
     myXg: lvSum(me, "xg"), opXg: lvSum(them, "xg"), used: me.filter(p => p.cameOn).length,
+    // jogo resolvido a seu favor: só interessam poupar, lesão e cartão
+    done: (gf - ga >= 3 && min >= 55) || (gf - ga >= 2 && min >= 80),
     ft: period === "FullTime" || !!L.ended, ht: period === "HalfTime", oldDay: L._oldDay || null };
 }
 
@@ -74,15 +78,18 @@ function lvSubFor(M, p) {
 const lvSwap = (M, p) => { const s = lvSubFor(M, p); return s ? { how: `Substituições: ${lvName(p)} sai, ${esc(shortName(s.b.name))} entra`, who: `${esc(shortName(s.b.name))} (nível ${lvText(s.lv)} na posição, ${Math.round(s.b.cond ?? 100)}% de condição)` } : null; };
 
 // Decisões: cada candidata tem prioridade; a tela mostra as 3 maiores e o resto em "Outros sinais"
+// quem marca esse adversário: o do setor que joga do lado dele (a direita deles é a sua esquerda)
+const lvMarker = (M, t) => M.pitch.filter(p => p.g === (t.g === "CA" ? "ZAG" : t.g === "PON" ? "LAT" : "VOL"))
+  .sort((a, b) => t.ax != null && a.ax != null && b.ax != null ? Math.abs(a.ax + t.ax) - Math.abs(b.ax + t.ax) : (b.rating || 0) - (a.rating || 0)).filter(p => t.ax == null || p.ax == null || Math.abs(p.ax + t.ax) <= 14)[0];
 function liveDecisions(M) {
   const out = [], { min, diff, pitch, them, w10 } = M;
-  const add = (score, tone, title, how, why) => out.push({ score, tone, title, how, why });
+  const add = (score, tone, title, how, why, n) => out.push({ score, tone, title, how, why, n });
   if (M.ft) return out;
   for (const p of pitch) {
     const sw = lvSwap(M, p);
     if (p.injury) add(100, "risk", `Tirar ${lvName(p)}: lesionado`, sw ? sw.how : "Substituições (não há reserva da posição: improvise)", `Jogar lesionado agrava a lesão.${sw ? ` Entra ${sw.who}.` : ""}`);
     else if ((p.cond ?? 100) < 55) add(90, "risk", `Trocar ${lvName(p)}: esgotado (${Math.round(p.cond)}%)`, sw ? sw.how : "Substituições", `Abaixo de 55% o rendimento cai e o risco de lesão sobe.${sw ? ` Entra ${sw.who}.` : ""}`);
-    else if (p.at60 != null && p.at60 - min <= 12 && min >= 50) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
+    else if (p.at60 != null && p.at60 - min <= 12 && min >= 50 && min <= 84) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
     if (p.yellow && !p.red && LV_DEF.includes(p.g)) {
       const threat = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0] && ["CA", "PON", "MEI"].includes(t.g)).sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
       add(55 + (min >= 60 ? 10 : 0), "warn", `${lvName(p)} amarelado: tirar o risco`, `Instruções de Jogador de ${lvName(p)} → Desarme: Evitar Grandes Desarmes${sw ? `, ou ${sw.how.replace("Substituições: ", "")}` : ""}`, `Defensor com amarelo${threat ? ` contra ${lvName(threat)} (nota ${r1(threat.rating)})` : ""}: um carrinho e o time fica com 10.`);
@@ -92,7 +99,7 @@ function liveDecisions(M) {
       add(47, "warn", `${lvName(p)} abaixo do normal (${r1(p.rating)})`, sw ? sw.how : "Mude a função dele ou troque", `A média dele nos últimos ${p.nAvg} jogos é ${r1(p.avg)}: hoje está ${nf(p.avg - p.rating, 1)} abaixo.${sw ? ` Opção: ${sw.who}.` : ""}`);
   }
   // quem está por cima agora
-  if (min >= 15 && w10.opXg - w10.myXg >= 0.35) add(65, "risk", "Eles estão por cima nos últimos 10'", "Tácticas → Mentalidade um passo mais cautelosa, ou baixe a linha de pressão", `xG nos últimos 10': ${nf(w10.opXg, 2)} deles × ${nf(w10.myXg, 2)} seus; finalizações ${w10.opSh} × ${w10.mySh}.`);
+  if (min >= 15 && w10.opXg - w10.myXg >= 0.35) add(65, "risk", "Eles estão por cima nos últimos 10'", "Tácticas → Mentalidade um passo mais cautelosa, ou baixe a linha de pressão", `xG nos últimos 10': ${nf(w10.opXg, 2)} deles × ${nf(w10.myXg, 2)} seus; finalizações ${w10.opSh} × ${w10.mySh}.`, `xG deles ${x2(w10.opXg)}, seu ${x2(w10.myXg)}.`);
   else if (min >= 15 && w10.myXg - w10.opXg >= 0.35 && diff <= 0) add(35, "ok", "Você está por cima: não mexa", "Mantenha a tática; grito de incentivo se quiser", `xG nos últimos 10': ${nf(w10.myXg, 2)} × ${nf(w10.opXg, 2)}; finalizações ${w10.mySh} × ${w10.opSh}. O gol tende a sair.`);
   // placar e tempo
   const atk = M.bench.filter(b => b.sq && (b.g === "CA" || b.g === "PON" || b.g === "MEI")).sort((a, b) => (roleLevel(b.sq, b.g) ?? 0) - (roleLevel(a.sq, a.g) ?? 0))[0];
@@ -106,9 +113,7 @@ function liveDecisions(M) {
     add(42, "ok", `${lvName(t)} deles tem amarelo`, "Seu jogador mais driblador para cima dele (Fintar Mais)", "Ele não pode chegar forte: cada drible vira falta ou espaço.");
   const danger = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0]).map(t => ({ t, s: (t.xg || 0) * 3 + (t.kp || 0) * 0.5 + (t.chances || 0) * 0.5 + Math.max(0, (t.rating || 0) - 6.8) * 2 })).sort((a, b) => b.s - a.s)[0];
   if (danger && min >= 15 && danger.s >= 1.2) {
-    const mark = pitch.filter(p => p.g === (danger.t.g === "CA" ? "ZAG" : danger.t.g === "PON" ? "LAT" : "VOL"))
-      // quem joga do lado dele (a direita deles é a sua esquerda)
-      .sort((a, b) => danger.t.ax != null && a.ax != null && b.ax != null ? Math.abs(a.ax + danger.t.ax) - Math.abs(b.ax + danger.t.ax) : (b.rating || 0) - (a.rating || 0))[0];
+    const mark = lvMarker(M, danger.t);
     add(48, "warn", `Anular ${lvName(danger.t)}`, `Tácticas → Adversário → ${lvName(danger.t)}: Marcar sempre apertadamente e Pressionar sempre${mark ? ` (quem marca: ${lvName(mark)})` : ""}`, `Nota ${r1(danger.t.rating)}, xG ${nf(danger.t.xg || 0, 2)}, ${danger.t.kp || 0} passe${danger.t.kp === 1 ? "" : "s"} decisivo${danger.t.kp === 1 ? "" : "s"}, ${danger.t.chances || 0} chance${danger.t.chances === 1 ? "" : "s"} criada${danger.t.chances === 1 ? "" : "s"}.`);
   }
   if (M.ht) {
@@ -116,7 +121,8 @@ function liveDecisions(M) {
     add(80, "nt", "Preleção do intervalo", `Tom de ${talk}`, `Placar ${M.gf}×${M.ga}, xG ${x2(M.myXg)} × ${x2(M.opXg)}.`);
   }
   try { out.push(...liveInsights(M)); } catch (e) { console.warn("leituras", e); }
-  return out.sort((a, b) => b.score - a.score);
+  const keep = x => x.score >= 88 || ["poupar", "banco", "amarelos"].includes(x.id) || /^(Preparar a troca|Preleção)|amarelado/.test(x.title);
+  return (M.done ? out.filter(keep) : out).sort((a, b) => b.score - a.score);
 }
 
 // Plano de trocas: quem sai, quem entra e em que parada. Regra de jogo oficial: 5 trocas em 3 paradas,
@@ -193,6 +199,7 @@ function lvFlash(txt) {
   clearInterval(S._lvFl); const base = S._lvTitle || (S._lvTitle = document.title); let n = 0;
   S._lvFl = setInterval(() => { document.title = n++ % 2 ? base : `⚠ ${txt}`; if (n > 15 || document.hasFocus()) { clearInterval(S._lvFl); document.title = base; } }, 900);
 }
+const LV_OVER = "Eles estão por cima nos últimos";
 const lvKeyOf = t => String(t).replace(/<[^>]+>/g, "").replace(/[\d,.%'()×]+/g, "").trim();
 // Avisos no Windows: vão para a central de notificações (com o FM em tela cheia, o balão fica atrás do jogo)
 const LV_NTF = "radar.lvNotify";
@@ -249,12 +256,30 @@ function lvToggleOverlay() {
 // Várias telas do Radar abertas (janela, navegador, aba esquecida): cada aviso sai uma vez só, pela primeira que pedir
 const LV_ME = Math.random().toString(36).slice(2, 10);
 const radarClaim = (key, secs, who) => fetch(`/api/claim/${encodeURIComponent(String(key).replace(/\//g, "-")).slice(0, 200)}/${secs}/${who || Math.random().toString(36).slice(2, 10)}`, { cache: "no-store", headers: { "X-Radar": "1" } }).then(r => r.ok ? r.json() : null).then(r => !r || r.first !== false).catch(() => true);
+// jogador sem foto no pacote: vai o escudo do seu time
+const lvImg = async img => !/^face\./.test(img || "") || await fetch(`/img/face/${img.slice(5)}`).then(r => r.ok).catch(() => false) ? img : myClubUid() ? `club.${myClubUid()}` : "";
+// O placar do FM volta atrás durante a repetição do gol e zera por um instante na volta do intervalo. Vale o maior já visto;
+// só desce (gol anulado) se continuar menor depois de 2 minutos de jogo e 40 segundos de relógio. Devolve true enquanto não bate.
+function lvSettle(L) {
+  if (!L || L.matchHomeScore == null || L.matchAwayScore == null) return false;
+  if (L._raw) return L._replay;
+  const id = `${L.matchHomeTeamName}|${L.matchAwayTeamName}`, h = +L.matchHomeScore, a = +L.matchAwayScore, sec = s => String(s || "").split(":").reduce((x, y) => x * 60 + +y, 0);
+  let T = S._lvTop; if (!T || T.id !== id || (L.matchStatePeriod === "KickOff" && L.live)) T = S._lvTop = { id, h, a, off: 0, low: null };
+  L._raw = true; L._replay = false;
+  if (L.ended || L.matchStatePeriod === "FullTime") { if (h + a > 0) { T.h = h; T.a = a; } }
+  else if (h < T.h || a < T.a) {
+    const g = sec(L.matchTime), t = sec(L.at); T.low = T.low || { g, t };
+    if (g - T.low.g >= 120 && t - T.low.t >= 40) { T.h = h; T.a = a; T.off++; T.low = null; } else L._replay = true;
+  } else { T.h = h; T.a = a; T.low = null; }
+  L.matchHomeScore = T.h; L.matchAwayScore = T.a;
+  return L._replay;
+}
 async function lvRing(title, body, key, tone, img) {
   lvFlash(title); lvToast(title, body, tone);
-  // gol pode repetir o placar (anulado e marcado de novo); o resto não volta antes de 15 minutos
-  if (!await radarClaim(`${S._lvMatch}|${key}`, /^gol-/.test(key) ? 100 : /^(dica-|fim)/.test(key) ? 3600 : 900)) return;
+  // gol, leitura e apito saem uma vez por jogo (gol anulado e marcado de novo leva outra chave); o resto não volta antes de 15 minutos
+  if (!await radarClaim(`${S._lvMatch}|${key}`, /^(gol-|dica-|fim)/.test(key) ? 3600 : 900)) return;
   // um canal só: o cartão dentro do FM, com o som dele; o aviso do Windows e o som da página ficam para quando ele não aparece
-  const r = await lvOverlay(title, body, tone, img);
+  const r = await lvOverlay(title, body, tone, await lvImg(img));
   if (r && r.ok) return;
   lvNotify(title, body, key); if (lvSoundOn()) lvBeep();
 }
@@ -263,48 +288,70 @@ const lvTeamUid = (L, home) => Math.round(+(L[home ? "homeTeam.UniqueId" : "away
 const lvFaceIn = (M, title) => { const p = M.pitch.find(q => q.uid != null && lvName(q).length > 2 && title.includes(lvName(q))); return p ? `face.${Math.round(p.uid)}` : ""; };
 const lvPlain = t => String(t || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 function lvAlertFrom(L) {
+  const replay = lvSettle(L);
   if (/[?&]selftest=/.test(location.search)) return;
   // apito final: o resultado contra o que cada time criou
   if (L && (L.ended || L.matchStatePeriod === "FullTime")) {
     if (S._lvMatch !== `${L.matchHomeTeamName}|${L.matchAwayTeamName}` || S._lvEnd === S._lvMatch) return;
     S._lvEnd = S._lvMatch; const F = insFinal(liveModel(L)); lvRing(F.title, F.body, "fim", F.tone, F.img); return;
   }
-  if (!L || !L.live) return;
+  if (!L || !L.live || replay) return;
   const M = liveModel(L), all = liveDecisions(M), dec = all.filter(x => x.tone === "risk" || x.score >= 85), id = `${L.matchHomeTeamName}|${L.matchAwayTeamName}`;
-  const keys = dec.map(x => lvKeyOf(x.title)), top = all[0];
-  const tip = top ? ` Agora: ${lvPlain(top.title)}.` : "";
+  const keys = dec.map(x => lvKeyOf(x.title)), off = (S._lvTop || {}).off || 0;
   const st = { gf: M.gf, ga: M.ga, period: M.period, mood: M.hist.length < 3 ? 0 : (M.w10.myXg - M.w10.opXg <= -0.15 ? -1 : M.w10.myXg - M.w10.opXg >= 0.15 ? 1 : 0) };
-  if (S._lvMatch !== id) { S._lvMatch = id; S._lvEnd = null; S._lvSeen = new Set(keys); S._lvTipAt = M.min; S._lvSt = st; return; }
+  if (S._lvMatch !== id) { S._lvMatch = id; S._lvEnd = null; S._lvSeen = new Set(keys); S._lvTipAt = M.min; S._lvSt = st; S._lvConc = S._lvFoco = null; S._lvQuiet = 0; return; }
   const was = S._lvSt || st; S._lvSt = st;
   const mineHome = L.isHomeTeamHuman !== false, uidOf = h => { const u = lvTeamUid(L, h); return u ? `club.${u}` : ""; }, mine = uidOf(mineHome), opp = uidOf(!mineHome);
   const clock = L.matchTime ? `${L.matchTime} · ` : "";
   // gol: o seu e o deles
-  if (st.ga > was.ga) { lvRing(`Gol deles: ${st.gf}×${st.ga}`, `${clock}${st.gf < st.ga ? "Atrás no placar." : "Empataram."}${tip}`, `gol-op-${st.ga}`, "bad", opp); return; }
-  if (st.gf > was.gf) { lvRing(`Gol seu: ${st.gf}×${st.ga}`, `${clock}${st.gf > st.ga ? "À frente." : "Empatou."}${tip}`, `gol-me-${st.gf}`, "good", mine); return; }
+  const d = st.gf - st.ga, gl = n => n === 1 ? "um gol" : `${n} gols`;
+  if (st.ga > was.ga || st.gf > was.gf) S._lvQuiet = Date.now() + 25000;
+  if (st.ga > was.ga) {
+    S._lvConc = { ga: st.ga, min: M.min, g: new Map(M.them.map(t => [t.uid, [t.goals || 0, t.assists || 0]])) };
+    lvRing(`Gol deles: ${st.gf}×${st.ga}`, `${clock}${d > 0 ? `Você segue na frente por ${gl(d)}.` : d < 0 ? `Atrás por ${gl(-d)}.` : "Empataram."}`, `gol-op-${st.ga}-${off}`, "bad", opp); return;
+  }
+  if (st.gf > was.gf) { lvRing(`Gol seu: ${st.gf}×${st.ga}`, `${clock}${d > 1 ? `${d} gols de vantagem.` : d === 1 ? "À frente." : d === 0 ? "Empatou." : `Faltam ${gl(-d)} para empatar.`}`, `gol-me-${st.gf}-${off}`, "good", mine); return; }
+  // quem fez o gol deles só entra nos dados depois da repetição: aí vem quem foi e como anular
+  const C = S._lvConc;
+  if (C && Date.now() >= (S._lvQuiet || 0) - 15000) {
+    const up = i => M.them.find(t => +[t.goals, t.assists][i] > (C.g.get(t.uid) || [0, 0])[i]), who = up(0), ass = up(1);
+    if (who || M.min - C.min > 5) S._lvConc = null;
+    if (who && lvTipsOn() && !M.done && !M.ht && who.onPitch) {
+      const nm = lvPlain(lvName(who)), mk = lvMarker(M, who);
+      [`Anular ${nm}`, `adv ${nm}`].forEach(k => S._lvSeen.add(k)); S._lvTipAt = M.min;
+      lvRing(`Quem marcou: ${nm}`, `Adversário → ${nm}: Marcar sempre apertadamente.${mk ? ` Quem marca: ${lvPlain(lvName(mk))}.` : ""}${ass ? ` Passe de ${lvPlain(lvName(ass))}.` : ""}`, `dica-gol-${C.ga}-${off}`, "info", opp); return;
+    }
+  }
   // intervalo: as duas decisões mais fortes
   if (st.period === "HalfTime" && was.period !== "HalfTime") { lvRing(`Intervalo: ${st.gf}×${st.ga}`, `xG ${x2(M.myXg)} × ${x2(M.opXg)}. ${all.filter(x => x.title !== "Preleção do intervalo").slice(0, 3).map(x => lvPlain(x.title)).join(" · ") || "Nada urgente para mudar."}`, "intervalo", "info", mine); return; }
   // decisão urgente nova
   const fresh = dec.filter((x, i) => !S._lvSeen.has(keys[i])); keys.forEach(k => S._lvSeen.add(k));
-  if (fresh.length) { lvRing(lvPlain(fresh[0].title), `${clock}${lvPlain(fresh[0].how || fresh[0].why || "")}`.slice(0, 180), lvKeyOf(fresh[0].title), "bad", lvFaceIn(M, fresh[0].title) || mine); return; }
+  if (fresh.length) { lvRing(lvPlain(fresh[0].title), lvTipBody(fresh[0]), lvKeyOf(fresh[0].title), "bad", lvFaceIn(M, fresh[0].title) || mine); return; }
   // o jogo virou: eles passaram a mandar nos últimos 10 minutos
-  if (st.mood === -1 && was.mood !== -1) { lvRing("Eles estão por cima", `${clock}Últimos 10 minutos com o adversário criando mais.${tip}`, "mood", "bad", opp); return; }
+  if (st.mood === -1 && was.mood !== -1 && !M.done && M.min < 88 && Date.now() >= (S._lvQuiet || 0) && !S._lvSeen.has(LV_OVER)) { S._lvSeen.add(LV_OVER); lvRing("Eles estão por cima", `Últimos 10 minutos: xG deles ${x2(M.w10.opXg)}, seu ${x2(M.w10.myXg)}.`, "mood", "bad", opp); return; }
   lvTips(M, all, clock, mine);
 }
 // Leituras do auxiliar e do analista: uma de cada vez, com folga de 3 minutos de jogo e 16 segundos de relógio
 // (vale para todas as telas abertas). Cada leitura avisa uma vez por jogo.
 const LV_TIPS = "radar.lvTips", lvTipsOn = () => localStorage.getItem(LV_TIPS) !== "0";
+// texto do cartão: a ação com o número que a sustenta; quando a ação é não mexer, vale o porquê
+function lvTipBody(x) {
+  const how = lvPlain(x.how || ""), why = lvPlain(x.why || ""), by = x.by ? `${x.by}: ` : "", n = lvPlain(x.n || "");
+  const t = !how || /^(Mantenha|Siga|Não )/.test(how) ? `${why}${how && why.length + how.length < 112 ? ` ${how}.` : ""}` : `${how}.${n && how.length + n.length < 116 ? ` ${n}` : ""}`;
+  return `${by}${t}`.slice(0, 180);
+}
 const lvTipKey = x => x.id || lvKeyOf(x.title);
 // o mesmo adversário não rende dois avisos seguidos por motivos parecidos
 const lvTipOpp = x => { const m = /Adversário → ([^:]+):/.exec(x.how || ""); return m ? `adv ${m[1]}` : ""; };
 async function lvTips(M, all, clock, mine) {
-  if (!lvTipsOn() || M.ht || S._lvTipBusy || M.min - (S._lvTipAt ?? 0) < 3) return;
+  if (!lvTipsOn() || M.ht || M.min >= 88 || S._lvTipBusy || Date.now() < (S._lvQuiet || 0) || M.min - (S._lvTipAt ?? 0) < 3) return;
   const x = all.filter(x => x.score >= 40 && !S._lvSeen.has(lvTipKey(x)) && !S._lvSeen.has(lvKeyOf(x.title)) && !S._lvSeen.has(lvTipOpp(x) || "-"))[0]; if (!x) return;
   S._lvTipBusy = 1;
   try {
     if (!await radarClaim(`${S._lvMatch}|folga`, 16)) return;
     S._lvSeen.add(lvTipKey(x)); S._lvSeen.add(lvKeyOf(x.title)); if (lvTipOpp(x)) S._lvSeen.add(lvTipOpp(x));
-    S._lvTipAt = M.min;
-    await lvRing(lvPlain(x.title), `${clock}${x.by ? `${x.by}: ` : ""}${lvPlain(x.how || x.why || "")}`.slice(0, 180), `dica-${lvTipKey(x)}`, x.tone === "ok" ? "good" : x.tone === "risk" ? "bad" : "info", lvFaceIn(M, x.title) || mine);
+    S._lvTipAt = M.min; if (x.side) S._lvFoco = x.side;
+    await lvRing(lvPlain(x.title), lvTipBody(x), `dica-${lvTipKey(x)}`, x.tone === "ok" ? "good" : x.tone === "risk" ? "bad" : "info", lvFaceIn(M, x.title) || mine);
   } finally { S._lvTipBusy = 0; }
 }
 
@@ -494,10 +541,11 @@ function pageLive() {
     ${liveChart(M)}
     ${M.ft ? "" : `<div class="lv-w10"><span><small>xG nos últimos 10'</small><b>${nf(M.w10.myXg, 2)} × ${nf(M.w10.opXg, 2)}</b></span><span><small>Finalizações nos últimos 10'</small><b>${M.w10.mySh} × ${M.w10.opSh}</b></span></div>`}</div>`;
   const watch = M.pitch.filter(p => p.at60 || (p.cond ?? 100) < 70 || p.yellow || (p.r10 != null && p.r10 <= -0.2)).sort((a, b) => (a.at60 || 999) - (b.at60 || 999) || (a.cond ?? 100) - (b.cond ?? 100)).slice(0, 6);
-  const pitchHtml = livePitch(M);
+  const pitchHtml = livePitch(M), newIn = !M.ft && lvAvgLayout(M) ? M.pitch.filter(p => p.ax == null || p.ay == null) : [];
   const pitchCard = `<div class="card-plain lv-pc"><div class="xi-top"><h2 class="card-title">Seu time em campo</h2><span class="muted">${lvAvgLayout(M) ? "pela posição média no jogo" : "pelas vagas da escalação"} · anel = condição · número = nota</span></div>
     ${pitchHtml || `<p class="note">Leia a tática em Elenco → Sua tática no FM para ver o time no campo com as posições do FM.</p>`}
     ${pitchHtml && !lvAvgLayout(M) ? `<p class="note">Cada um aparece na vaga da escalação. A posição média de cada jogador no jogo, lida do FM, aparece aqui depois de reabrir o FM com esta versão.</p>` : ""}
+    ${newIn.length ? `<p class="note">Também em campo: ${newIn.map(p => `<b>${lvName(p)}</b>`).join(" e ")}. ${newIn.length > 1 ? "Aparecem" : "Aparece"} no campo quando o FM medir a posição.</p>` : ""}
     ${watch.length && !M.ft ? `<div class="lv-watch"><small>De olho</small>${watch.map(p => `<span class="lv-wch"><b>${lvName(p)}</b> ${Math.round(p.cond ?? 0)}%${p.at60 ? ` → 60% aos ${p.at60}'` : ""}${p.r10 != null && p.r10 <= -0.2 ? ` · nota ${nf(p.r10, 1)} em 10'` : ""}${p.yellow ? " · amarelo" : ""}</span>`).join("")}</div>` : ""}</div>`;
   const oppThreat = M.them.filter(t => t.onPitch && t.g !== "GOL" && t !== M.them[0]).sort((a, b) => ((b.xg || 0) * 3 + (b.kp || 0) * 0.5 + (b.rating || 0) / 3) - ((a.xg || 0) * 3 + (a.kp || 0) * 0.5 + (a.rating || 0) / 3)).slice(0, 3);
   const oppWeak = M.them.filter(t => t.onPitch && LV_DEF.includes(t.g) && ((t.cond ?? 100) < 70 || t.yellow)).slice(0, 3);
@@ -505,8 +553,8 @@ function pageLive() {
     <h3 class="sub-title">Mais perigosos</h3>${oppThreat.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>nota ${t.rating ? r1(t.rating) : "–"} · xG ${nf(t.xg || 0, 2)} · ${t.kp || 0} passe${t.kp === 1 ? "" : "s"} decisivo${t.kp === 1 ? "" : "s"} · ${t.chances || 0} chance${t.chances === 1 ? "" : "s"}</span></div>`).join("")}
     <h3 class="sub-title">Onde atacar</h3>${oppWeak.length ? oppWeak.map(t => `<div class="lv-o"><b>${lvName(t)}</b><span>${esc((PROFILES[t.g] || {}).short || "")} · ${Math.round(t.cond ?? 0)}%${t.yellow ? " · amarelo" : ""}</span></div>`).join("") : `<p class="note">${M.ft ? "Nenhum defensor deles terminou cansado ou amarelado." : "Nenhum defensor deles cansado ou amarelado ainda."}</p>`}</div>`;
   const sndBtn = M.ft ? "" : `<div class="lv-btns"><a class="btn sm lv-hudbtn" href="#painel">Abrir painel</a>${lvAlertBtns()}</div>`;
-  // sem troca a planejar, as decisões ocupam a linha toda e o plano vira uma faixa curta (nada de cartão vazio ao lado)
-  const plan = lvPlanCard(M), slim = !M.ft && !lvSubPlan(M).groups.length, bench = lvBenchCard(M);
+  // com pouca ou nenhuma troca a planejar, as decisões ocupam a linha toda e o plano vira uma faixa curta (nada de cartão vazio ao lado)
+  const plan = lvPlanCard(M), slim = !M.ft && lvSubPlan(M).groups.reduce((a, g) => a + g.rows.length, 0) <= Math.min(2, Math.max(0, main.length - 1)), bench = lvBenchCard(M);
   return `<section class="hero lv-hero"><div>${hero("aovivo", M.oldDay ? `Último jogo, de ${fmtD(M.oldDay).slice(0, 5)}. O resumo fica aqui até a próxima partida.` : M.ft ? "Jogo encerrado. O resumo fica aqui até a próxima partida." : "Atualiza a cada 2 segundos. Gol, intervalo, urgências e as leituras do auxiliar e do analista viram aviso grande nesta janela, com som se ligado.")}</div>${sndBtn}</section>
     ${bar}
     ${M.ft ? `<div class="lv-row">${decHtml}</div><div class="lv-grid b">${pitchCard}<div class="stack">${chart}${oppCard}</div></div>`
