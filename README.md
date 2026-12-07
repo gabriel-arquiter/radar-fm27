@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **07/12/2026** · **v2.33.1** 🪟 **O FM vem para a frente.** Ao clicar em Abrir no FM, a janela do jogo passa na frente das outras. Antes o perfil abria, mas o jogo continuava atrás.
 - **07/12/2026** · **v2.33.0** 🔗 **Abrir no FM.** Um clique no Radar abre o perfil do jogador dentro do Football Manager (cartões do "Radar vê", ficha e cartões de jogador). Só mostra a tela, não muda nada no save; a seta de voltar do FM devolve você à tela anterior. Durante uma partida ele não abre.
 - **07/12/2026** · **v2.32.3** ⚽ **Véspera de jogo com preparação de jogo.** Quando as sessões de bola parada da semana já estavam usadas, o plano do mês punha trabalho com posse na véspera. Agora entra outra sessão de preparação.
 - **07/12/2026** · **v2.32.2** 📆 **Virada do dia mais segura no treino automático.** Logo depois de avançar um dia, com a tabela ainda sendo relida, o Radar podia imaginar um jogo no dia errado e montar a semana em volta dele. Agora ele segue os jogos do calendário do FM e espera a tabela chegar.

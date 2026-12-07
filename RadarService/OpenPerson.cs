@@ -62,9 +62,36 @@ public static class OpenPerson
         Front(); return true;
     }
 
-    // traz o FM para a frente se estiver minimizado ou atrás do navegador (o Windows pode só piscar o ícone)
+    // Traz o FM para a frente. O Windows só deixa quem está em primeiro plano trocar de janela (senão pisca o ícone),
+    // então o pedido é feito em nome da janela atual, numa thread à parte, para nunca segurar a do jogo.
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
-    static void Front() { try { var h = Process.GetCurrentProcess().MainWindowHandle; if (h == IntPtr.Zero) return; if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); } catch { } }
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    static IntPtr win;
+    static IntPtr Window()
+    {
+        // a janela do jogo, não a do console do BepInEx
+        if (win == IntPtr.Zero) win = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "UnityWndClass", null);
+        for (var h = win; h != IntPtr.Zero; h = FindWindowEx(IntPtr.Zero, h, "UnityWndClass", null)) { GetWindowThreadProcessId(h, out var pid); if (pid == (uint)Environment.ProcessId) return win = h; }
+        return win = IntPtr.Zero;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
+    static void Front() => new Thread(() =>
+    {
+        try
+        {
+            var h = Window(); if (h == IntPtr.Zero) return;
+            if (IsIconic(h)) ShowWindowAsync(h, 9);
+            var f = GetForegroundWindow(); if (f == h) return;
+            uint me = GetCurrentThreadId(), other = f == IntPtr.Zero ? 0 : GetWindowThreadProcessId(f, out _);
+            bool on = other != 0 && other != me && AttachThreadInput(me, other, true);
+            try { BringWindowToTop(h); SetForegroundWindow(h); } finally { if (on) AttachThreadInput(me, other, false); }
+        }
+        catch { }
+    }) { IsBackground = true }.Start();
 }
