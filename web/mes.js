@@ -129,7 +129,10 @@ async function tmApply(wk, auto = false) {
   if (!await tmRead()) { S.tmRun = auto ? null : { state: "erro", msg: "O FM não entregou o calendário de treino agora. Tente de novo em instantes." }; render(); return; }
   S.tmMem = await getJson("/api/kv/treino").catch(() => S.tmMem || {});
   const today = isoDay(gameDay());
-  const P = tmPlan(), rows = P ? tmDiff(P) : [], weeks = tmWeeks(rows), re = tmBack(today), before = S.trainCal, fresh = weeks.filter(w => w.rows.every(r => r.known) && (tmNew(w) || (re && re.has(w.k))));
+  // a tabela ainda não tem o próximo jogo que o calendário do FM mostra (o elenco está sendo relido): espera até 5 minutos
+  const g1 = Object.keys(S.trainCal || {}).filter(d => d > today && calGame(S.trainCal[d])).sort()[0];
+  if (auto && g1 && !((S.league || {}).fixtures || []).some(f => f.day === g1) && Date.now() - S._calmAt < 300000) { S.tmRun = null; render(); return; }
+  const P = tmPlan(), rows = P ? tmDiff(P) : [], weeks = tmWeeks(rows), re = tmBack(today), before = S.trainCal, fresh = weeks.filter(w => w.rows.every(r => r.known && (!r.m.game || r.m.i === 0 || calGame(tmInFm(r.m.iso, r.m.i)))) && (tmNew(w) || (re && re.has(w.k))));
   const list = (auto ? fresh.flatMap(w => tmListOf(w.rows).filter(c => !tmMine(c, w, re))) : tmListOf(rows, wk));
   S.tmRun = null;
   if (!auto) { if (list.length) S.tmConfirm = { list, before, weeks: weeks.filter(w => (!wk || w.k === wk) && w.rows.every(r => r.known)).map(w => w.k) }; else S.tmRun = { state: "concluído", done: 0 }; render(); return; }

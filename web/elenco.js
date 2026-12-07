@@ -300,6 +300,9 @@ function daysToMatch(nx) {
   const f = ((S.league || {}).fixtures || []).filter(f => f.day && nx && nx.opponent && (f.home === nx.opponent || f.away === nx.opponent) && (f.home === club || f.away === club))
     .map(f => Math.round((fromIso(f.day) - g) / 864e5)).filter(d => d >= 0).sort((a, b) => a - b)[0];
   if (f != null) return f;
+  // sem a tabela (ainda sendo relida): o primeiro jogo no calendário de treino do FM. O texto "Em 11 dias" pode ser de ontem
+  const c = Object.entries(S.trainCal || {}).filter(([, ss]) => calGame(ss)).map(([d]) => Math.round((fromIso(d) - g) / 864e5)).filter(d => d > 0 || (d === 0 && /hoje/i.test(nx.when || ""))).sort((a, b) => a - b)[0];
+  if (c != null && nx && nx.opponent) return c;
   const w = String(nx.when || "").toLowerCase();
   if (/hoje/.test(w)) return 0;
   if (/amanh/.test(w)) return 1;
@@ -392,7 +395,7 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
   for (const x of fx) { const k = dayOf(x.f.day); if (k != null) games.set(k, { t: x.friendly ? "Amistoso" : "Jogo", fr: x.friendly, x }); }
   // no calendário do FM, o horário do jogo vem sem sessão
   for (const [iso, ss] of Object.entries(S.trainCal || {})) { const k = dayOf(iso); if (k != null && !games.has(k) && calGame(ss)) games.set(k, { t: "Jogo" }); }
-  if (mode === "match" && days != null && !games.has(days)) games.set(days, { t: "Jogo" });
+  if (mode === "match" && days != null && !games.has(days) && !((S.trainCal || {})[isoDay(dateAt(days))] || []).some(Boolean)) games.set(days, { t: "Jogo" });
   for (const m of S.matches || []) { const k = dayOf(m.day); if (k != null && k <= 0) games.set(k, { t: "Jogo", fr: isFriendly(m.comp), done: true }); }
   const order = [...games.keys()].sort((a, b) => a - b), first = order.find(k => k >= 0 && !games.get(k).done), lastKnown = order[order.length - 1];
   // preparação de cada jogo: do próximo, a leitura completa; dos seguintes, o jeito de jogar escolhido ou sugerido
