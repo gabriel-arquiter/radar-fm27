@@ -143,7 +143,7 @@ public class Engine
         Live ??= new LiveReader(fm);
         try { Live.Tick(); } catch { }
         IndivTrain.Tick(fm, Live?.Result is { } inl && inl.TryGetValue("live", out var inv) && inv is true);
-        { var was = TrainApply.State; TrainApply.Tick(); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
+        { var was = TrainApply.State; TrainApply.Tick(fm, Live?.Result is { } tnl && tnl.TryGetValue("live", out var tnv) && tnv is true); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }
         if (UiActionRequested != null)
         {

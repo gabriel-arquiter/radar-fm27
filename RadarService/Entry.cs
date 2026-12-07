@@ -62,6 +62,7 @@ public static class Entry
             try { engine.Cleanup(); } catch { }
             try { RadarFM.RadarOverlay.Cleanup(); } catch { }
             harmony.UnpatchSelf();
+            engine = null; server = null;   // solta a base de jogadores: a versão nova carrega a dela
             return;
         }
         try { RadarFM.RadarOverlay.Tick(); } catch { }

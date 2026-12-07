@@ -221,7 +221,7 @@ async function poll() {
     // Radar atualizado (arquivos da página mudaram): recarrega para não ficar com a versão velha
     if (st.webv) { if (S.webv && st.webv !== S.webv && !document.querySelector("input:focus")) { location.reload(); return; } S.webv = st.webv; }
     if (!was) render();
-    try { if (!/[?&]selftest=/.test(location.search)) { tmAutoTick(); indTick().catch(() => {}); } } catch (e) { console.warn("treino automático", e); }
+    try { if (!/[?&]selftest=/.test(location.search)) { tmAutoTick().catch(() => {}); indTick().catch(() => {}); } } catch (e) { console.warn("treino automático", e); }
     const revChanged = st.rev != null && st.rev !== S.rev && st.phase === "pronto";
     if (S.loadedAt < 0 || (st.phase === "pronto" && grew !== 0) || grew > 8000 || revChanged) { S.rev = st.rev; S.squadRev = st.squadRev; await loadData(); }
     // elenco relido (novo dia no jogo): recarrega só elenco e adversário
@@ -239,7 +239,7 @@ async function poll() {
       if (!first) { S.matches = cleanMatches(await getJson("/api/matches").catch(() => S.matches)); if (S.mt) S.mt.i = 0; render(); }
     }
   } catch {
-    const was = S.online; S.online = false; const first = !S.polled; S.polled = true; renderLive();
+    const was = S.online; S.online = false; S._calmDay = null; const first = !S.polled; S.polled = true; renderLive();
     if (first) render();
     if (was) render();
   }
@@ -1099,7 +1099,7 @@ function init() {
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
     if (tmClick(t) || indClick(t) || olClick(t)) return;
-    if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?`)) tmUndo(); return; }
+    if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvovl]")) { lvToggleOverlay(); return; }
     if (t.closest("[data-lvpos]")) { const K = Object.keys(LV_CORNER); localStorage.setItem(LV_POS, K[(K.indexOf(lvPos()) + 1) % K.length]); lvTest(); render(); return; }

@@ -133,7 +133,7 @@ async function indRun(undo = false) {
 }
 const indSq = () => (S.squad || []).map(p => p.uid).sort().join("").split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 async function indTick() {
-  if (indBusy() || S.status.live || S.status.phase !== "pronto" || !(S.squad || []).length || !S.tactic || Date.now() < (S.indNext || 0)) return;
+  if (indBusy() || S.status.live || S.status.phase !== "pronto" || !(S.squad || []).length || !S.tactic || tmBusy() || !saveCalm() || Date.now() < (S.indNext || 0)) return;
   if (!S.indMem) { S.indNext = Date.now() + 8000; S.indMem = await getJson("/api/kv/indiv").catch(() => null); if (S.page === "treino") render(); return; }
   const a = S.indMem.auto || {};
   if (indOn() && (a.day !== S.status.gameDate || a.sq !== indSq())) indRun();

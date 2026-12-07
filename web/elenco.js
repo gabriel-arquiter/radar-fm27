@@ -443,7 +443,17 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
     // duas sessões iguais no mesmo dia não rendem em dobro: troca a segunda por posse
     if (ss[0] === ss[1] && ss[0] !== "Rest") ss = [ss[0], "Possession Ball Work", ss[2]];
     if (ss[2] !== "Rest" && ss[2] === ss[1]) ss = [ss[0], ss[1], "Individual Development"];
-    out.push([lab(i, tag), ss, { i, iso: isoDay(dd), md, tag, game: G || null, w }]);
+    out.push([lab(i, tag), ss, { i, iso: isoDay(dd), md, tag, game: G || null, w, next: nextK === first && nextK != null }]);
+  }
+  // preparação de jogo: o FM aceita cada sessão uma vez só entre um jogo e outro (contando o que já foi treinado)
+  const isPrep = x => (SESSION[x] || [])[1] === "jogo", lastG = order.filter(k => k < 0).pop() ?? -7, used = new Set();
+  for (const [iso, ss] of Object.entries(S.trainCal || {})) { const k = dayOf(iso); if (k != null && k <= 0 && k > lastG) for (const x of ss) if (x && isPrep(tmKey(x))) used.add(tmKey(x)); }
+  if (games.has(0)) used.clear();
+  for (const r of out) {
+    if (r[2].game) { used.clear(); continue; }
+    if (r[2].i === 0) continue;
+    const P = prepOf(order.find(k => k >= r[2].i));
+    r[1] = r[1].map((x, j) => { if (!isPrep(x)) return x; const y = !used.has(x) ? x : x === "Penalties" ? "Rest" : [...P, "Corners", "Free Kicks"].find(z => isPrep(z) && !used.has(z) && !r[1].includes(z)) || (j ? "Rest" : "Possession Ball Work"); used.add(y); return y; });
   }
   return out;
 }

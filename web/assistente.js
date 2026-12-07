@@ -148,6 +148,7 @@ function alertsCard() {
 }
 // trocas até domingo, pela mesma conta do Treino
 function trainingSwapCount() {
+  if (tmAutoOn()) return 0;   // no automático, o que sobra é escolha de quem joga ou recusa do FM
   const P = tmPlan(7); if (!P) return 0;
   const end = tmMonday(gameDay()); end.setDate(end.getDate() + 7);
   return tmListOf(tmDiff(P).filter(r => r.date < end)).length;
