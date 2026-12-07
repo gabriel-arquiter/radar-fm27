@@ -57,8 +57,14 @@ function indWant(row, p, tac, top) {
   return W;
 }
 
+// save recarregado sem os ajustes do Radar: quase tudo o que ele trocou está como era antes. Isso não é escolha sua
+function indBack(rows, mem) {
+  const L = rows.flatMap(r => { const M = mem[r.uid] || {}; const b = M.b || M.u || {}; return IND_F.filter(f => r[f] && b[f] != null && b[f] !== (M.f || {})[f]).map(f => indKey(r, f) === b[f]); });
+  return L.length > 2 && L.filter(Boolean).length >= L.length * 0.9;
+}
 // Compara com o FM: o que muda, e o que fica porque foi escolha sua
 function indPlan(rows, mem) {
+  const re = (mem.auto || {}).re || indBack(rows, mem);
   const tac = (((S.tactic || {}).tactic) || {}).players || [], sq = squadPrepared(), top = Math.max(0, ...sq.map(p => p.minutes || 0));
   return rows.map(row => {
     const p = sq.find(x => String(x.uid) === row.uid); if (!p || IND_F.some(f => !row[f] || !row[f].k)) return null;
@@ -67,7 +73,7 @@ function indPlan(rows, mem) {
       const now = indKey(row, f), w = W[f];
       // mudou depois que o Radar aplicou: foi você. Na primeira vez, intensidade fora do Automático também é escolha sua
       if (f0[f] != null ? f0[f] !== now : f === "intensity" && now !== "-1") man.add(f);
-      if (w && w[0] === now) man.delete(f);
+      if ((w && w[0] === now) || (re && (M.b || M.u || {})[f] === now && f0[f] !== now)) man.delete(f);
       F[f] = { now, want: w && row[f].can ? w[0] : now, why: w ? w[1] : "", top: w && w[2], man: man.has(f) };
       F[f].chg = !F[f].man && F[f].want !== now;
     }
@@ -115,17 +121,18 @@ async function indRun(undo = false) {
     // o "Desfazer" é guardado antes de mandar: se o FM ou o Radar fechar no meio, ele não se perde
     const day = S.status.gameDate;
     if (!undo && jobs.length) {
-      for (const uid of new Set(jobs.map(j => j.uid))) { const o = mem[uid] || {}, u = o.ud === day ? { ...o.u } : {}; for (const j of jobs) if (j.uid === uid && u[j.f] == null) u[j.f] = j.was; mem[uid] = { ...o, u, ud: day }; await indKv(uid, mem[uid]); }
-      mem.auto = { ...(mem.auto || {}), ud: day }; await indKv("auto", mem.auto);
+      for (const uid of new Set(jobs.map(j => j.uid))) { const o = mem[uid] || {}, u = o.ud === day ? { ...o.u } : {}, b = { ...(o.b || o.u) }; for (const j of jobs) if (j.uid === uid) { if (u[j.f] == null) u[j.f] = j.was; b[j.f] = j.was; } mem[uid] = { ...o, u, b, ud: day }; await indKv(uid, mem[uid]); }
+      mem.auto = { ...(mem.auto || {}), ud: day, re: (mem.auto || {}).re || indBack(rows0, mem) ? 1 : 0 }; await indKv("auto", mem.auto);
     }
     const ok = jobs.length ? await indSend(jobs) : [];
     for (const x of plan) {
-      const uid = x.row.uid, o = mem[uid] || {}, mine = ok.filter(j => j.uid === uid), n = { f: { ...(o.f || {}) }, m: IND_F.filter(f => x.F[f].man), u: undo ? {} : o.u || {}, ud: o.ud };
+      const uid = x.row.uid, o = mem[uid] || {}, mine = ok.filter(j => j.uid === uid), n = { f: { ...(o.f || {}) }, m: IND_F.filter(f => x.F[f].man), u: undo ? {} : o.u || {}, b: undo ? {} : o.b || o.u || {}, ud: o.ud };
       for (const f of IND_F) if (!x.F[f].man) n.f[f] = x.F[f].now;
       for (const j of mine) n.f[j.f] = j.k;
       if (JSON.stringify(n) !== JSON.stringify(o)) { mem[uid] = n; await indKv(uid, n); }
     }
-    mem.auto = { ...(mem.auto || {}), ...(undo ? { on: 0 } : {}), day: S.status.gameDate, sq: indSq(), at: S.indAt, n: ok.length, bad: jobs.length - ok.length }; await indKv("auto", mem.auto);
+    S.indSeen = Date.now(); const A0 = mem.auto || {}, idle = !jobs.length && A0.day === day;
+    mem.auto = { ...A0, re: 0, ...(undo ? { on: 0 } : {}), day, sq: indSq(), at: S.indAt, n: idle ? A0.n : ok.length, bad: idle ? A0.bad : jobs.length - ok.length }; await indKv("auto", mem.auto);
     const big = ok.filter(j => j.f !== "intensity");
     if (!undo && big.length) lvOverlay("Treino individual ajustado", `${new Set(big.map(j => j.uid)).size} jogadores: foco e funções da sua tática.`, "good", myClubUid() ? `club.${myClubUid()}` : "");
   } catch (e) { console.warn("treino individual", e); S.indErr = "Algo falhou ao ajustar o treino individual."; }
@@ -136,7 +143,7 @@ async function indTick() {
   if (indBusy() || S.status.live || S.status.phase !== "pronto" || !(S.squad || []).length || !S.tactic || tmBusy() || !saveCalm() || Date.now() < (S.indNext || 0)) return;
   if (!S.indMem) { S.indNext = Date.now() + 8000; S.indMem = await getJson("/api/kv/indiv").catch(() => null); if (S.page === "treino") render(); return; }
   const a = S.indMem.auto || {};
-  if (indOn() && (a.day !== S.status.gameDate || a.sq !== indSq())) indRun();
+  if (indOn() && (Date.now() - (S.indSeen || 0) > 600000 || a.day !== S.status.gameDate || a.sq !== indSq())) indRun();
   else if (S.page === "treino" && (!S.ind || S.indSave !== S.status.gameDate)) { S.indNext = Date.now() + 30000; if (await indRead()) render(); }
 }
 

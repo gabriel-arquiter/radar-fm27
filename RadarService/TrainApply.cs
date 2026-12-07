@@ -32,10 +32,10 @@ public static class TrainApply
     public static volatile string Request;      // "aaaa-mm-dd.slot.Nome|..."
     public static volatile string State = "parado", ReadState = "parado";
     public static volatile bool ReadRequested, StopRequested;
-    static long runId, readId;
+    static long runId, readId; static double peak;
     static Dictionary<string, string[]> cal = new(); static string[] locked = Array.Empty<string>(); static string calAt = "", readErr = "";
 
-    public static object Status() { lock (log) return new { state = State, id = runId, total, done, skipped, failed, log = log.ToArray(), cal, locked, calAt, read = ReadState, readId, readErr }; }
+    public static object Status() { lock (log) return new { state = State, id = runId, total, done, skipped, failed, log = log.ToArray(), cal, locked, calAt, read = ReadState, readId, readErr, peakMs = Math.Round(peak, 1) }; }
     static void Log(string s) { lock (log) log.Add(s); }
     public static bool Busy => State == "aplicando" || ReadState == "lendo";
 
@@ -89,7 +89,7 @@ public static class TrainApply
             var rq = Request; Request = null; bool go = rq != null && Start(rq);
             if (!go && ReadRequested) { ReadState = "lendo"; readId++; go = true; }
             ReadRequested = false; if (!go) return;
-            Clean(fm); step = fixes = 0; baseIx = -1; sw.Restart();
+            Clean(fm); peak = 0; step = fixes = 0; baseIx = -1; sw.Restart();
         }
         if (live) { End(fm, "Há uma partida em andamento."); return; }
         if (StopRequested && State == "aplicando")   // termina a troca em andamento e larga o resto
@@ -97,7 +97,9 @@ public static class TrainApply
             StopRequested = false;
             if (todo.Count > 0) { Log($"– parado por você: {todo.Count} {(todo.Count == 1 ? "sessão ficou" : "sessões ficaram")} como {(todo.Count == 1 ? "estava" : "estavam")}"); skipped += todo.Count; todo.Clear(); }
         }
+        var t = Stopwatch.GetTimestamp();
         try { Step(fm); } catch (Exception e) { End(fm, "Erro inesperado: " + (e.InnerException ?? e).Message); }
+        peak = Math.Max(peak, (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency);   // maior parada que causou no quadro do jogo
     }
 
     static int Months => Math.Min(3, MaxMonth - baseIx + 1);

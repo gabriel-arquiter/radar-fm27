@@ -247,7 +247,7 @@ public class Server
                     manager = engine.HumanName,
                     gameDate = engine.GameDate,
                     graphics = Graphics != null,
-                    rev = engine.Rev,
+                    rev = engine.Rev, saveRev = engine.SaveRev,
                     squadRev = engine.SquadRev, youthRev = engine.YouthRev, marketDay = engine.MarketDay, overlay = RadarOverlay.State,
                     training = engine.Training,
                     webv = WebVersion(),

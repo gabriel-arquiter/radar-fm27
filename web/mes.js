@@ -54,14 +54,14 @@ const tmAuto = () => (S.tmMem || {}).auto || {}, tmAutoOn = () => tmAuto().on ==
 const tmSig = w => w.rows.filter(r => r.game).map(r => r.m.iso.slice(5)).join(",") || "sem jogo";
 const tmNext = w => w.rows.some(r => r.game && r.m.next) ? 1 : 0;
 const tmCode = n => { const k = tmKey(n || ""); return k ? Object.keys(SESSION).indexOf(k) : -1; };
-const tmNew = w => { const o = (S.tmMem || {})[w.k]; return !o || o.s !== tmSig(w) || (!o.x && !!tmNext(w)); };
+const tmNew = w => { const o = (S.tmMem || {})[w.k]; return !o || o.p || o.s !== tmSig(w) || (!o.x && !!tmNext(w)); };
 // você mudou essa sessão no FM depois que o Radar passou por ela
-const tmMine = (c, w, re) => { const o = (S.tmMem || {})[w.k], was = o && o.s === tmSig(w) ? (o.c || {})[c.date] : null, now = tmCode(c.from); return !!was && was[c.slot] !== now && !(re && ((o.b || {})[c.date] || [])[c.slot] === now); };
+const tmMine = (c, w, re) => { const o = (S.tmMem || {})[w.k], was = o && o.s === tmSig(w) ? (o.c || {})[c.date] : null, now = tmCode(c.from); return !!was && was[c.slot] !== now && !((re || o.p) && ((o.b || {})[c.date] || [])[c.slot] === now); };
 // save recarregado sem o que o Radar tinha aplicado: a data voltou, ou tudo o que ele trocou está de novo como era antes
 const tmBack = today => { const L = Object.entries(S.tmMem || {}).filter(([k]) => k !== "auto").flatMap(([k, o]) => Object.entries(o.c || {}).filter(([d]) => d > today && (S.trainCal || {})[d]).flatMap(([d, c]) => c.map((x, j) => ({ k, x, b: ((o.b || {})[d] || [])[j], now: tmCode(S.trainCal[d][j]) })))).filter(z => z.b != null && z.b !== z.x);
-  const back = L.filter(z => z.now === z.b); return back.length && (tmAuto().day > today || (L.length > 2 && back.length === L.length)) ? new Set(back.map(z => z.k)) : null; };
+  const back = L.filter(z => z.now === z.b); return back.length && (tmAuto().day > today || (L.length > 2 && back.length >= L.length * 0.9)) ? new Set(back.map(z => z.k)) : null; };
 // o save está parado no mesmo dia há alguns segundos (não mexe enquanto o FM passa os dias)
-function saveCalm() { const d = S.status.gameDate, k = [d, S.status.club, S.status.manager, S.status.phase].join("|"); if (S._calmDay !== k) { S._calmDay = k; S._calmAt = Date.now(); S.tmMem = null; S.tmSeen = false; } return !!d && Date.now() - S._calmAt > 7000; }
+function saveCalm() { const d = S.status.gameDate, k = [d, S.status.club, S.status.manager, S.status.phase, S.status.saveRev].join("|"); if (S._calmDay !== k) { S._calmDay = k; S._calmAt = Date.now(); S.tmMem = null; S.tmSeen = S.indSeen = 0; } return !!d && Date.now() - S._calmAt > 7000; }
 
 function monthCard() {
   const P = tmPlan(); if (!P) return "";
@@ -133,7 +133,9 @@ async function tmApply(wk, auto = false) {
   const list = (auto ? fresh.flatMap(w => tmListOf(w.rows).filter(c => !tmMine(c, w, re))) : tmListOf(rows, wk));
   S.tmRun = null;
   if (!auto) { if (list.length) S.tmConfirm = { list, before, weeks: weeks.filter(w => (!wk || w.k === wk) && w.rows.every(r => r.known)).map(w => w.k) }; else S.tmRun = { state: "concluído", done: 0 }; render(); return; }
-  const ok = !list.length || await tmGo(list), R = S.tmRun || {}; S.tmSeen = ok;
+  // semana de um save recarregado fica marcada até terminar: se a página fechar no meio, continua depois
+  if (re) for (const w of fresh) if (S.tmMem[w.k]) { S.tmMem[w.k].p = 1; await tmKv(w.k, S.tmMem[w.k]); }
+  const ok = !list.length || await tmGo(list), R = S.tmRun || {}; S.tmSeen = ok ? Date.now() : 0; if (re) S.indSeen = S.indNext = 0;
   if (ok) await tmMark(fresh.map(w => w.k), before);
   if (ok) { if (list.length || tmAuto().day !== today) S.tmMem.auto = { ...tmAuto(), day: today, n: R.done || 0, bad: R.failed || 0 }; await tmKv("auto", S.tmMem.auto); }
   if (ok && R.done) lvOverlay("Treino do mês ajustado", `${R.done} ${R.done === 1 ? "sessão trocada" : "sessões trocadas"} em volta dos próximos jogos.`, "good", myClubUid() ? `club.${myClubUid()}` : "");
@@ -182,13 +184,13 @@ async function tmGo(list, undo = false) {
 // desfazer também desliga o automático, para ele não refazer
 const tmUndo = () => { if (tmAutoOn()) { S.tmMem.auto = { ...tmAuto(), on: 0 }; tmKv("auto", S.tmMem.auto); } return tmGo((S.trainUndo || []).map(c => ({ ...c, name: c.from, from: c.name })), true); };
 
-// Automático: uma vez por dia do save, com o FM parado e fora de partida. Na página Treino, o calendário é relido a cada dia do save.
+// Automático: a cada dia do save, e a cada 3 minutos para notar um save recarregado, com o FM parado e fora de partida. Na página Treino, o calendário é relido a cada dia do save.
 async function tmAutoTick() {
   const calm = saveCalm();
   if (!S.tmMem && S.status.club && !S._tmLd) { S._tmLd = 1; S.tmMem = await getJson("/api/kv/treino").catch(() => null); S._tmLd = 0; if (S.page === "treino") render(); return; }
   if (!calm || !S.tmMem || S.status.live || S.status.phase !== "pronto" || !(S.squad || []).length || !S.league || !S.tactic || tmBusy() || indBusy() || S.tmConfirm || Date.now() < (S.tmNextAt || 0)) return;
   S.tmNextAt = Date.now() + 30000;
-  if (tmAutoOn() && (!S.tmSeen || tmAuto().day !== isoDay(gameDay()))) await tmApply("", true);
+  if (tmAutoOn() && (Date.now() - (S.tmSeen || 0) > 180000 || tmAuto().day !== isoDay(gameDay()))) await tmApply("", true);
   else if (S.page === "treino" && S.tmReadDay !== S.status.gameDate && await tmRead()) render();
 }
 function tmClick(t) {

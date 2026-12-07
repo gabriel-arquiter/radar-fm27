@@ -29,7 +29,7 @@ public class Engine
     readonly Stopwatch stepSw = new();
 
     // Estado público (lido pela thread do servidor)
-    public volatile string Phase = "aguardando";
+    public volatile string Phase = "aguardando"; public volatile int SaveRev; bool saveGone;
     public volatile int Scanned, Players, WithMinutes, LastIndex;
     public volatile string HumanClub = "", HumanName = "", GameDate = "";
     public double ScanSeconds => scanSw.Elapsed.TotalSeconds;
@@ -287,6 +287,10 @@ public class Engine
         if (current == null && HumanClub != "" && ++dateCheck % 60 == 0)
         {
             MarketCheck();
+            // outro save carregado sem fechar o FM: o código da partida muda, ou ela some por um instante
+            int g0 = fm.GameGuid; bool there = fm.DetectGuid();
+            if (there && (g0 != fm.GameGuid || saveGone)) { SaveRev++; SquadRequested = true; }
+            saveGone = !there;
             var d = fm.Text("game.CurrentGameDate");   // "GameDate { Data1 = ... }": muda todo dia
             // a data do jogo traz a hora também (byte de baixo): o elenco só é relido quando muda o DIA
             var day = DecodeDay(d)?.ToString("yyyy-MM-dd") ?? d;
