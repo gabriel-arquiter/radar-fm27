@@ -20,7 +20,7 @@ function anClip(t, n) {
 function anMore(t, text, C) {
   if (/^(ajuda|socorro)$|o que (voce|vc) (sabe|faz|consegue|pode)|como (te )?uso|quais (perguntas|comandos)|o que (eu )?posso (te )?perguntar/.test(t)) return { say: "Pergunte do elenco, do mercado, do próximo jogo, do treino e da partida em andamento. Também simulo vendas, comparo jogadores, anoto lembretes e falo durante o jogo.", help: true };
   if (/^(repete|repita|de novo|o que|como e|nao ouvi|fala de novo)( por favor| ai)?$/.test(t)) { const m = AN.log[AN.log.length - 1]; return m ? { ...m.A, openFm: null, nav: null } : { say: "Ainda não falei nada." }; }
-  const R = anRemCmd(t, text); if (R) return R;
+  const R = anRemCmd(t, text) || anDaily(t, C); if (R) return R;
   // voz durante o jogo
   if (/(narra|fala|falar|avisa|comenta|acompanha|para de falar|para de narrar|fica quieto|silencio|cala).{0,24}(jogo|partida)|^(narra|para de narrar|modo silencioso)$/.test(t) && !/ultimo|proximo|como (foi|esta|ta)|sobre/.test(t)) {
     const on = !/\bpara(r)? de\b|quieto|silenc|cala|\bnao\b|deslig/.test(t); localStorage.setItem(AN_KEY.live, on ? "1" : "0");
@@ -108,7 +108,7 @@ function anPlayerMore(p, t) {
 
 function anTeams() {
   const { sq, fname, xi } = anXI(), nx = S.status.next || {}; if (!sq.length) return anNoSquad();
-  const opp = (S.opp || []).filter(p => p.group); if (opp.length < 11) return { say: nx.opponent ? `Ainda não li jogadores suficientes do ${nx.opponent} para comparar.` : "O FM ainda não mostra o próximo adversário.", go: ["#adversario", "Adversário"] };
+  const opp = (S.opp || []).filter(p => p.group); if (opp.length < 11 || !nx.opponent) return { say: nx.opponent ? `Ainda não li jogadores suficientes do ${nx.opponent} para comparar.` : "O FM ainda não mostra o próximo adversário.", go: ["#adversario", "Adversário"] };
   const xo = bestXI(opp, fname), line = (x, gs) => avgN(x.filter(s => gs.includes(s.g) && s.r).map(s => s.r.v));
   const L = [["no gol", ["GOL"]], ["na defesa", ["ZAG", "LAT"]], ["no meio", ["VOL", "MC", "MEI"]], ["no ataque", ["PON", "CA"]]].map(([l, gs]) => ({ l, a: line(xi, gs), b: line(xo, gs) })).filter(z => z.a != null && z.b != null); if (!L.length) return { say: `Ainda não tenho os atributos do ${nx.opponent}.` };
   const up = L.filter(z => z.a - z.b >= .25), dn = L.filter(z => z.b - z.a >= .25), f = z => `${z.l} (${lvText(z.a)} contra ${lvText(z.b)})`, A = anXiAvg(xi), B = anXiAvg(xo);

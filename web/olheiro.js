@@ -20,7 +20,7 @@ const OL_SKILL = [
 ];
 const OL_EX = ["zagueiro rápido e forte", "centroavante que faz gol, até 23 anos", "volante que desarma e passa bem, de graça", "ponta driblador barato", "lateral que cruza, fim de contrato"];
 function olParse(text) {
-  const t = fold(text), Q = { text, g: null, skills: [], ageMax: null, ageMin: null, cheap: /barat|custo.?beneficio|moneyball|pouco dinheiro/.test(t), free: /livre|sem clube/.test(t), end: /fim de contrato|contrato acabando|pre.?contrato|de graca|gratis/.test(t), world: /qualquer pais|mundo|estrangeir|gringo/.test(t) };
+  const t = fold(text), Q = { text, g: null, skills: [], ageMax: null, ageMin: null, cheap: /barat|custo.?beneficio|moneyball|pouco dinheiro/.test(t), free: /sem contrato|livre|sem clube/.test(t), end: /fim de contrato|contrato acabando|pre.?contrato|de graca|gratis/.test(t), world: /qualquer pais|mundo|estrangeir|gringo/.test(t) };
   const hit = OL_POS.find(([, rx]) => rx.test(t)); Q.g = hit ? hit[0] : null;
   for (const [rx, label, ks] of OL_SKILL) if (rx.test(t)) Q.skills.push({ label, ks });
   let m = /(?:ate|menos de|no maximo|abaixo de)\s*(\d\d)\s*anos/.exec(t) || /sub.?(\d\d)/.exec(t); if (m) Q.ageMax = +m[1];

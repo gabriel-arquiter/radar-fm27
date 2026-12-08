@@ -20,7 +20,7 @@ function anLev1(a, b) {   // no máximo uma letra de diferença
 const AN_STOP = new Set(("quem qual quais quero como contra para pelo pela meia ponta lateral zagueiro volante goleiro atacante centroavante melhor pior time elenco jogo jogador jogadores jovem jovens novo nova novos gols gol bola forte rapido barato contrato salario " +
   "treino proximo ultimo agora hoje amanha semana mais menos muito bem mal dele dela deles esse essa este esta aquele fazer faco devo posso preciso vender comprar renovar contratar emprestar escalar trocar tirar botar colocar jogar jogando joga esta estao estou lesao lesionado cansado cansados " +
   "direita esquerda meio campo ataque defesa formacao tatica problema posicao fraca fraco maior menor anos idade preco valor dinheiro folha minutos nota notas fase forma perigoso perigo chance vitoria ganhar perder perdemos ganhamos empate porque tudo nada alguem ninguem outro outra outros abrir abre mostra tela titular titulares reserva reservas banco sobre " +
-  "capitao penalti penaltis escanteio falta faltas base folgas adversario rival analista radar obrigado tchau valeu pouco tempo sera antes depois ainda lugar vale pena mercado opcao opcoes").split(/\s+/));
+  "capitao penalti penaltis escanteio falta faltas base folgas adversario rival analista radar obrigado tchau valeu pouco tempo sera antes depois ainda lugar vale pena mercado opcao opcoes quantos quantas quanto pontos gente faltam nosso nossa minha minhas torcida diretoria moral campeonato tabela subir lider eles estamos").split(/\s+/));
 function anPeople(text) {
   const t = " " + fold(text).replace(/[^a-z0-9]+/g, " ").trim() + " ", words = t.trim().split(" ");
   const grams = []; for (let i = 0; i < words.length; i++) for (let n = 1; n <= 3 && i + n <= words.length; n++) { const g = words.slice(i, i + n); if (n === 1 ? !AN_STOP.has(g[0]) : !g.every(w => AN_STOP.has(w))) grams.push({ i, n, w: g.join(" "), s: anSnd(g.join("")) }); }
@@ -35,7 +35,7 @@ function anPeople(text) {
       else if (g.s.length >= 3 || (g.s.length === 2 && g.w.length >= 4)) {
         const c = [anSnd(full), anSnd(sh), ...parts.filter(w => w.length >= 4).map(anSnd)];
         if (c.some(x => x.length >= 4 && x === g.s) || (g.n <= 2 && g.s.length >= 2 && anSnd(sh) === g.s && sh.length >= 4)) hit(50 + g.n, g.i);
-        else if (g.s.length >= 6 && c.some(x => x.length >= 6 && anLev1(x, g.s))) hit(40, g.i);
+        else if (g.s.length >= 6 && c.some(x => x.length >= 6 && x[0] === g.s[0] && anLev1(x, g.s))) hit(40, g.i);
       }
     }
     if (best) hits.push(best);
@@ -155,8 +155,8 @@ function anLineup() {
   return { say: `${nx.opponent ? `Contra o ${nx.opponent}` : "Hoje"}, eu iria com ${anList(names)}.${rp.length ? ` ${rp.map(s => `${anN(s.p)} entra porque ${anN(s.repl)} está fora`).join("; ")}.` : ""}${P.subs[0] ? ` Aos ${P.subs[0].min}, troque ${anN(P.subs[0].out)} por ${anN(P.subs[0].in)}.` : ""}`, sub: anTacAge(), fm: "Tácticas → Visão Geral", go: ["#proximo", "Próximo jogo"] };
 }
 
-function anLast() {
-  const m = (S.matches || []).find(x => x.mine && x.sides); if (!m) return { say: "Ainda não tenho nenhuma partida lida." };
+function anLast(want) {   // want: a última derrota ou o último empate
+  const dif = x => x[x.mine + "Score"] - x[(x.mine === "home" ? "away" : "home") + "Score"], all = (S.matches || []).filter(x => x.mine && x.sides), m = (want && all.find(x => want === "d" ? dif(x) < 0 : dif(x) === 0)) || all[0]; if (!m) return { say: "Ainda não tenho nenhuma partida lida." };
   const a = m.mine, b = a === "home" ? "away" : "home", gf = m[a + "Score"], ga = m[b + "Score"], I = matchInsights(m, a, b), T = pmTrain(m);
   const res = gf > ga ? "Vitória" : gf < ga ? "Derrota" : "Empate", first = I[0], warn = I.slice(1).filter(i => i[0] === "warn").slice(0, 2);
   const top = ((m.sides[a].lu || []).filter(r => r.rating != null).sort((x, y) => y.rating - x.rating))[0];
@@ -236,7 +236,7 @@ function anTop(t) {
   return null;
 }
 function anAnswer(text) {
-  const t = fold(text).replace(/[?!.;]+/g, " ").replace(/\s+/g, " ").trim(), C = AN.ctx || {};
+  const t = anNorm(text), C = AN.ctx || {};
   if (!t) return { say: "Pode perguntar." };
   const more = anMore(t, text, C); if (more) return more;
   if (/^(tchau|obrigad[oa]|valeu|era so isso|so isso|pode parar|para|parar|chega|silencio|falou)( .{0,14})?$/.test(t)) return { say: /silencio|para|chega/.test(t) ? "Certo." : "Às ordens.", end: true };
@@ -294,7 +294,7 @@ function anAnswer(text) {
     const L = Object.keys(FORMATIONS).map(f => { const xi = bestXI(sq, f, true).map(s => s.r ? s.r.v : 0); return { f, v: avgN(xi) }; }).sort((a, b) => b.v - a.v);
     return { say: `Pelo nível dos jogadores disponíveis, a que mais encaixa é o ${L[0].f}, média ${nf(L[0].v, 2)}. Depois vêm ${L[1].f}, com ${nf(L[1].v, 2)}, e ${L[2].f}, com ${nf(L[2].v, 2)}.`, go: ["#elenco", "Time"] };
   }
-  if (/ultim[oa] (jogo|partida)|por ?que (eu |nos |a gente )?(perd|empat|ganh)|como foi o jogo|como (a gente )?jog(ou|amos)/.test(t)) return anLast();
+  if (/ultim[oa] (jogo|partida)|por ?que (eu |nos |a gente )?(perd|empat|ganh)|como foi o jogo|como (a gente )?jog(ou|amos)/.test(t)) return anLast(/por ?que.{0,16}perd/.test(t) ? "d" : /por ?que.{0,16}empat/.test(t) ? "e" : "");
   if (/como (o |meu |nosso |esta |ta |vai )*(time|equipe)|fase do time|momento|ultimos jogos|temporada/.test(t)) {
     const ms = (S.matches || []).filter(m => m.mine).slice(0, 8), n = ms.length; if (n < 2) return { say: "Preciso de pelo menos duas partidas lidas para responder." };
     const G = ms.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0, m[a + "Xg"] || 0, m[b + "Xg"] || 0]; }), s = i => G.reduce((x, g) => x + g[i], 0), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, pl = (k, o, m) => `${k} ${k === 1 ? o : m}`;
@@ -302,7 +302,7 @@ function anAnswer(text) {
   }
   if (/tabela|classifica|colocac|em que lugar/.test(t)) {
     const T = (S.league || {}).table || [], me = T.find(r => r.team === S.status.club), ld = T.slice().sort((a, b) => (a.tableposition || 99) - (b.tableposition || 99))[0];
-    return { say: me ? `Você está em ${me.tableposition}º, com ${me.points} pontos em ${me.played} jogos.${ld && ld !== me ? ` O líder é o ${ld.team}, ${ld.points - me.points} pontos à frente.` : " Você lidera."}` : "O Radar ainda não leu a tabela neste momento.", go: ["#proximo", "Próximo jogo"] };
+    if (!me) return anTable(); return { say: me ? `Você está em ${me.tableposition}º, com ${me.points} pontos em ${me.played} jogos.${ld && ld !== me ? ` O líder é o ${ld.team}, ${ld.points - me.points} pontos à frente.` : " Você lidera."}` : "O Radar ainda não leu a tabela neste momento.", go: ["#proximo", "Próximo jogo"] };
   }
   if (/cansad|condic|lesion|lesoes|lesao|machuc|poupar|poupo|fisic|ritmo/.test(t)) return anFit();
   if (/renov|fim de contrato|contratos? (do|acab|venc)/.test(t) && !Q.g) return anDec(["renew", "soon"], "Nenhum titular com contrato perto do fim.");
@@ -327,7 +327,7 @@ function anAnswer(text) {
     const dn = doneIds(), L = todoItems().filter(x => !dn.has(x.id)); return { say: L.length ? `${L.length === 1 ? "Uma coisa" : `${L.length} coisas`} antes de continuar. ${L.length > 1 ? "Primeiro: " : ""}${L.length > 1 ? lcFirst(anEnd(L[0].title)) : anEnd(L[0].title)} ${anEnd(String(L[0].why).split(/\. (?=[A-ZÁÉÍÓÚÂÊÔ])/)[0])}${L[1] ? ` Depois: ${lcFirst(anEnd(L[1].title))}` : ""}` : "Tudo em dia. Pode continuar no FM.", fm: (L[0] || {}).fm, go: ["#inicio", "Hoje"] };
   }
   if (buy || Q.g || (Q.skills.length && t.split(" ").length >= 2)) return anScout(Q);
-  return { say: "Não entendi essa. Pergunte sobre elenco, reforço, próximo jogo, escalação, condição, contratos ou treino.", miss: true, chips: AN_ASK };
+  return anMiss(t);
 }
 
 // ===== Voz =====
@@ -361,18 +361,18 @@ function anListen(again = false) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   anHush(); anStop(); AN.note = "";
   if (!SR) { AN.note = "Este navegador não reconhece voz. Abra o Radar pelo atalho dele, que usa o Edge, ou digite."; anDraw(); return; }
-  const r = AN.rec = new SR(); let txt = ""; r.lang = "pt-BR"; r.interimResults = true; r.continuous = false;
-  r.onresult = e => { if (AN.rec !== r) return; txt = [...e.results].map(x => x[0].transcript).join(" ").trim(); AN.interim = txt; anDraw(); };
+  const r = AN.rec = new SR(); let txt = "", alt = []; r.lang = "pt-BR"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 4;
+  r.onresult = e => { if (AN.rec !== r) return; txt = [...e.results].map(x => x[0].transcript).join(" ").trim(); alt = e.results.length === 1 ? [...e.results[0]].slice(1).map(a => a.transcript.trim()) : []; AN.interim = txt; anDraw(); };
   r.onerror = e => { if (AN.rec !== r) return; if (e.error === "no-speech") { if (!again) AN.note = AN.hot ? "Não ouvi nada. Aperte Alt+A e fale." : "Não ouvi nada. Clique no microfone e fale."; } else if (e.error !== "aborted") AN.note = AN_ERR[e.error] || `O microfone falhou (${e.error}).`; };
-  r.onend = () => { if (AN.rec !== r) return; AN.rec = null; AN.listening = false; AN.interim = ""; if (txt) anAsk(txt, true); else { if (AN.hot && AN.note) lvOverlay("Analista", AN.note, "info"); AN.hot = false; anDraw(); } };
+  r.onend = () => { if (AN.rec !== r) return; AN.rec = null; AN.listening = false; AN.interim = ""; if (txt) anAsk(txt, true, alt); else { if (AN.hot && AN.note) lvOverlay("Analista", AN.note, "info"); AN.hot = false; anDraw(); } };
   AN.listening = true; try { r.start(); } catch (e) { AN.listening = false; AN.rec = null; AN.note = "O microfone não abriu. Tente de novo."; if (AN.hot) lvOverlay("Analista", AN.note, "info"); AN.hot = false; }
   anDraw();
 }
 
 // ===== Painel =====
-function anAsk(text, byVoice = false) {
+function anAsk(text, byVoice = false, alt = []) {
   text = String(text || "").trim(); if (!text) return; anHush(); anStop(); AN.note = "";
-  let A; try { A = anAnswer(text); } catch (e) { console.warn("analista", e); A = { say: "Não consegui calcular essa resposta com os dados de agora.", miss: true }; }
+  let A; try { A = anAnswer(text); for (const a of alt) if (A.miss || A.ask) { const B = a && anAnswer(a); if (B && !B.miss && !B.ask) { A = B; text = a; } } } catch (e) { console.warn("analista", e); A = { say: "Não consegui calcular essa resposta com os dados de agora.", miss: true }; }
   A.say = A.say.replace(/([\d.,]+)([mM])? ?R\$ - ([\d.,]+)([mM])? ?R\$/g, (_, a, x, b, y) => [[a, x], [b, y]].map(([n, u]) => `R$ ${n}${u === "M" ? " mi" : u ? " mil" : ""}`).join(" a ")).replace(/\s+/g, " ").replace(/ ([.,;:])/g, "$1").replace(/\.\.+/g, ".").trim();
   if (A.ctx) AN.ctx = A.ctx;
   AN.log.push({ q: text, A }); if (AN.log.length > 20) AN.log.shift();
