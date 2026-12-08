@@ -7,6 +7,8 @@
 const ST_PAGES = ["inicio", "proximo", "adversario", "condicao", "minutagem", "aovivo", "painel", "elenco", "decisoes", "evolucao", "base",
   "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub"];
 const ST_KEYS = ["matches", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
+const ST_ASK = ["qual o maior problema do elenco", "quem contratar para a posição mais fraca", "quero um ponta direita rápido que faça gols", "mais barato", "mais jovem", "outro", "como ganhar o próximo jogo", "quem deles é perigoso", "onde atacar", "qual a chance de vitória", "quem escalar", "qual a melhor formação", "quem está cansado", "como foi o último jogo", "como o time está jogando", "quem eu devo renovar", "quem eu devo vender",
+  "quais as promessas da base", "quem merece jogar", "como está a folha", "como está o treino", "o que falta fazer", "quem é o artilheiro do time", "quem está em má fase", "qual jogador evoluiu mais", "quem bate pênalti", "como está a tabela", "como está o jogo", "quem eu troco agora"];
 // texto que nunca pode aparecer na tela (sem \b: no textContent os elementos ficam colados, como em "3NaN")
 const ST_BAD = /NaN|undefined|(?<!\p{L})null(?!\p{L})|\[object Object\]|Infinity/u;
 
@@ -43,6 +45,13 @@ async function radarSelfTest() {
       for (const k of ST_KEYS) S[k] = keep[k];
       scoreCache.clear(); if (typeof teamCache !== "undefined") teamCache.clear();
       try { mut(); } catch (e) { fails.push({ cen: name, tela: "-", erro: "preparar o cenário: " + e.message }); continue; }
+      // o analista também responde com cada dado faltando
+      const log0 = AN.log, ctx0 = AN.ctx; AN.log = []; AN.ctx = {};
+      for (const q of ST_ASK) {
+        try { const A = anAnswer(q); if (A.ctx) AN.ctx = A.ctx; AN.log.push({ q, A }); const bad = ST_BAD.exec(anMsg({ q, A }, true).replace(/<[^>]+>/g, " ") + anSpoken(A.say)); if (bad) fails.push({ cen: name, tela: "analista", erro: `"${q}": texto com "${bad[0]}": ${A.say.slice(0, 200)}` }); }
+        catch (e) { fails.push({ cen: name, tela: "analista", erro: `"${q}": ${e.message}` }); }
+      }
+      AN.log = log0; AN.ctx = ctx0;
       for (const pg of ST_PAGES) {
         S.page = pg; n++; jsErr.length = 0;
         try { render(); } catch (e) { fails.push({ cen: name, tela: pg, erro: "render: " + e.message }); continue; }

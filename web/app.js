@@ -262,7 +262,7 @@ async function loadData() {
     getJson("/api/train/status").then(t => { tmSetCal(t); if (S.trainCal && S.page === "treino") render(); }).catch(() => {});
     S.hist = hist;
     S.matches = cleanMatches(matches); hsMark("squad"); hsMark("matches");
-    S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+    S.squad = sqRows(squad);
     loadYouth();
     if (!S.players.length) render();
     // 2) a base inteira (~30 MB)
@@ -299,6 +299,7 @@ function syncBase() {
   const sq = new Map((S.squad || []).filter(p => p.uid).map(p => [p.uid, p])), today = gameDay(); let moved = false;
   for (const p of S.players) {
     const q = sq.get(p.uid);
+    if (q && !q.nation && p.nation) q.nation = p.nation;
     if (q && !p.mine) { p.mine = true; p.club = q.club || S.status.club; p.clubUid = q.clubUid || p.clubUid; if (q.division) { p.division = q.division; p.divUid = q.divUid; } p.contractEnd = q.contractEnd; p.wage = q.wage; p.end = q.end; moved = true; }
     if (p.end && p.end < today && !q) { p.end = null; p.endOld = true; }
   }
@@ -310,7 +311,7 @@ async function loadSquad() {
   const [squad, opp, hist] = await Promise.all([getJson("/api/squad"), getJson("/api/opponent").catch(() => ({ players: [] })), new Promise(r => setTimeout(r, 800)).then(() => getJson("/api/history")).catch(() => S.hist)]);
   S.hist = hist; hsMark("squad");
   S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
-  S.squad = squad.map(p => ({ ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }));
+  S.squad = sqRows(squad);
   syncBase();
   if (!document.querySelector(".sc-tip:not(.hidden)")) render();
 }
@@ -424,6 +425,12 @@ function warmGroups() {
     if (S.page === "inicio" && !document.querySelector(".sc-tip:not(.hidden)")) render();
   };
   setTimeout(step, 0);
+}
+// Logo depois de um jogo a leitura do elenco chega por alguns segundos sem país nem contrato: vale o que já se sabia
+function sqRows(squad) {
+  const old = new Map((S.squad || []).filter(p => p.uid).map(p => [p.uid, p]));
+  return squad.map(q => { const o = old.get(q.uid), p = { ...q }; if (o) for (const k of ["nation", "contractEnd"]) if (!p[k] && o[k]) p[k] = o[k];
+    return { ...p, bestRole: fixRole(p.bestRole), bestOop: fixRole(p.bestOop), group: groupOf(p.pos), end: parseDate(p.contractEnd), val: valueMid(p.valueText) }; });
 }
 // País do seu elenco (o mais comum entre os seus jogadores): contratar de lá não ocupa vaga de estrangeiro
 function homeNation() {

@@ -29,7 +29,7 @@ def main():
     try:
         cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={prof}",
                "--window-size=1500,1000", "--virtual-time-budget=180000", "--dump-dom", URL + "/?selftest=1#inicio"]
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
         print("Teste: o navegador não terminou em 5 minutos.")
         return 1

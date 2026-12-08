@@ -25,14 +25,21 @@ function olParse(text) {
   for (const [rx, label, ks] of OL_SKILL) if (rx.test(t)) Q.skills.push({ label, ks });
   let m = /(?:ate|menos de|no maximo|abaixo de)\s*(\d\d)\s*anos/.exec(t) || /sub.?(\d\d)/.exec(t); if (m) Q.ageMax = +m[1];
   m = /(?:mais de|acima de|a partir de)\s*(\d\d)\s*anos/.exec(t); if (m) Q.ageMin = +m[1];
-  if (Q.ageMax == null && /jovem|novo|promessa|garoto|joia/.test(t)) Q.ageMax = 21;
+  if (Q.ageMax == null) { m = /\bate (?:os )?(1[5-9]|2\d|3\d)\b(?! ?(?:mil|reais|k\b|,|\.))/.exec(t); if (m) Q.ageMax = +m[1]; }
+  // lado (lateral e ponta) e teto de salário, no período e na moeda da sua tela
+  Q.side = /direit/.test(t) ? "D" : /esquerd|canhot/.test(t) ? "E" : null;
+  m = /(?:ate|menos de|no maximo|abaixo de)\s*(?:r\$\s*)?(\d[\d.,]*)\s*(mil\b|k\b|reais|milh)/.exec(t);
+  if (m && m[2] !== "milh") Q.wageMax = parseFloat(m[1].replace(/\.(?=\d{3})/g, "").replace(",", ".")) * (m[2] === "reais" ? 1 : 1000) / moneyK();
+  if (Q.ageMax == null && /jovem|\bnov[oa]\b|promessa|garoto|joia/.test(t)) Q.ageMax = 21;
   if (Q.ageMin == null && /experient|rodado|veteran/.test(t)) Q.ageMin = 28;
   return Q;
 }
 // chance de vir: quem já joga no seu país vem mais fácil; veterano e liga fraca descem na ordem (só ordem, não filtro)
+// um salário fora da curva no elenco não vira referência: quem ganha bem mais que o segundo maior perde pontos
+const olPay2 = () => squadPrepared().map(q => q.wage || 0).sort((a, b) => b - a)[1] || Infinity;
 function olEasy(p, Q = {}) {
   const d = divisionsList().find(x => x.key === divKey(p)), home = d && d.country && d.country === homeNation();
-  return (home ? 14 : 0) - (Q.ageMin ? 0 : Math.max(0, (p.age || 0) - 30) * 4) - (!home && weakLeague(p) ? 10 : 0);
+  return (home ? 14 : 0) - (Q.ageMin ? 0 : Math.max(0, (p.age || 0) - 30) * 4) - (!home && weakLeague(p) ? 10 : 0) - (p.wage > olPay2() * 1.4 ? 18 : 0);
 }
 // posição sem nome no pedido: a vaga mais fraca do seu time
 function olRun(Q) {
@@ -45,6 +52,7 @@ function olRun(Q) {
     if (p.mine || (Q.ageMax && !(p.age <= Q.ageMax)) || (Q.ageMin && !(p.age >= Q.ageMin)) || (!Q.world && !fromHome(p))) continue;
     if (!(p.wage > 0 && p.wage <= cap) && !(Q.free && !p.club)) continue;
     if (Q.free && p.club) continue;
+    if ((Q.skip && Q.skip.has(p.uid)) || (Q.wageMax && !(p.wage <= Q.wageMax)) || (Q.side && (g === "LAT" || g === "PON") && !sideOf(p.pos).includes(Q.side))) continue;
     if (Q.end && p.club && !(p.end && p.end <= cut)) continue;
     const S1 = Q.skills.map(s => ({ label: s.label, v: s.ks.reduce((a, k) => a + pc(p, k), 0) / s.ks.length }));
     // todas as qualidades pedidas contam: a pior delas puxa a nota para baixo
@@ -94,12 +102,12 @@ function pageScout() {
   const head = `<section class="hero"><div>${hero("olheiro", "Peça um jogador do jeito que você falaria com o seu olheiro, ou ache quem joga como um dos seus.")}</div></section>${`<nav class="subtabs" aria-label="Mercado">${MB_TABS.map(([k, l]) => `<a href="#${k}" class="${S.page === k ? "on" : ""}">${l}</a>`).join("")}</nav>`}`;
   const sq = squadPrepared(); if (!sq.length || !S.players.length) return head + noDataState();
   const q = S.olQ || "", Q = q ? olParse(q) : null, R = Q ? olRun(Q) : null;
-  const read = R ? [`${PROFILES[R.g].name}${R.guessed ? " (a vaga mais fraca do seu time: você não disse a posição)" : ""}`, ...Q.skills.map(s => s.label), Q.ageMax ? `até ${Q.ageMax} anos` : "", Q.ageMin ? `${Q.ageMin} anos ou mais` : "", Q.free ? "sem clube" : Q.end ? "fim de contrato" : "", Q.cheap ? "custo-benefício" : "", `salário até ${money(R.cap)}`, Q.world ? "qualquer país" : ""].filter(Boolean) : [];
+  const read = R ? [`${PROFILES[R.g].name}${R.guessed ? " (a vaga mais fraca do seu time: você não disse a posição)" : ""}`, ...Q.skills.map(s => s.label), Q.ageMax ? `até ${Q.ageMax} anos` : "", Q.ageMin ? `${Q.ageMin} anos ou mais` : "", Q.free ? "sem clube" : Q.end ? "fim de contrato" : "", Q.cheap ? "custo-benefício" : "", Q.side && (R.g === "LAT" || R.g === "PON") ? (Q.side === "D" ? "pela direita" : "pela esquerda") : "", `salário até ${money(Math.min(R.cap, Q.wageMax || R.cap))}`, Q.world ? "qualquer país" : ""].filter(Boolean) : [];
   const ask = `<div class="card-plain ol-ask"><form class="ol-f" data-olform><label class="pill search"><svg><use href="#i-search"/></svg><input type="search" id="olq" value="${esc(q)}" placeholder="Ex.: zagueiro rápido e forte" autocomplete="off" aria-label="Que jogador você procura?"></label><button class="btn primary">Procurar</button></form>
     <div class="chips">${OL_EX.map(e => `<button class="chip${e === q ? " dark" : ""}" data-olex="${esc(e)}">${esc(e)}</button>`).join("")}</div>
     ${R ? `<p class="note">Entendi: ${read.map(x => `<b>${esc(x)}</b>`).join(" · ")}. ${R.n ? `${nint(R.n)} ${R.n === 1 ? "jogador cabe" : "jogadores cabem"} no pedido.` : ""}${Q.skills.length ? "" : " Sem qualidade no pedido, a ordem é pelo índice geral."}</p>
       ${R.list.length ? `<div class="ol-list">${R.list.map(z => olRow(z.p, z.sk.length ? z.sk.map(s => `${s.label}: ${pctTxt(s.v)}`).join(" · ") : `custo-benefício ${Math.round(z.p.cb)}`, z.p.score, "índice")).join("")}</div>` : `<p class="muted">Ninguém cabe nesse pedido dentro do seu salário. Tire um dos filtros ou escreva "qualquer país".</p>`}` : ""}
-    <p class="note">As qualidades saem dos números da temporada, contra a mesma posição: "rápido" são piques por jogo e "forte", duelos pelo alto. Antes de comprar, mande o olheiro do FM ver os atributos. Para falar em vez de digitar, clique no campo e aperte Windows + H.</p></div>`;
+    <p class="note">As qualidades saem dos números da temporada, contra a mesma posição: "rápido" são piques por jogo e "forte", duelos pelo alto. Antes de comprar, mande o olheiro do FM ver os atributos. Para pedir falando, use o Analista (Alt+A).</p></div>`;
   const { xi } = xiSlots(sq), cand = sq.filter(p => p.group && (p.minutes || 0) > 0).sort((a, b) => (b.age || 0) - (a.age || 0));
   const me = sq.find(p => String(p.uid) === String(S.olTwin)) || (successionList(xi)[0] || {}).p || cand[0];
   const D = me ? olTwins(me, me.group) : null;
