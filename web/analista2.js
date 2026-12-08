@@ -215,15 +215,16 @@ function anLiveSay(title, body) {
 // O plugin percebe a tecla só com o FM em primeiro plano. Esta janela fica esperando, ouve pelo microfone e responde por voz e
 // no cartão dentro do jogo. Só a janela do próprio Radar atende, e uma de cada vez.
 const anWait = ms => new Promise(r => setTimeout(r, ms));
+const anHotSt = s => { if (AN.hk !== s) { AN.hk = s; anDraw(); } };
 async function anHotLoop() {
   if (/[?&]selftest=/.test(location.search) || (!matchMedia("(display-mode: standalone)").matches && (!window.locationbar || window.locationbar.visible))) return;
   let n = -1;
   for (; ;) {
     try {
       if (document.body.classList.contains("hud-mode") || !await radarClaim("atalho-fm", 45, LV_ME)) { n = -1; await anWait(15000); continue; }
-      const r = await fetch(`/api/hotkey/${n}`, { cache: "no-store" }); if (!r.ok) { n = -1; await anWait(60000); continue; }   // plugin antigo: o FM ainda não reiniciou
-      const j = await r.json(); n = j.n; if (j.hit) anHotPress();
-    } catch { n = -1; await anWait(5000); }
+      const r = await fetch(`/api/hotkey/${n}`, { cache: "no-store" }); if (!r.ok) { n = -1; anHotSt(r.status === 404 ? "fm" : ""); await anWait(15000); continue; }   // 404: plugin antigo, o FM ainda não reiniciou
+      anHotSt("ok"); const j = await r.json(); n = j.n; if (j.hit) anHotPress();
+    } catch { n = -1; anHotSt(""); await anWait(5000); }
   }
 }
 function anHotPress() {
@@ -232,3 +233,5 @@ function anHotPress() {
   AN.open = true; AN.hot = true; anDraw(true); lvOverlay("Analista ouvindo", "Fale sua pergunta. Alt+A de novo cancela.", "info", myClubUid() ? `club.${myClubUid()}` : ""); anListen();
 }
 const anHotCard = (q, A) => lvOverlay(anClip(cap1(q), 70), anClip(A.say, 175), "info", (A.rows || [])[0] && A.rows[0].p.uid ? `face.${A.rows[0].p.uid}` : "");
+// só aqui: o painel e o atalho usam funções dos dois arquivos
+anInit();

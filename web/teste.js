@@ -31,7 +31,7 @@ function stScenarios() {
 
 async function radarSelfTest() {
   const keep = {}; for (const k of ST_KEYS) keep[k] = S[k];
-  const fails = [], jsErr = [];
+  const fails = RADAR_ERR.map(e => ({ cen: "carga", tela: "-", erro: "erro ao carregar a página: " + e })), jsErr = [];
   // nada é gravado durante o teste
   const setItem = Storage.prototype.setItem, fetch0 = window.fetch;
   Storage.prototype.setItem = function () { };

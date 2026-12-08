@@ -1,3 +1,5 @@
+// erros ao carregar a página, para o autoteste
+window.RADAR_ERR = []; window.addEventListener("error", e => { if (e.message && RADAR_ERR.length < 20) RADAR_ERR.push(e.message); });
 // "1 dia" / "3 dias"
 // Nota (0 a 100) e nível (1 a 20) são escalas diferentes; siglas de estatística em português
 const GLOSS = `<p class="note gloss"><b>Índice</b> (0 a 100): quanto o jogador rende em estatística comparado com quem joga a mesma posição; 80 = melhor que 80% deles. <b>Nota</b> (1 a 10): a nota do FM em cada jogo. <b>Nível</b> (1 a 20): a média dos atributos-chave da posição, na escala do FM. <b>xG</b>: gols esperados pelas chances; <b>npxG</b>: o mesmo sem pênaltis; <b>xA</b>: assistências esperadas (o xG das chances que ele criou); <b>/90</b>: por 90 minutos jogados.</p>`;

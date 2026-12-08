@@ -363,9 +363,9 @@ function anListen(again = false) {
   if (!SR) { AN.note = "Este navegador não reconhece voz. Abra o Radar pelo atalho dele, que usa o Edge, ou digite."; anDraw(); return; }
   const r = AN.rec = new SR(); let txt = ""; r.lang = "pt-BR"; r.interimResults = true; r.continuous = false;
   r.onresult = e => { if (AN.rec !== r) return; txt = [...e.results].map(x => x[0].transcript).join(" ").trim(); AN.interim = txt; anDraw(); };
-  r.onerror = e => { if (AN.rec !== r) return; if (e.error === "no-speech") { if (!again) AN.note = "Não ouvi nada. Clique no microfone e fale."; } else if (e.error !== "aborted") AN.note = AN_ERR[e.error] || `O microfone falhou (${e.error}).`; };
+  r.onerror = e => { if (AN.rec !== r) return; if (e.error === "no-speech") { if (!again) AN.note = AN.hot ? "Não ouvi nada. Aperte Alt+A e fale." : "Não ouvi nada. Clique no microfone e fale."; } else if (e.error !== "aborted") AN.note = AN_ERR[e.error] || `O microfone falhou (${e.error}).`; };
   r.onend = () => { if (AN.rec !== r) return; AN.rec = null; AN.listening = false; AN.interim = ""; if (txt) anAsk(txt, true); else { if (AN.hot && AN.note) lvOverlay("Analista", AN.note, "info"); AN.hot = false; anDraw(); } };
-  AN.listening = true; try { r.start(); } catch (e) { AN.listening = false; AN.rec = null; AN.note = "O microfone não abriu. Tente de novo."; }
+  AN.listening = true; try { r.start(); } catch (e) { AN.listening = false; AN.rec = null; AN.note = "O microfone não abriu. Tente de novo."; if (AN.hot) lvOverlay("Analista", AN.note, "info"); AN.hot = false; }
   anDraw();
 }
 
@@ -400,6 +400,7 @@ function anDraw(scroll = false) {
   const mic = el.querySelector("[data-anmic]"); mic.setAttribute("aria-pressed", AN.listening); mic.setAttribute("aria-label", AN.listening ? "Parar de ouvir" : "Falar com o analista");
   const vb = el.querySelector("[data-anvoice]"), on = anVoiceOn(); vb.innerHTML = AN_SPK(on); vb.setAttribute("aria-pressed", on); vb.setAttribute("aria-label", vb.title = on ? "Desligar a voz" : "Ligar a voz");
   el.querySelector("[data-anlive]").setAttribute("aria-checked", anLiveOn());
+  const hk = el.querySelector(".an-hk"); hk.hidden = !AN.hk; hk.classList.toggle("ok", AN.hk === "ok"); hk.textContent = AN.hk === "ok" ? "Alt+A dentro do FM: pronto." : "Alt+A dentro do FM: reinicie o FM para ligar.";
   const V = anVoices(), sel = el.querySelector("select"), cur = anVoice(), key = V.map(v => v.name).join("|"); sel.hidden = V.length < 2 || !on;
   if (sel.dataset.k !== key) { sel.dataset.k = key; sel.innerHTML = V.map(v => `<option value="${esc(v.name)}">${esc(v.name.replace(/Microsoft |Online |\(Natural\)| - Portuguese \(Brazil\)| - Português \(Brasil\)/g, "").trim())}${/natural/i.test(v.name) ? " (natural)" : ""}</option>`).join(""); } if (cur) sel.value = cur.name;
   const key2 = `${AN.log.length}|${AN.log.length ? AN.log[AN.log.length - 1].q : ""}|${!!live}`, box = el.querySelector(".an-log");
@@ -414,7 +415,7 @@ function anInit() {
     <div class="an-log" aria-live="polite"></div><p class="an-it" hidden></p>
     <form class="an-f"><button type="button" class="an-mic" data-anmic>${AN_MIC}</button><input id="anQ" type="text" placeholder="Ex.: volante até 23 anos" autocomplete="off" aria-label="Pergunta para o analista"><button class="btn primary">Perguntar</button></form>
     <button type="button" class="an-lv" role="switch" data-anlive><i></i><span>Falar durante o jogo<small>gols, urgências e leituras em voz alta</small></span></button>
-    <p class="an-priv">A voz usa o serviço online do navegador. O Radar não grava áudio.</p></aside>`);
+    <p class="an-hk" hidden></p><p class="an-priv">A voz usa o serviço online do navegador. O Radar não grava áudio.</p></aside>`);
   const el = document.getElementById("an");
   document.getElementById("anFab").onclick = () => anToggle(true);
   el.addEventListener("click", e => {
@@ -434,4 +435,3 @@ function anInit() {
   if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", () => anDraw());
   anDraw();
 }
-anInit();
