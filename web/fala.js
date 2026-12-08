@@ -39,7 +39,7 @@ function anDaily(t, C) {
   if (/orcamento|tenho (dinheiro|verba|caixa|grana)|quanto (eu )?(tenho|posso (gastar|pagar))|\bverba\b|\bcaixa\b/.test(t)) { const w = olPay2(); return { say: `O caixa do clube o Radar não lê.${isFinite(w) && w > 0 ? ` Para sugerir reforço, uso os salários do seu elenco como régua: acima de ${money(w)} já é mais do que quase todo mundo ganha aí.` : ""}`, go: ["#financas", "Folha e contratos"], chips: ["Como está a folha?", "Quem contratar para a posição mais fraca?"] }; }
 
   // campeonato
-  if (/quantos pontos|colocac|classificac|em que (posicao|lugar|colocacao)|qual (a )?(minha|nossa) (posicao|colocacao)|(no|do) campeonato|na (tabela|liga)\b|quem (e|esta) (o )?(lider|primeiro|em primeiro)( d[oa] (campeonato|liga|tabela|grupo))?$|\b(subir|cair)( de divisao)?$|subir de divisao|rebaix|\bacesso\b|ser campea/.test(t) && !/\bbase\b|\bquem\b.{0,14}subir|artilheir/.test(t)) return anTable(t);
+  if (/quantos (times |clubes )?(sobem|caem|classificam|passam|vao cair|vao subir)|\b(zona|vagas?) (d[ea] )?(rebaix|queda|classific|acesso)|falta.{0,20}\bvaga\b|quantas vagas|quantos pontos|colocac|classificac|em que (posicao|lugar|colocacao)|qual (a )?(minha|nossa) (posicao|colocacao)|(no|do) campeonato|na (tabela|liga)\b|quem (e|esta) (o )?(lider|primeiro|em primeiro)( d[oa] (campeonato|liga|tabela|grupo))?$|\b(subir|cair)( de divisao)?$|subir de divisao|rebaix|\bacesso\b|ser campea/.test(t) && !/\bbase\b|\bquem\b.{0,14}subir|artilheir/.test(t)) return anTable(t);
   if (/quantos jogos (faltam|restam)/.test(t)) { const A = anCalendar(); return { ...A, say: `Quantos faltam no campeonato eu não sei dizer. ${/^Ainda/.test(A.say) ? A.say : `Os próximos: ${A.say}`}` }; }
   if (/muito(s)? jogos?|jogos? (seguid|em seguida)|\bagenda\b|calendario/.test(t)) return anCalendar();
 
@@ -127,10 +127,20 @@ function anSector(k, why) {
 function anTable(t = "") {
   const T = ((S.league || {}).table || []).filter(r => r.tableposition > 0).sort((a, b) => a.tableposition - b.tableposition), i = T.findIndex(r => r.team === S.status.club), pt = n => `${n} ${n === 1 ? "ponto" : "pontos"}`;
   if (i >= 0) {
-    const me = T[i], ld = T[0], up = T[i - 1], dn = T[i + 1], gap = (a, b) => a === b ? "com os mesmos pontos" : `${pt(Math.abs(a - b))} ${a > b ? "à frente" : "atrás"}`, Q = T.filter(r => r.fateName);
+    const me = T[i], ld = T[0], up = T[i - 1], dn = T[i + 1], gap = (a, b) => a === b ? "com os mesmos pontos" : `${pt(Math.abs(a - b))} ${a > b ? "à frente" : "atrás"}`, Q = T.filter(r => r.fateName), Z = tableZones(), done = !!S.league.tableDone;
+    const zq = /\bsob(e|em)\b|subir|\bca(i|em|ir)\b|rebaix|acesso|classific(a|am|ar|ou|ado)\b|\bvagas?\b|\bzona\b|\bg ?\d\b/.test(t), p = me.tableposition;
+    // vagas: a zona em que você está, a folga para quem vem atrás dela e a distância para a zona de cima
+    const zu = !Z || !Z.up || !T[Z.up] ? "" : (() => {
+      const many = Z.segs.length > 1, ci = Z.segs.findIndex(x => p >= x.from && p <= x.end), c = Z.segs[ci], g = c ? Z.segs[ci - 1] : Z.segs[Z.segs.length - 1], nx = c && T[c.end], gl = g && T[g.end - 1];
+      const a = c ? ` Você está na zona de ${c.name}${nx ? `, ${nx.points === me.points ? "com os mesmos pontos do" : `${pt(me.points - nx.points)} à frente do`} ${nx.tableposition}º, ${nx.team}` : ""}.` : many ? " Você está fora das vagas." : " Você está fora.";
+      return a + (gl ? ` ${many ? `A última vaga de ${g.name} é do` : "A última vaga é do"} ${gl.team}, em ${gl.tableposition}º, ${gl.points === me.points ? "com os mesmos pontos, na frente no desempate" : `${pt(gl.points - me.points)} à frente`}.` : "");
+    })();
+    // distância para a vaga e para a queda, pelas zonas que o FM pinta na tabela
+    const zs = !Z ? "" : `${zonesText(Z)}${done ? ` A fase de pontos acabou e você ficou em ${p}º${me.fateName ? `, ${lcFirst(me.fateName)}` : ""}.` : `${zu}${Z.down && T[Z.n - Z.down] ? p > Z.n - Z.down ? ` Você está na zona de queda, ${T[Z.n - Z.down - 1].points === me.points ? "com os mesmos pontos do" : `${pt(T[Z.n - Z.down - 1].points - me.points)} atrás do`} ${Z.n - Z.down}º.` : (p > Z.up || /ca(i|em|ir)|rebaix/.test(t)) ? ` Para a zona de queda, a folga é de ${pt(me.points - T[Z.n - Z.down].points)}.` : "" : ""}`}`;
+    if (zq && Z) return { say: zs, sub: Z.segs.some(x => x.name === "classificação") ? "A classificação leva para a próxima fase. Quantos sobem depois dela o FM não mostra na tabela." : "", go: ["#inicio", "Tabela"], chips: ["Como está a tabela?", "Como está a sequência de jogos?"] };
     const lead = /lider|primeiro/.test(t) && i > 0 ? `O líder é o ${ld.team}, com ${pt(ld.points)}. ` : "";
     return { say: `${lead}Você está em ${me.tableposition}º no ${S.league.tableComp || "campeonato"}, com ${pt(me.points)} em ${me.played} ${me.played === 1 ? "jogo" : "jogos"}.${i === 0 ? ` Você lidera${dn ? `; o ${dn.team} vem ${gap(dn.points, me.points)}` : ""}.` : ` O ${up.team}, em ${up.tableposition}º, está ${gap(up.points, me.points)}${up !== ld && !lead ? `, e o líder, ${ld.team}, ${gap(ld.points, me.points)}` : ""}.${dn ? ` Logo abaixo, o ${dn.team}, ${gap(dn.points, me.points)}.` : ""}`}${me.fateName ? ` Já está definido: ${lcFirst(me.fateName)}.` : ""}`,
-      sub: `${Q.length ? `Já definidos: ${Q.map(r => `${r.team} (${lcFirst(r.fateName)})`).join(", ")}. ` : ""}${/sub|cair|rebaix|acesso/.test(t) ? "Quantos sobem ou caem o Radar ainda não lê." : ""}`.trim(), go: ["#proximo", "Próximo jogo"], chips: ["Como está a sequência de jogos?", "Como o time está jogando?"] };
+      sub: `${Q.length ? `Já definidos: ${Q.map(r => `${r.team} (${lcFirst(r.fateName)})`).join(", ")}. ` : ""}${zq ? "As zonas de classificação e de queda ainda não foram lidas neste campeonato." : ""}`.trim(), go: ["#proximo", "Próximo jogo"], chips: ["Como está a sequência de jogos?", "Como o time está jogando?"] };
   }
   const pos = (S.league || {}).position, comp = (S.status.next || {}).competition, go = ["#liga", "Liga"];
   if (!(pos > 0)) return { say: "Ainda não li a sua posição no campeonato. Pergunte de novo em alguns segundos.", go };

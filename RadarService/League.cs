@@ -28,7 +28,7 @@ public class LeagueReader
 
     static readonly string[] FixF = { "FixtureDate", "HomeTeam.Name", "HomeTeam.UniqueId", "HomeTeam.Club.Reputation", "AwayTeam.Name", "AwayTeam.UniqueId", "AwayTeam.Club.Reputation", "Competition.Name" };
     // linha de LeagueCombinedTable: um dicionário pronto, casa e fora separados (as chaves são os nomes de 4 letras do FM)
-    const int KTeam = 1415930221, KPos = 2054452848, KPld = 1735421028, KPts = 1735159666, KGd = 1818715238, KFate = 1717662821, KFateAbbr = 1851878757, KFateName = 1684370275;
+    const int KTeam = 1415930221, KPos = 2054452848, KPld = 1735421028, KPts = 1735159666, KGd = 1818715238, KFate = 1717662821, KFateAbbr = 1851878757, KFateName = 1684370275, KZone = 1349613671, KZoneName = 1466127682, KStage = 1937006951;
     static readonly (string name, int home, int away)[] Sums = { ("won", 1752657774, 1635217262), ("drawn", 1751413358, 1633972846), ("lost", 1751936883, 1634496371), ("goalsfor", 1751543666, 1634103154), ("goalsagainst", 1751213921, 1633773409) };
 
     static Dictionary<int, SI.Core.TypedValue> Dict(SI.Core.TypedValue v)
@@ -82,7 +82,7 @@ public class LeagueReader
             });
 
         // tabela: fases atuais das competições dos próximos jogos (ex.: estadual) e da liga do cadastro. Vale a primeira fase de
-        // pontos corridos com o seu time. LeagueTable vem vazia sem o contexto do tipo de tabela; LeagueCombinedTable não precisa dele.
+        // pontos corridos com o seu time; no mata-mata, a fase de pontos já encerrada (CurrentLiveTableDefaultStage). LeagueTable vem vazia sem o contexto do tipo de tabela; LeagueCombinedTable não precisa dele.
         var me = fm.Text(T + ".Name"); if (me == "") { B(T + ".Name"); foreach (var s in Wait(() => fm.Text(T + ".Name") != "", 5, 60)) yield return s; me = fm.Text(T + ".Name"); }
         var bases = new List<string>(); var seen = new HashSet<string>();
         foreach (var node in fnodes) if (seen.Add(fm.Text(node + ".Competition.Name"))) bases.Add(node + ".Competition");
@@ -90,16 +90,20 @@ public class LeagueReader
         var table = new List<object>(); r["table"] = table; int ns = 0;
         foreach (var b in bases)
         {
-            var lp = b + ".CurrentStages"; B(lp);
-            foreach (var s in Wait(() => fm.List(lp) != null, 10, 90)) yield return s;
-            var sl = fm.List(lp); if (sl == null) continue;
-            for (int i = 0; i < Math.Min(sl.Count, 4) && table.Count == 0; i++)
+            var lp = b + ".CurrentStages"; var dp = b + ".CurrentLiveTableDefaultStage"; B(lp); B(dp);
+            foreach (var s in Wait(() => fm.List(lp) != null && fm.Get(dp) != null, 10, 90)) yield return s;
+            var cand = new List<(SI.Core.TypedValue v, bool done)>();
+            var sl = fm.List(lp); if (sl != null) for (int i = 0; i < Math.Min(sl.Count, 4); i++) cand.Add((sl[i], false));
+            if (Dict(fm.Get(dp)).TryGetValue(KStage, out var dv)) cand.Add((dv, sl != null));
+            foreach (var (sv, done) in cand)
             {
-                var st = "radar.ls" + (ns++); fm.Set(st, sl[i]); nodes.Add(st); B(st + ".IsLeagueStage"); B(st + ".StageName");
+                if (table.Count > 0) break;
+                var st = "radar.ls" + (ns++); fm.Set(st, sv); nodes.Add(st); B(st + ".IsLeagueStage"); B(st + ".StageName");
                 foreach (var s in Wait(() => fm.Text(st + ".IsLeagueStage") != "", 10, 90)) yield return s;
                 if (fm.Text(st + ".IsLeagueStage") != "True") continue;
-                var tp = st + ".LeagueCombinedTable"; B(tp);
-                foreach (var s in Wait(() => fm.List(tp) != null, 10, 180)) yield return s;
+                var tp = st + ".LeagueCombinedTable"; var zp = st + ".LeagueTableColorGroups"; B(tp); B(zp);
+                // a lista chega vazia e só depois é preenchida
+                foreach (var s in Wait(() => fm.List(tp) is { Count: >= 4 } && fm.List(zp) != null, 10, 900)) yield return s;
                 var tl = fm.List(tp); if (tl == null || tl.Count < 4) continue;
                 var rd = new List<(string node, Dictionary<int, SI.Core.TypedValue> d)>();
                 for (int j = 0; j < Math.Min(tl.Count, 40); j++)
@@ -115,12 +119,14 @@ public class LeagueReader
                     var name = S(tn + ".Name"); if (name == null) continue;
                     if (name == me) mine = true;
                     var f = d.TryGetValue(KFate, out var fv) ? Dict(fv) : new();
-                    var row = new Dictionary<string, object> { ["team"] = name, ["uid"] = N(tn + ".UniqueId"), ["tableposition"] = Num(d, KPos), ["points"] = Num(d, KPts), ["played"] = Num(d, KPld), ["gd"] = Num(d, KGd), ["fate"] = Str(f, KFateAbbr), ["fateName"] = Str(f, KFateName) };
+                    var row = new Dictionary<string, object> { ["team"] = name, ["uid"] = N(tn + ".UniqueId"), ["tableposition"] = Num(d, KPos), ["points"] = Num(d, KPts), ["played"] = Num(d, KPld), ["gd"] = Num(d, KGd), ["fate"] = Str(f, KFateAbbr), ["fateName"] = Str(f, KFateName), ["zone"] = Num(d, KZone) };
                     foreach (var (k, h, a) in Sums) row[k] = Num(d, h) + Num(d, a);
                     rows.Add(row);
                 }
                 if (!mine) continue;
                 table.AddRange(rows);
+                var zones = new List<object>(); r["zones"] = zones; r["tableDone"] = done;   // zonas coloridas da tabela (Qual., Desp.)
+                var zl = fm.List(zp); if (zl != null) for (int j = 0; j < Math.Min(zl.Count, 12); j++) { var d = Dict(zl[j]); zones.Add(new Dictionary<string, object> { ["id"] = Num(d, KZone), ["name"] = Str(d, KZoneName) }); }
                 B(b + ".Name"); foreach (var s in Wait(() => fm.Text(b + ".Name") != "", 2, 60)) yield return s;
                 r["tableComp"] = S(b + ".Name"); r["tableStage"] = S(st + ".StageName");
             }

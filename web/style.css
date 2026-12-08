@@ -1142,6 +1142,7 @@ div.pitch-v, span.pitch-v { display: none; }
 .lt-h { color: var(--ink-3); font-size: 12px; } .lt-r { border-top: 1px solid var(--line); border-radius: 10px; }
 .lt-h span:not(:nth-child(2)), .lt-r > span:not(.lt-t), .lt-r b { text-align: center; }
 .lt-r.me { background: #e8efff; font-weight: 600; } .lt-b i { display: block; height: 8px; border-radius: 4px; background: #c9cfda; } .lt-r.me .lt-b i { background: var(--blue); } .lt-n { overflow: hidden; text-overflow: ellipsis; }
+.lt-cut { position: relative; } .lt-cut::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: #2e9e5b; } .lt-cutd::after { background: #d64545; }
 .lt-f { flex: none; padding: 1px 8px; border-radius: 99px; background: #e2f5e9; color: #14663a; font-size: 12px; font-weight: 500; } .lt-f.bad { background: #fde8e8; color: #a12626; }
 .lt-t { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pm-wrap { margin: 16px 0; }

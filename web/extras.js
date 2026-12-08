@@ -55,22 +55,52 @@ function calendarCard() {
     ${rows}
     ${tips.length ? `<div class="cal-tips">${tips.map(([k, t, d]) => `<div class="al ${k === "bad" ? "bad" : k === "warn" ? "warn" : ""}"><i></i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join("")}</div>` : ""}</div>`;
 }
+// Zonas da tabela (classificação, continentais, queda), pela cor que o FM dá a cada linha: vale para a posição, mesmo com o time
+// ainda não definido. Se vier cor só em time definido, usa as zonas que o Radar já viu nesse campeonato.
+const LT_ZONE_PT = [[/^lib/i, "Libertadores"], [/^(csl|sul)/i, "Sul-Americana"], [/^prom/i, "acesso"], [/^camp/i, "título"], [/^qual/i, "classificação"]];
+const zoneName = s => (LT_ZONE_PT.find(([r]) => r.test(s)) || [0, s || "classificação"])[1];
+function tableZones() {
+  const L = S.league || {}, T = (L.table || []).filter(r => r.tableposition > 0).sort((a, b) => a.tableposition - b.tableposition), n = T.length;
+  if (n < 4 || !L.zones) return null;
+  const nm = r => (L.zones.find(z => z.id === r.zone) || {}).name || "", isDown = r => r.zone > 0 && /desp|rebaix|releg/i.test(`${nm(r)} ${r.fateName || ""}`);
+  let up = 0, down = 0;
+  while (up < n && T[up].zone > 0 && !isDown(T[up])) up++;
+  while (down < n - up && isDown(T[n - 1 - down])) down++;
+  const key = `radar.zonas.${L.tableComp}|${n}`;
+  if (L.tableDone || T.some(r => r.zone > 0 && !r.fateName)) {
+    if (!up && !down) return null;
+    // no fim, o campeão ganha cor própria no meio dos classificados: aí vale uma zona só
+    const segs = []; T.slice(0, up).forEach((r, i) => { const k = zoneName(nm(r)), l = segs[segs.length - 1]; if (l && l.name === k) l.end = i + 1; else segs.push({ name: k, from: i + 1, end: i + 1 }); });
+    const z = { up, down, segs: L.tableDone && new Set(segs.map(x => x.name)).size < segs.length ? [{ name: "classificação", from: 1, end: up }] : segs };
+    try { localStorage.setItem(key, JSON.stringify(z)); } catch { }
+    return { ...z, n, done: !!L.tableDone };
+  }
+  try { const z = JSON.parse(localStorage.getItem(key) || "null"); return z && z.segs ? { ...z, n, done: false } : null; } catch { return null; }
+}
+function zonesText(z) {
+  const c = x => x.end - x.from + 1, one = x => x.name === "acesso" ? (c(x) === 1 ? "sobe 1 time" : `sobem ${c(x)} times`) : x.name === "classificação" ? (c(x) === 1 ? "classifica 1 time" : `classificam ${c(x)} times`) : `${c(x)} ${c(x) === 1 ? "vaga" : "vagas"} de ${x.name}`;
+  const P = z.segs.map(one); if (z.down) P.push(`${z.down === 1 ? "cai 1" : `caem ${z.down}`}${P.length ? "" : z.down === 1 ? " time" : " times"}`);
+  const t = P.length > 1 ? `${P.slice(0, -1).join(", ")} e ${P[P.length - 1]}.` : `${P[0]}.`;
+  return t[0].toUpperCase() + t.slice(1);
+}
 function tableCard() {
   const L = S.league || {}, t = L.table || [];
   if (t.length < 4) return "";
   const club = S.status.club, me = t.find(r => r.team === club);
   const sorted = t.slice().sort((a, b) => (a.tableposition || 99) - (b.tableposition || 99));
   const lead = sorted[0], top = Math.max(1, ...t.map(r => r.points ?? 0)); // a barra compara os pontos com o time que mais tem
+  const Z = tableZones(), cut = r => Z ? (Z.segs.some(x => x.end === r.tableposition) ? " lt-cut" : Z.down && r.tableposition === Z.n - Z.down ? " lt-cut lt-cutd" : "") : "";
   const pace = me && me.played ? me.points / me.played : null;
   const msg = me ? [
     `${me.tableposition}º com ${me.points} pontos em ${me.played} jogos${pace != null ? ` (${nf(pace, 2)} por jogo)` : ""}.`,
     lead && lead !== me ? lead.points === me.points ? `Empatado em pontos com o líder, ${lead.team}.` : `${lead.points - me.points} ponto${lead.points - me.points === 1 ? "" : "s"} atrás do líder, ${lead.team}.` : "Você lidera.",
+    Z ? zonesText(Z) : "", L.tableDone ? "Fase de pontos encerrada." : "",
     L.expected > 0 ? `A imprensa espera o time em ${L.expected}º: ${me.tableposition <= L.expected ? "acima do esperado" : "abaixo do esperado"}.` : "",
   ].filter(Boolean).join(" ") : "";
   return `<div class="card-plain"><div class="xi-top"><h2 class="card-title">Tabela · ${esc(L.tableComp || "")}</h2></div>
     ${msg ? `<p class="fit-when">${esc(msg)}</p>` : ""}
     <div class="lt"><div class="lt-h"><span>#</span><span>Time</span><span class="lt-b"></span><span>J</span><span>V</span><span>E</span><span>D</span><span>SG</span><span>Pts</span></div>
-    ${sorted.map(r => `<div class="lt-r${r.team === club ? " me" : ""}"><span>${r.tableposition ?? ""}</span><span class="lt-t">${crest(r.uid, "xs")}<span class="lt-n">${esc(r.team)}</span>${r.fateName ? `<small class="lt-f ${/despro|relega|rebaix/i.test(r.fateName) ? "bad" : ""}">${esc(r.fateName)}</small>` : ""}</span><span class="lt-b" aria-hidden="true"><i style="width:${Math.round(100 * Math.max(0, r.points ?? 0) / top)}%"></i></span><span>${r.played ?? 0}</span><span>${r.won ?? 0}</span><span>${r.drawn ?? 0}</span><span>${r.lost ?? 0}</span><span>${(g => g > 0 ? `+${g}` : g)(r.gd ?? (r.goalsfor ?? 0) - (r.goalsagainst ?? 0))}</span><b>${r.points ?? 0}</b></div>`).join("")}</div></div>`;
+    ${sorted.map(r => `<div class="lt-r${r.team === club ? " me" : ""}${cut(r)}"><span>${r.tableposition ?? ""}</span><span class="lt-t">${crest(r.uid, "xs")}<span class="lt-n">${esc(r.team)}</span>${r.fateName ? `<small class="lt-f ${/despro|relega|rebaix/i.test(r.fateName) ? "bad" : ""}">${esc(r.fateName)}</small>` : ""}</span><span class="lt-b" aria-hidden="true"><i style="width:${Math.round(100 * Math.max(0, r.points ?? 0) / top)}%"></i></span><span>${r.played ?? 0}</span><span>${r.won ?? 0}</span><span>${r.drawn ?? 0}</span><span>${r.lost ?? 0}</span><span>${(g => g > 0 ? `+${g}` : g)(r.gd ?? (r.goalsfor ?? 0) - (r.goalsagainst ?? 0))}</span><b>${r.points ?? 0}</b></div>`).join("")}</div></div>`;
 }
 
 // ===== 2. Pós-jogo: o plano guardado antes do jogo × o que aconteceu =====
