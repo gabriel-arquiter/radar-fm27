@@ -99,12 +99,13 @@ function pageDecisions() {
 // "Já fiz" esconde até o próximo dia do jogo (para o que o Radar não consegue ver, como pedir um relatório).
 const doneKey = () => `radar.done.${S.status.club || ""}`;
 function doneIds() { try { const d = JSON.parse(localStorage.getItem(doneKey()) || "null"); return d && d.day === S.status.gameDate ? new Set(d.ids) : new Set(); } catch { return new Set(); } }
-function setDone(id, on) { const s = doneIds(); on ? s.add(id) : s.delete(id); localStorage.setItem(doneKey(), JSON.stringify({ day: S.status.gameDate, ids: [...s] })); }
+function setDone(id, on) { if (on && id.startsWith("lemb-")) { remDel(id); return; } const s = doneIds(); on ? s.add(id) : s.delete(id); localStorage.setItem(doneKey(), JSON.stringify({ day: S.status.gameDate, ids: [...s] })); }
 
 function todoItems() {
   const sq = squadPrepared(); if (!sq.length) return [];
   const nx = S.status.next || {}, days = daysToMatch(nx), L = [];
   const add = (id, tone, area, title, why, fm, href) => L.push({ id, tone, area, title, why, fm, href });
+  for (const r of remDue()) add(r.id, "note", "Lembrete", r.txt, `Você pediu para lembrar${remWhen(r) ? ` ${remWhen(r)}` : ""}.`, "", "");
   const { set, slot, fromFM } = xiSlots(sq);
   const avail = p => !["out", "hol"].includes(fitOf(p, days).st);
   const subFor = p => { const g = slot(p); return sq.filter(q => q !== p && !set.has(q) && avail(q) && lvAt(q, g) != null).sort((a, b) => lvAt(b, g) - lvAt(a, g))[0]; };
@@ -151,7 +152,8 @@ function todoItems() {
   const lastM = (S.matches || [])[0];
   if (lastM && lastM.day && S.hist && dayDiff(lastM.day, S.hist.today) <= 2) add(`partida-${lastM.day}`, "note", "Análise", "Veja a análise da última partida", `${lastM.home} ${lastM.homeScore}×${lastM.awayScore} ${lastM.away}: notas, xG e o que mudar.`, "", "#partidas");
   const ord = { bad: 0, warn: 1, note: 2 };
-  return L.sort((a, b) => ord[a.tone] - ord[b.tone]);
+  const rem = x => x.area === "Lembrete" ? -1 : ord[x.tone];   // o que você pediu para lembrar vem primeiro
+  return L.sort((a, b) => rem(a) - rem(b));
 }
 
 // Agenda até a estreia oficial (com o cartão "Antes de continuar" curto): fase de hoje, amistosos marcados,

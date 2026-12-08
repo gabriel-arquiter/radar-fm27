@@ -78,7 +78,7 @@ function liveInsights(M) {
   if (min >= 62 && min <= 85 && h45) {
     const m1 = (h45[M.k + "xg"] || 0) / 45, o1 = (h45[M.o + "xg"] || 0) / 45, m2 = (mx - (h45[M.k + "xg"] || 0)) / (min - 45), o2 = (ox - (h45[M.o + "xg"] || 0)) / (min - 45);
     const a = `Segundo tempo: xG ${x2(m2 * (min - 45))} × ${x2(o2 * (min - 45))}. No primeiro foi ${x2(m1 * 45)} × ${x2(o1 * 45)}.`;
-    if (m1 - o1 > 0 && o2 - m2 >= 0.008) add("virou-contra", AN, 62, "warn", "O jogo virou no segundo tempo", "Troque quem cansou no meio e use Linha de Pressão Mais Baixa", a, `xG ${x2(m2 * (min - 45))} × ${x2(o2 * (min - 45))} no segundo tempo.`);
+    if (m1 - o1 > 0 && o2 - m2 >= 0.008) add("virou-contra", AN, 62, "warn", "O jogo virou no segundo tempo", M.canSub ? "Troque quem cansou no meio e use Linha de Pressão Mais Baixa" : "Instruções à Equipa → Linha de Pressão Mais Baixa", a, `xG ${x2(m2 * (min - 45))} × ${x2(o2 * (min - 45))} no segundo tempo.`);
     else if (o1 - m1 > 0 && m2 - o2 >= 0.008) add("virou-favor", AN, 43, "ok", "O intervalo funcionou", "Mantenha o que você mudou", a);
   }
   // ---- Auxiliar: quem entrou neles ----
@@ -96,11 +96,11 @@ function liveInsights(M) {
   // ---- Auxiliar: fôlego dos dois times ----
   const mc = insAvg(meL, "cond"), oc = insAvg(opL, "cond");
   if (min >= 55 && mc - oc >= 5 && diff <= 1) add("folego-me", AU, 50, "ok", "Eles cansaram mais", "Instruções à Equipa → Ritmo Mais Alto e Linha de Pressão Mais Alta", `Condição média: ${Math.round(mc)}% sua, ${Math.round(oc)}% deles. É a hora de acelerar.`, `Condição ${Math.round(mc)}% × ${Math.round(oc)}%.`);
-  if (min >= 55 && oc - mc >= 5) add("folego-op", AU, 59, "warn", "Seu time cansou mais", `Instruções à Equipa → Ritmo Mais Baixo${M.used < LV_SUBS ? `; troque ${meL.filter(p => !p.cameOn).sort((a, b) => (a.cond ?? 100) - (b.cond ?? 100)).slice(0, 2).map(lvName).join(" e ")}` : ""}`, `Condição média: ${Math.round(mc)}% sua, ${Math.round(oc)}% deles.`);
-  const rusty = min >= 52 && min <= 75 && M.used < LV_SUBS ? meL.filter(p => !p.cameOn && p.sharp != null && p.sharp > 0 && p.sharp < 60).sort((a, b) => a.sharp - b.sharp)[0] : null, rs = rusty ? lvSwap(M, rusty) : null;
+  if (min >= 55 && oc - mc >= 5) add("folego-op", AU, 59, "warn", "Seu time cansou mais", `Instruções à Equipa → Ritmo Mais Baixo${M.canSub ? `; troque ${meL.filter(p => !p.cameOn).sort((a, b) => (a.cond ?? 100) - (b.cond ?? 100)).slice(0, 2).map(lvName).join(" e ")}` : ""}`, `Condição média: ${Math.round(mc)}% sua, ${Math.round(oc)}% deles.`);
+  const rusty = min >= 52 && min <= 75 && M.canSub ? meL.filter(p => !p.cameOn && p.sharp != null && p.sharp > 0 && p.sharp < 60).sort((a, b) => a.sharp - b.sharp)[0] : null, rs = rusty ? lvSwap(M, rusty) : null;
   if (rusty && rs) add("sem-ritmo", AU, 45, "warn", `${lvName(rusty)} sem ritmo de jogo (${Math.round(rusty.sharp)}%)`, rs.how, `Quem está sem ritmo costuma cair na reta final. Condição agora: ${Math.round(rusty.cond ?? 100)}%.`, `Condição ${Math.round(rusty.cond ?? 100)}%.`);
   const tired = meL.filter(p => (p.cond ?? 100) < 68).sort((a, b) => a.cond - b.cond);
-  if (min >= 66 && M.used <= 1 && tired.length >= 2) add("banco", AU, 61, "warn", `${insPl(LV_SUBS - M.used, "troca parada", "trocas paradas")} no banco`, `Comece por ${tired.slice(0, 2).map(lvName).join(" e ")}`, `${tired.slice(0, 3).map(p => `${lvName(p)} ${Math.round(p.cond)}%`).join(", ")}. Perna nova decide os últimos 25 minutos.`);
+  if (min >= 66 && M.canSub && M.used <= 1 && tired.length >= 2) add("banco", AU, 61, "warn", `${insPl(LV_SUBS - M.used, "troca parada", "trocas paradas")} no banco`, `Comece por ${tired.slice(0, 2).map(lvName).join(" e ")}`, `${tired.slice(0, 3).map(p => `${lvName(p)} ${Math.round(p.cond)}%`).join(", ")}. Perna nova decide os últimos 25 minutos.`);
   const yl = pitch.filter(p => p.yellow && !p.red);
   if (yl.length >= 3 && min < 85) add("amarelos", AU, 52, "warn", `${yl.length} amarelados em campo`, "Instruções de Jogador → Desarme: Evitar Grandes Desarmes para eles", `${yl.map(lvName).join(", ")}. Uma chegada forte e o time fica com 10.`);
   // ---- Auxiliar: placar e relógio ----
@@ -108,7 +108,7 @@ function liveInsights(M) {
     const go = w10.myXg - w10.opXg + (mc - oc) / 50;
     add("empate", AU, 63, go >= 0 ? "ok" : "warn", go >= 0 ? "Empate: dá para buscar" : "Empate: segure antes de buscar", go >= 0 ? "Mentalidade Positiva e um atacante descansado" : "Mentalidade Equilibrada e perna nova no meio; saia no contra-ataque", `Últimos 10': xG ${x2(w10.myXg)} × ${x2(w10.opXg)}. Condição média ${Math.round(mc)}% × ${Math.round(oc)}%.`);
   }
-  if (diff >= 2 && min >= 62 && M.used < LV_SUBS) {
+  if (diff >= 2 && min >= 62 && M.canSub) {
     const r = meL.filter(p => !p.cameOn).map(p => ({ p, s: lvSubFor(M, p) })).filter(x => x.s).sort((a, b) => (a.p.cond ?? 100) - (b.p.cond ?? 100)).slice(0, 2);
     if (r.length) add("poupar", AU, 55, "ok", `${gf}×${ga}: hora de poupar`, r.map(x => `${lvName(x.p)} sai, ${esc(shortName(x.s.b.name))} entra`).join("; "), `${r.map(x => `${lvName(x.p)} ${Math.round(x.p.cond ?? 100)}%`).join(", ")}. Guarde as pernas para o próximo jogo.`);
   }

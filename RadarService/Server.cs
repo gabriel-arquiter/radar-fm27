@@ -64,6 +64,7 @@ public class Server
         listener.Start();
         thread = new Thread(Loop) { IsBackground = true, Name = "RadarFM.Server" };
         thread.Start();
+        try { Hotkey.Start(() => StopRequested); } catch { }
     }
 
     public void Stop()
@@ -296,6 +297,7 @@ public class Server
             IndivTrain.Request = url.EndsWith("/indiv/read") ? "ler" : url.Substring(23);
             return Json(new { ok = true });
         }
+        if (url.StartsWith("/api/hotkey/") && long.TryParse(url.Substring(12), out var hk)) { var h = Hotkey.Wait(hk, () => StopRequested); return Json(new { h.n, h.hit }); }
         if (url.StartsWith("/api/claim/"))
         {
             // /api/claim/<chave>/<segundos>/<quem>: várias telas do Radar abertas ao mesmo tempo, só a primeira leva (quem já tem, renova)

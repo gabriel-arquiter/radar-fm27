@@ -61,9 +61,12 @@ function liveModel(L) {
   // cada gol no primeiro minuto em que o placar chegou a ele (na repetição o FM volta o placar e ele "acontece" de novo)
   for (const [key, n, mine] of [[k + "s", gf, true], [o + "s", ga, false]]) for (let g = 1; g <= n; g++) { const h = hist.find(x => (x[key] ?? 0) >= g); if (h) goals.push({ m: h.m, mine }); }
   goals.sort((a, b) => a.m - b.m);
-  return { L, homeMine, k, o, hist, min, period, gf, ga, diff: gf - ga, me, them, w10, goals,
+  // trocas e paradas já gastas. O minuto vem de quem entrou ou saiu (num cartão depois, o FM troca o minuto pelo do cartão)
+  const used = me.filter(p => p.cameOn || p.subOn).length, wins = new Set(me.filter(p => (p.inc === 1 && p.subOn) || p.wentOff).map(p => p.incMin).filter(m => m && m !== 45 && m !== 46)).size;
+  const free = isFriendly(L["competition.Name"]), canSub = free || (used < LV_SUBS && (wins < LV_WIN || period === "HalfTime"));
+  return { L, wins, free, canSub, homeMine, k, o, hist, min, period, gf, ga, diff: gf - ga, me, them, w10, goals,
     pitch: me.filter(p => p.onPitch), bench: me.filter(p => !p.onPitch && !p.cameOn && !p.wentOff && !p.red),
-    myXg: lvSum(me, "xg"), opXg: lvSum(them, "xg"), used: me.filter(p => p.cameOn).length,
+    myXg: lvSum(me, "xg"), opXg: lvSum(them, "xg"), used,
     // jogo resolvido a seu favor: só interessam poupar, lesão e cartão
     done: (gf - ga >= 3 && min >= 55) || (gf - ga >= 2 && min >= 80),
     ft: period === "FullTime" || !!L.ended, ht: period === "HalfTime", oldDay: L._oldDay || null };
@@ -72,7 +75,7 @@ function liveModel(L) {
 const lvName = p => esc(shortName(p.name));
 // melhor reserva para a vaga do jogador (mesma posição ou vizinha), pelo nível na posição e a condição
 function lvSubFor(M, p) {
-  if (!p.g) return null;
+  if (!p.g || !M.canSub) return null;
   return M.bench.filter(b => b.sq && (b.g === p.g || (NEAR[p.g] || []).includes(b.g)))
     .map(b => ({ b, lv: roleLevel(b.sq, p.g) ?? 0 })).sort((a, z) => z.lv - a.lv || (z.b.cond ?? 0) - (a.b.cond ?? 0))[0] || null;
 }
@@ -88,17 +91,20 @@ function liveDecisions(M) {
   if (M.ft) return out;
   for (const p of pitch) {
     const sw = lvSwap(M, p);
-    if (p.injury) add(100, "risk", `Tirar ${lvName(p)}: lesionado`, sw ? sw.how : "Substituições (não há reserva da posição: improvise)", `Jogar lesionado agrava a lesão.${sw ? ` Entra ${sw.who}.` : ""}`);
+    // sem trocas (ou sem paradas): nada de sugerir substituição, só o que ainda dá para fazer
+    if (!M.canSub && (p.injury || (p.cond ?? 100) < 55)) add(p.injury ? 72 : 46, "warn", `${lvName(p)} ${p.injury ? "lesionado" : `esgotado (${Math.round(p.cond)}%)`}, sem trocas`, "Tácticas → dê a ele uma função de menos corrida", p.injury ? "As trocas acabaram. Se a lesão for séria, é melhor terminar com 10." : "As trocas acabaram: proteja o lado dele.");
+    else if (p.injury) add(100, "risk", `Tirar ${lvName(p)}: lesionado`, sw ? sw.how : "Substituições (não há reserva da posição: improvise)", `Jogar lesionado agrava a lesão.${sw ? ` Entra ${sw.who}.` : ""}`);
     else if ((p.cond ?? 100) < 55) add(90, "risk", `Trocar ${lvName(p)}: esgotado (${Math.round(p.cond)}%)`, sw ? sw.how : "Substituições", `Abaixo de 55% o rendimento cai e o risco de lesão sobe.${sw ? ` Entra ${sw.who}.` : ""}`);
-    else if (p.at60 != null && p.at60 - min <= 12 && min >= 50 && min <= 84) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
+    else if (M.canSub && p.at60 != null && p.at60 - min <= 12 && min >= 50 && min <= 84) add(70 - (p.at60 - min), "warn", `Preparar a troca de ${lvName(p)}`, sw ? sw.how.replace("Substituições", "Aquecer e trocar") : "Aquecer um reserva", `Perde ${nf(p.drain, 1)}% de condição por minuto: chega a 60% por volta dos ${p.at60}' (agora ${Math.round(p.cond)}%).${sw ? ` Melhor opção: ${sw.who}.` : ""}`);
     if (p.yellow && !p.red && LV_DEF.includes(p.g)) {
       const threat = them.filter(t => t.onPitch && t.g !== "GOL" && t !== them[0] && ["CA", "PON", "MEI"].includes(t.g)).sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
       add(55 + (min >= 60 ? 10 : 0), "warn", `${lvName(p)} amarelado: tirar o risco`, `Instruções de Jogador de ${lvName(p)} → Desarme: Evitar Grandes Desarmes${sw ? `, ou ${sw.how.replace("Substituições: ", "")}` : ""}`, `Defensor com amarelo${threat ? ` contra ${lvName(threat)} (nota ${r1(threat.rating)})` : ""}: um carrinho e o time fica com 10.`);
     }
     // goleiro e quem acabou de entrar ficam fora: trocar por causa da nota gasta uma substituição à toa
-    if (min >= 30 && p.tsi !== 0 && !p.subOn && p.rating && p.rating < 6.5 && p.r10 != null && p.r10 <= -0.2) add(50, "warn", `${lvName(p)} caindo (${r1(p.rating)}, ${nf(p.r10, 1)} em 10')`, sw ? sw.how : "Mude a função dele ou troque", `${esc(p.perf || "")}${sw ? ` Opção: ${sw.who}.` : ""}`);
+    const alt = M.canSub ? "Mude a função dele ou troque" : "Mude a função dele";
+    if (min >= 30 && p.tsi !== 0 && !p.subOn && p.rating && p.rating < 6.5 && p.r10 != null && p.r10 <= -0.2) add(50, "warn", `${lvName(p)} caindo (${r1(p.rating)}, ${nf(p.r10, 1)} em 10')`, sw ? sw.how : alt, `${esc(p.perf || "")}${sw ? ` Opção: ${sw.who}.` : ""}`);
     else if (min >= 55 && p.rating && p.avg != null && p.rating < 6.7 && p.rating - p.avg <= -0.6 && !p.injury && !p.cameOn && (p.cond ?? 100) >= 55)
-      add(47, "warn", `${lvName(p)} abaixo do normal (${r1(p.rating)})`, sw ? sw.how : "Mude a função dele ou troque", `A média dele nos últimos ${p.nAvg} jogos é ${r1(p.avg)}: hoje está ${nf(p.avg - p.rating, 1)} abaixo.${sw ? ` Opção: ${sw.who}.` : ""}`);
+      add(47, "warn", `${lvName(p)} abaixo do normal (${r1(p.rating)})`, sw ? sw.how : alt, `A média dele nos últimos ${p.nAvg} jogos é ${r1(p.avg)}: hoje está ${nf(p.avg - p.rating, 1)} abaixo.${sw ? ` Opção: ${sw.who}.` : ""}`);
   }
   // quem está por cima agora
   if (min >= 15 && w10.opXg - w10.myXg >= 0.35) add(65, "risk", "Eles estão por cima nos últimos 10'", "Tácticas → Mentalidade um passo mais cautelosa, ou baixe a linha de pressão", `xG nos últimos 10': ${nf(w10.opXg, 2)} deles × ${nf(w10.myXg, 2)} seus; finalizações ${w10.opSh} × ${w10.mySh}.`, `xG deles ${x2(w10.opXg)}, seu ${x2(w10.myXg)}.`);
@@ -106,8 +112,8 @@ function liveDecisions(M) {
   // placar e tempo
   const atk = M.bench.filter(b => b.sq && (b.g === "CA" || b.g === "PON" || b.g === "MEI")).sort((a, b) => (roleLevel(b.sq, b.g) ?? 0) - (roleLevel(a.sq, a.g) ?? 0))[0];
   const weakest = pitch.filter(p => ["VOL", "LAT"].includes(p.g)).sort((a, b) => (a.rating || 9) - (b.rating || 9))[0];
-  if (diff < 0 && min >= 60) add(75 + Math.min(15, min - 60), "risk", `Perdendo aos ${min}': atacar`, `Tácticas → Mentalidade mais ofensiva${atk && weakest ? `; ${lvName(weakest)} sai, ${lvName(atk)} entra` : ""}`, `Faltam ${Math.max(0, 90 - min)} minutos e o xG do jogo está ${nf(M.myXg, 2)} × ${nf(M.opXg, 2)}.`);
-  if (diff === 1 && min >= 75) add(60, "warn", `Segurar o ${M.gf}×${M.ga}`, "Tácticas → Mentalidade cautelosa; troque um atacante cansado por um volante", `Faltam ${Math.max(0, 90 - min)} minutos${w10.opXg > w10.myXg ? `, e eles cresceram nos últimos 10' (xG ${x2(w10.opXg)} × ${x2(w10.myXg)})` : ""}.`);
+  if (diff < 0 && min >= 60) add(75 + Math.min(15, min - 60), "risk", `Perdendo aos ${min}': atacar`, `Tácticas → Mentalidade mais ofensiva${M.canSub && atk && weakest ? `; ${lvName(weakest)} sai, ${lvName(atk)} entra` : ""}`, `Faltam ${Math.max(0, 90 - min)} minutos e o xG do jogo está ${nf(M.myXg, 2)} × ${nf(M.opXg, 2)}.`);
+  if (diff === 1 && min >= 75) add(60, "warn", `Segurar o ${M.gf}×${M.ga}`, `Tácticas → Mentalidade cautelosa${M.canSub ? "; troque um atacante cansado por um volante" : ""}`, `Faltam ${Math.max(0, 90 - min)} minutos${w10.opXg > w10.myXg ? `, e eles cresceram nos últimos 10' (xG ${x2(w10.opXg)} × ${x2(w10.myXg)})` : ""}.`);
   // adversário: onde atacar e quem anular
   for (const t of them.filter(t => t.onPitch && LV_DEF.includes(t.g) && (t.cond ?? 100) < 62).slice(0, 1))
     add(45, "ok", `Atacar em cima de ${lvName(t)} (${Math.round(t.cond)}%)`, "Instruções de Jogador do seu ponta/ala desse lado → Frequência da Finta: Fintar Mais; ataque por ali", `${esc((PROFILES[t.g] || {}).name || "Defensor")} deles sem fôlego${t.at60 ? `, abaixo de 60% aos ${t.at60}'` : ""}.`);
@@ -132,8 +138,8 @@ function liveDecisions(M) {
 const LV_SUBS = 5, LV_WIN = 3;
 function lvSubPlan(M) {
   const { min } = M, first = M.period === "FirstHalf" || M.ht;
-  const wins = new Set(M.me.filter(p => p.cameOn && p.cameOn !== 45 && p.cameOn !== 46).map(p => p.cameOn)).size;
-  const subsLeft = Math.max(0, LV_SUBS - M.used), winLeft = Math.max(0, LV_WIN - wins), need = [];
+  const wins = M.wins;
+  const subsLeft = M.free ? M.bench.length : Math.max(0, LV_SUBS - M.used), winLeft = M.free ? 9 : Math.max(0, LV_WIN - wins), need = [];
   for (const p of M.pitch) {
     const c = p.cond ?? 100; let at = null, why = "";
     // goleiro e quem acabou de entrar só saem por lesão ou esgotamento
@@ -166,12 +172,12 @@ function lvPlanCard(M) {
   if (M.ft) return "";
   const P = lvSubPlan(M), n = (k, a, b) => `${k} ${k === 1 ? a : b}`;
   const when = g => g.ht ? "Intervalo" : g.at <= M.min + 1 ? "Agora" : `Aos ${g.at}'`;
-  const body = !P.subsLeft ? `<p class="note">Sem trocas restantes. Se alguém cansar, mude a função dele para uma de menos corrida.</p>`
+  const body = !P.subsLeft || !M.canSub ? `<p class="note">${P.subsLeft ? "As 3 paradas já foram usadas" : "Sem trocas restantes"}. Se alguém cansar, mude a função dele para uma de menos corrida.</p>`
     : !P.groups.length ? `<p class="note">Nenhuma troca precisa ser planejada agora: ninguém perto de 60% de condição, sem lesão e sem nota bem abaixo da média. O plano muda sozinho se isso mudar.</p>`
     : P.groups.map(g => `<div class="lv-pl"><span class="lv-pl-t${g.ht ? " ht" : g.at <= M.min + 1 ? " now" : ""}">${when(g)}</span><div class="lv-pl-r">${g.rows.map(r => `<p><b>${lvName(r.p)}</b> sai${r.sub ? `, <b>${esc(shortName(r.sub.b.name))}</b> entra` : ", sem reserva da posição no banco"}<small>${esc(r.why)}${r.sub ? ` · ${esc(shortName(r.sub.b.name))}: nível ${lvText(r.sub.lv)} na posição, ${Math.round(r.sub.b.cond ?? 100)}%` : ""}</small></p>`).join("")}</div></div>`).join("");
-  return `<div class="card-plain lv-plan"><div class="xi-top"><h2 class="card-title">Plano de trocas</h2><span class="muted">${n(P.subsLeft, "troca", "trocas")} e ${n(P.winLeft, "parada", "paradas")} restantes</span></div>
+  return `<div class="card-plain lv-plan"><div class="xi-top"><h2 class="card-title">Plano de trocas</h2><span class="muted">${M.free ? "amistoso: sem limite de 5" : `${n(P.subsLeft, "troca", "trocas")} e ${n(P.winLeft, "parada", "paradas")} restantes`}</span></div>
     ${body}
-    ${P.over ? `<p class="note">As 3 paradas já foram usadas: estas trocas só cabem se o jogo permitir mais (amistoso costuma permitir).</p>` : ""}${P.extra ? `<p class="note">Mais ${n(P.extra, "jogador cansando", "jogadores cansando")} do que trocas restantes: os outros seguram com a função de menos corrida.</p>` : ""}
+    ${P.over && M.canSub ? `<p class="note">As 3 paradas já foram usadas: faça estas trocas agora, no intervalo.</p>` : ""}${P.extra ? `<p class="note">Mais ${n(P.extra, "jogador cansando", "jogadores cansando")} do que trocas restantes: os outros seguram com a função de menos corrida.</p>` : ""}
     <p class="note lv-pl-rule">Jogo oficial: 5 trocas em 3 paradas. Trocar no intervalo não gasta parada. No FM: Substituições.</p></div>`;
 }
 
@@ -280,6 +286,7 @@ async function lvRing(title, body, key, tone, img) {
   lvFlash(title); lvToast(title, body, tone);
   // gol, leitura e apito saem uma vez por jogo (gol anulado e marcado de novo leva outra chave); o resto não volta antes de 15 minutos
   if (!await radarClaim(`${S._lvMatch}|${key}`, /^(gol-|dica-|fim)/.test(key) ? 3600 : 900)) return;
+  anLiveSay(title, body);
   // um canal só: o cartão dentro do FM, com o som dele; o aviso do Windows e o som da página ficam para quando ele não aparece
   const r = await lvOverlay(title, body, tone, await lvImg(img));
   if (r && r.ok) return;

@@ -3,10 +3,10 @@
 // dito é sempre o número do save. O que ele não entende, ele diz que não entendeu.
 // Microfone e voz são os do navegador da janela (Edge): a fala vira texto no serviço online dele; o Radar não grava áudio.
 
-const AN_KEY = { voice: "radar.anVoice", name: "radar.anVoiceName" };
+const AN_KEY = { voice: "radar.anVoice", name: "radar.anVoiceName", live: "radar.anLive" };
 const AN = { open: false, log: [], ctx: {}, listening: false, speaking: false, byVoice: false, rec: null, interim: "", note: "" };
 const anVoiceOn = () => localStorage.getItem(AN_KEY.voice) !== "0";
-const AN_ASK = ["Qual o maior problema do elenco?", "Quem contratar para a posição mais fraca?", "Como ganhar o próximo jogo?", "Quero um ponta direita rápido que faça gol", "Quem está cansado?", "Como foi o último jogo?"];
+const AN_ASK = ["Me dá um resumo", "Qual o maior problema do elenco?", "Quem contratar para a posição mais fraca?", "Como ganhar o próximo jogo?", "Quero um ponta direita rápido que faça gol", "Quem está cansado?", "Como foi o último jogo?"];
 const AN_ASK_LIVE = ["O que eu faço agora?", "Quem eu troco?", "Como está o jogo?", "Quem deles é perigoso?"];
 
 // ===== Falar de jogador: achar nomes na frase, inclusive como o microfone escreve ("já já" = Jajá) =====
@@ -64,8 +64,10 @@ function anLive(t) {
   const M = liveModel(S.live); if (M.min < 8 && /perigos|marcar|anular|ameaca|deles/.test(t)) return anNext(t);
   const D = liveDecisions(M), hd = `${M.gf} a ${M.ga} aos ${M.min} minutos`;
   if (/troc|substitu|\btir|\bsai|quem entra|banco/.test(t)) {
+    if (!M.canSub) return { say: `${M.used >= LV_SUBS ? "Você já fez as 5 trocas" : "Você já usou as 3 paradas"}. Se alguém cansar, dê a ele uma função de menos corrida.`, go: ["#aovivo", "Ao vivo"] };
     const P = lvSubPlan(M), R = P.groups.flatMap(g => g.rows.map(r => ({ ...r, when: g.ht ? "no intervalo" : r.now ? "agora" : `aos ${g.at}` })));
-    return { say: R.length ? `${R.slice(0, 2).map(r => `${cap1(r.when)}, sai ${lvName(r.p)}${r.sub ? ` e entra ${lvName(r.sub.b)}` : ""}: ${r.why}.`).join(" ")} Restam ${P.subsLeft} trocas.` : `Ninguém precisa sair agora. Restam ${P.subsLeft} trocas.`, fm: "Tácticas → Substituições", go: ["#aovivo", "Ao vivo"] };
+    const left = M.free ? "" : P.subsLeft === 1 ? " Resta 1 troca." : ` Restam ${P.subsLeft} trocas.`;
+    return { say: R.length ? `${R.slice(0, 2).map(r => `${cap1(r.when)}, sai ${lvName(r.p)}${r.sub ? ` e entra ${lvName(r.sub.b)}` : ""}: ${r.why}.`).join(" ")}${left}` : `Ninguém precisa sair agora.${left}`, fm: "Tácticas → Substituições", go: ["#aovivo", "Ao vivo"] };
   }
   if (/perigos|marcar|anular|ameaca|deles/.test(t)) {
     const L = M.them.filter(x => x.onPitch && x.g !== "GOL").sort((a, b) => ((b.xg || 0) * 3 + (b.kp || 0) * .5 + (b.rating || 0)) - ((a.xg || 0) * 3 + (a.kp || 0) * .5 + (a.rating || 0)))[0];
@@ -236,6 +238,7 @@ function anTop(t) {
 function anAnswer(text) {
   const t = fold(text).replace(/[?!.;]+/g, " ").replace(/\s+/g, " ").trim(), C = AN.ctx || {};
   if (!t) return { say: "Pode perguntar." };
+  const more = anMore(t, text, C); if (more) return more;
   if (/^(tchau|obrigad[oa]|valeu|era so isso|so isso|pode parar|para|parar|chega|silencio|falou)( .{0,14})?$/.test(t)) return { say: /silencio|para|chega/.test(t) ? "Certo." : "Às ordens.", end: true };
   if (/^(oi|ola|opa|e ai|bom dia|boa tarde|boa noite|fala)( .{0,12})?$/.test(t)) return { say: "Pode falar. Elenco, mercado, próximo jogo ou treino?", chips: AN_ASK };
   if (/o que (voce|vc|tu) (faz|sabe|consegue)|^ajuda|como (voce )?funciona/.test(t)) return { say: "Respondo sobre o seu elenco, reforços, próximo jogo, escalação, condição física, contratos, treino, base e a última partida. Durante o jogo, pergunte o que fazer agora.", chips: AN_ASK };
@@ -339,8 +342,8 @@ const anVRank = v => (/natural/i.test(v.name) ? 4 : /google/i.test(v.name) ? 2 :
 const anVoice = () => { const L = anVoices(), n = localStorage.getItem(AN_KEY.name); return L.find(v => v.name === n) || L[0] || null; };
 function anHush() { AN.say = (AN.say || 0) + 1; AN.speaking = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
 // frase por frase: o navegador corta falas longas
-function anSpeak(text, done) {
-  anHush(); if (!anVoiceOn() || !window.speechSynthesis) { done && done(); return; }
+function anSpeak(text, done, force = false) {
+  anHush(); if (!(force || anVoiceOn()) || !window.speechSynthesis) { done && done(); return; }
   const id = AN.say, v = anVoice(), parts = anSpoken(text).match(/[^.!?;]+(?:[.](?=\d)[^.!?;]*)*[.!?;]*\s*/g) || [text]; let i = 0;
   AN.speaking = true; anDraw();
   const next = () => {
@@ -361,7 +364,7 @@ function anListen(again = false) {
   const r = AN.rec = new SR(); let txt = ""; r.lang = "pt-BR"; r.interimResults = true; r.continuous = false;
   r.onresult = e => { if (AN.rec !== r) return; txt = [...e.results].map(x => x[0].transcript).join(" ").trim(); AN.interim = txt; anDraw(); };
   r.onerror = e => { if (AN.rec !== r) return; if (e.error === "no-speech") { if (!again) AN.note = "Não ouvi nada. Clique no microfone e fale."; } else if (e.error !== "aborted") AN.note = AN_ERR[e.error] || `O microfone falhou (${e.error}).`; };
-  r.onend = () => { if (AN.rec !== r) return; AN.rec = null; AN.listening = false; AN.interim = ""; if (txt) anAsk(txt, true); else anDraw(); };
+  r.onend = () => { if (AN.rec !== r) return; AN.rec = null; AN.listening = false; AN.interim = ""; if (txt) anAsk(txt, true); else { if (AN.hot && AN.note) lvOverlay("Analista", AN.note, "info"); AN.hot = false; anDraw(); } };
   AN.listening = true; try { r.start(); } catch (e) { AN.listening = false; AN.rec = null; AN.note = "O microfone não abriu. Tente de novo."; }
   anDraw();
 }
@@ -377,7 +380,8 @@ function anAsk(text, byVoice = false) {
   if (A.nav) location.hash = "#" + A.nav;
   if (A.openFm) { const b = [...document.querySelectorAll("#an .an-m:last-child [data-fmgo]")].pop(); if (b) fmGoClick(b); }
   // conversa por voz: depois de responder, ouve de novo uma vez; o silêncio encerra
-  anSpeak(A.say, () => { if (byVoice && AN.open && !A.end && !A.quiet && anVoiceOn()) anListen(true); });
+  if (AN.hot && byVoice) anHotCard(text, A);
+  anSpeak(A.say, () => { if (byVoice && AN.open && !A.end && !A.quiet && anVoiceOn()) anListen(true); else AN.hot = false; });
 }
 const AN_MIC = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>`;
 const AN_SPK = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${on ? '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>' : '<path d="m16 9.5 5 5M21 9.5l-5 5"/>'}</svg>`;
@@ -385,7 +389,7 @@ function anMsg(m, last) {
   const A = m.A, rows = (A.rows || []).filter(r => r.p);
   return `<div class="an-m"><p class="an-q">${esc(m.q)}</p><div class="an-a${A.miss ? " miss" : ""}"><p>${esc(A.say)}</p>
     ${rows.map(r => `<div class="an-r"><button type="button" class="an-p" data-open="${r.p.idx}">${face(r.p, "sm")}<span><b>${esc(r.p.name)}</b><small>${r.p.mine || !r.p.club ? "" : `${esc(r.p.club)} · ${r.p.age} anos${r.p.wage > 0 ? ` · ${money(r.p.wage)}` : ""}<br>`}${esc(r.sub || "")}</small></span><span class="an-n"><b>${esc(r.n)}</b><small>${esc(r.lbl)}</small></span></button>${fmGo(r.p)}</div>`).join("")}
-    ${A.fm ? `<p class="an-fm"><em>No FM</em>${esc(A.fm)}</p>` : ""}${A.sub ? `<p class="an-sub">${esc(A.sub)}</p>` : ""}${A.go ? `<a class="an-go" href="${A.go[0]}">Ver em ${esc(A.go[1])}</a>` : ""}</div>
+    ${A.fm ? `<p class="an-fm"><em>No FM</em>${esc(A.fm)}</p>` : ""}${A.sub ? `<p class="an-sub">${esc(A.sub)}</p>` : ""}${A.help ? AN_HELP.map(([h, L]) => `<div class="an-hp"><b>${h}</b><div class="chips an-ch">${L.map(c => `<button type="button" class="chip" data-anask="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`).join("") : ""}${A.go ? `<a class="an-go" href="${A.go[0]}">Ver em ${esc(A.go[1])}</a>` : ""}</div>
     ${last && (A.chips || []).length ? `<div class="chips an-ch">${[...new Set(A.chips)].map(c => `<button type="button" class="chip" data-anask="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}</div>`;
 }
 function anDraw(scroll = false) {
@@ -395,10 +399,11 @@ function anDraw(scroll = false) {
   el.querySelector(".an-st").textContent = st; el.classList.toggle("on", AN.listening); el.classList.toggle("talk", AN.speaking);
   const mic = el.querySelector("[data-anmic]"); mic.setAttribute("aria-pressed", AN.listening); mic.setAttribute("aria-label", AN.listening ? "Parar de ouvir" : "Falar com o analista");
   const vb = el.querySelector("[data-anvoice]"), on = anVoiceOn(); vb.innerHTML = AN_SPK(on); vb.setAttribute("aria-pressed", on); vb.setAttribute("aria-label", vb.title = on ? "Desligar a voz" : "Ligar a voz");
+  el.querySelector("[data-anlive]").setAttribute("aria-checked", anLiveOn());
   const V = anVoices(), sel = el.querySelector("select"), cur = anVoice(), key = V.map(v => v.name).join("|"); sel.hidden = V.length < 2 || !on;
   if (sel.dataset.k !== key) { sel.dataset.k = key; sel.innerHTML = V.map(v => `<option value="${esc(v.name)}">${esc(v.name.replace(/Microsoft |Online |\(Natural\)| - Portuguese \(Brazil\)| - Português \(Brasil\)/g, "").trim())}${/natural/i.test(v.name) ? " (natural)" : ""}</option>`).join(""); } if (cur) sel.value = cur.name;
   const key2 = `${AN.log.length}|${AN.log.length ? AN.log[AN.log.length - 1].q : ""}|${!!live}`, box = el.querySelector(".an-log");
-  if (box.dataset.k !== key2) { box.dataset.k = key2; box.innerHTML = AN.log.length ? AN.log.map((m, i) => anMsg(m, i === AN.log.length - 1)).join("") : `<p class="an-hi">${live ? "Jogo rolando. O que você quer saber?" : "O que você quer saber do seu time?"}</p><div class="chips an-ch col">${(live ? AN_ASK_LIVE : AN_ASK).map(c => `<button type="button" class="chip" data-anask="${esc(c)}">${esc(c)}</button>`).join("")}</div>`; }
+  if (box.dataset.k !== key2) { box.dataset.k = key2; box.innerHTML = AN.log.length ? AN.log.map((m, i) => anMsg(m, i === AN.log.length - 1)).join("") : `<p class="an-hi">${live ? "Jogo rolando. O que você quer saber?" : "O que você quer saber do seu time?"}</p><div class="chips an-ch col">${[...(live ? AN_ASK_LIVE : AN_ASK), "O que você sabe fazer?"].map(c => `<button type="button" class="chip" data-anask="${esc(c)}">${esc(c)}</button>`).join("")}</div>`; }
   const it = el.querySelector(".an-it"); it.textContent = AN.interim || AN.note; it.hidden = !it.textContent; it.classList.toggle("warn", !AN.interim && !!AN.note);
   if (scroll) { const l = box.lastElementChild; if (l) box.scrollTop = l.offsetTop - box.offsetTop - 8; }
 }
@@ -408,12 +413,14 @@ function anInit() {
     <aside id="an" class="anp" aria-label="Analista" hidden><header class="an-h"><span class="an-ic">${AN_MIC}</span><span class="an-t"><b>Analista</b><small class="an-st" role="status"></small></span><select aria-label="Voz do analista" hidden></select><button type="button" class="round" data-anvoice></button><button type="button" class="round" data-anclose aria-label="Fechar o analista"><svg><use href="#i-close"/></svg></button></header>
     <div class="an-log" aria-live="polite"></div><p class="an-it" hidden></p>
     <form class="an-f"><button type="button" class="an-mic" data-anmic>${AN_MIC}</button><input id="anQ" type="text" placeholder="Ex.: volante até 23 anos" autocomplete="off" aria-label="Pergunta para o analista"><button class="btn primary">Perguntar</button></form>
+    <button type="button" class="an-lv" role="switch" data-anlive><i></i><span>Falar durante o jogo<small>gols, urgências e leituras em voz alta</small></span></button>
     <p class="an-priv">A voz usa o serviço online do navegador. O Radar não grava áudio.</p></aside>`);
   const el = document.getElementById("an");
   document.getElementById("anFab").onclick = () => anToggle(true);
   el.addEventListener("click", e => {
     const t = e.target, a = t.closest("[data-anask]");
     if (a) anAsk(a.dataset.anask); else if (t.closest("[data-anmic]")) { if (AN.listening) { const r = AN.rec; if (r) try { r.stop(); } catch { } } else anListen(); }
+    else if (t.closest("[data-anlive]")) { const on = !anLiveOn(); localStorage.setItem(AN_KEY.live, on ? "1" : "0"); if (on) anSpeak("Vou falar durante os jogos.", null, true); anDraw(); }
     else if (t.closest("[data-anclose]")) anToggle(false);
     else if (t.closest("[data-anvoice]")) { const on = !anVoiceOn(); localStorage.setItem(AN_KEY.voice, on ? "1" : "0"); if (!on) anHush(); anDraw(); }
   });
@@ -423,6 +430,7 @@ function anInit() {
     if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === "a") { e.preventDefault(); if (AN.open && AN.listening) anToggle(false); else anToggle(true, true); }
     else if (e.key === "Escape" && AN.open && S.sel == null && el.contains(document.activeElement)) anToggle(false);
   });
+  anHotLoop();
   if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", () => anDraw());
   anDraw();
 }

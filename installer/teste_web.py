@@ -31,7 +31,7 @@ def main():
                "--window-size=1500,1000", "--virtual-time-budget=180000", "--dump-dom", URL + "/?selftest=1#inicio"]
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
-        print("Teste: o navegador não terminou em 5 minutos.")
+        print("Teste: o navegador não terminou em 10 minutos.")
         return 1
     finally:
         shutil.rmtree(prof, ignore_errors=True)

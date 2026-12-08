@@ -145,7 +145,7 @@ function lanceIcon(i) {
   if (p && p.name) return f != null ? vring(f, 48, t, face(p, "")) : `<span class="vf" style="--c:${t}">${face(p, "")}</span>`;
   return f != null && f <= 1 ? vring(f, 48, t, ic) : `<span class="vt dk">${ic}</span>`;
 }
-const VI_TODO = [[/próximo jogo/i, "shirt"], [/time/i, "swap"], [/forma|evolu/i, "down"], [/contrato/i, "doc"], [/pré-temporada/i, "cal"], [/treino/i, "bolt"], [/advers/i, "eye"], [/mercado/i, "star"], [/anális/i, "chart"]];
+const VI_TODO = [[/lembrete/i, "clock"], [/próximo jogo/i, "shirt"], [/time/i, "swap"], [/forma|evolu/i, "down"], [/contrato/i, "doc"], [/pré-temporada/i, "cal"], [/treino/i, "bolt"], [/advers/i, "eye"], [/mercado/i, "star"], [/anális/i, "chart"]];
 // as pessoas de quem o aviso fala: o código delas já vem no id do item
 const todoFaces = x => { const ids = String(x.id).split("-").slice(1).filter(v => /^\d{5,}$/.test(v)); return ids.map(u => (S.squad || []).find(p => String(p.uid) === u)).filter(Boolean); };
 function todoMark(x) {

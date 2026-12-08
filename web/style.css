@@ -1902,3 +1902,7 @@ body.hud-mode .an-fab, body.hud-mode .anp { display: none !important; }
 main { padding-bottom: 84px; }
 @media (max-width: 860px) { .anp { top: 12px; } .an-fab span { display: none; } .an-fab { width: 52px; height: 52px; padding: 0; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .anp, .anp.on .an-mic { animation: none; } }
+.an-hp { margin-top: 12px; } .an-hp > b { font-size: 12px; color: var(--ink-2); } .an-hp .an-ch { margin-top: 6px; } .an-hp .chip { background: var(--card); white-space: normal; text-align: left; }
+.an-lv { display: flex; align-items: center; gap: 10px; margin: 10px 4px 0; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); text-align: left; cursor: pointer; }
+.an-lv small { display: block; font-size: 11.5px; color: var(--ink-3); } .an-lv i { flex: none; width: 36px; height: 22px; border-radius: 99px; background: var(--line-2); position: relative; transition: background .15s; }
+.an-lv i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; } .an-lv[aria-checked="true"] i { background: var(--blue); } .an-lv[aria-checked="true"] i::after { transform: translateX(14px); }
