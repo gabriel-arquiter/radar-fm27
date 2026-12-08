@@ -27,14 +27,23 @@ public class LeagueReader
     }
 
     static readonly string[] FixF = { "FixtureDate", "HomeTeam.Name", "HomeTeam.UniqueId", "HomeTeam.Club.Reputation", "AwayTeam.Name", "AwayTeam.UniqueId", "AwayTeam.Club.Reputation", "Competition.Name" };
-    static readonly string[] RowF = { "Team.Name", "Team.UniqueId", "TablePosition", "LeaguePoints", "LeagueGamesPlayed", "LeagueGamesWon", "LeagueGamesDrawn", "LeagueGamesLost", "LeagueGoalsFor", "LeagueGoalsAgainst" };
-    static readonly string[] Stages = { "CurrentStage", "CurrentLiveTableDefaultStage", "DefaultCreatedStage" };
+    // linha de LeagueCombinedTable: um dicionário pronto, casa e fora separados (as chaves são os nomes de 4 letras do FM)
+    const int KTeam = 1415930221, KPos = 2054452848, KPld = 1735421028, KPts = 1735159666, KGd = 1818715238, KFate = 1717662821, KFateAbbr = 1851878757, KFateName = 1684370275;
+    static readonly (string name, int home, int away)[] Sums = { ("won", 1752657774, 1635217262), ("drawn", 1751413358, 1633972846), ("lost", 1751936883, 1634496371), ("goalsfor", 1751543666, 1634103154), ("goalsagainst", 1751213921, 1633773409) };
+
+    static Dictionary<int, SI.Core.TypedValue> Dict(SI.Core.TypedValue v)
+    {
+        var d = new Dictionary<int, SI.Core.TypedValue>(); var dr = v?.Get()?.TryCast<SI.Bindable.DynamicReference>(); if (dr == null) return d;
+        var en = dr.GetEnumerator(); while (en.MoveNext()) if (en.Current.Value != null) d[(int)en.Current.Key] = en.Current.Value;
+        return d;
+    }
+    static string Str(Dictionary<int, SI.Core.TypedValue> d, int k) { try { return d.TryGetValue(k, out var v) && !v.IsNull ? Fm.Clean(v.AsString() ?? "") : ""; } catch { return ""; } }
+    static double Num(Dictionary<int, SI.Core.TypedValue> d, int k) => double.TryParse(Str(d, k), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : 0;
 
     public IEnumerable<int> Run()
     {
         var r = new Dictionary<string, object>();
         B(T + ".Next5FixturesData"); B(T + ".LeaguePosition"); B(T + ".MediaExpectedPosition"); B(T + ".SetupLeague.Name");
-        foreach (var st in Stages) B($"{T}.SetupLeague.{st}.LeagueTable");
         foreach (var s in Wait(() => fm.List(T + ".Next5FixturesData") != null)) yield return s;
         r["position"] = N(T + ".LeaguePosition");
         r["expected"] = N(T + ".MediaExpectedPosition");
@@ -72,46 +81,50 @@ public class LeagueReader
                 ["comp"] = S(node + ".Competition.Name"),
             });
 
-        // tabela: das competições dos próximos jogos (a liga de verdade, ex.: estadual) e da liga do cadastro;
-        // vale a primeira fase com linhas que inclua o seu time (na pré-temporada pode não haver nenhuma)
-        var me = fm.Text(T + ".Name");
-        var bases = new List<string>();
-        foreach (var node in fnodes) bases.Add(node + ".Competition");
+        // tabela: fases atuais das competições dos próximos jogos (ex.: estadual) e da liga do cadastro. Vale a primeira fase de
+        // pontos corridos com o seu time. LeagueTable vem vazia sem o contexto do tipo de tabela; LeagueCombinedTable não precisa dele.
+        var me = fm.Text(T + ".Name"); if (me == "") { B(T + ".Name"); foreach (var s in Wait(() => fm.Text(T + ".Name") != "", 5, 60)) yield return s; me = fm.Text(T + ".Name"); }
+        var bases = new List<string>(); var seen = new HashSet<string>();
+        foreach (var node in fnodes) if (seen.Add(fm.Text(node + ".Competition.Name"))) bases.Add(node + ".Competition");
         bases.Add(T + ".SetupLeague");
-        var cands = new List<string>();
-        foreach (var b in bases) foreach (var st in Stages) { var p = $"{b}.{st}.LeagueTable"; if (!cands.Contains(p)) { B(p); cands.Add(p); } }
-        foreach (var s in Wait(() => false, 0, 30)) yield return s;
-        var table = new List<object>(); r["table"] = table;
-        int lt = 0;
-        foreach (var cand in cands)
+        var table = new List<object>(); r["table"] = table; int ns = 0;
+        foreach (var b in bases)
         {
-            var tl = fm.List(cand);
-            if (tl == null || tl.Count < 4) continue;
-            var rnodes = new List<string>();
-            for (int j = 0; j < Math.Min(tl.Count, 40); j++)
+            var lp = b + ".CurrentStages"; B(lp);
+            foreach (var s in Wait(() => fm.List(lp) != null, 10, 90)) yield return s;
+            var sl = fm.List(lp); if (sl == null) continue;
+            for (int i = 0; i < Math.Min(sl.Count, 4) && table.Count == 0; i++)
             {
-                var node = "radar.lt" + (lt++); fm.Set(node, tl[j]); nodes.Add(node); rnodes.Add(node);
-                foreach (var f in RowF) B(node + "." + f);
-            }
-            foreach (var s in Wait(() => fm.Text(rnodes[^1] + ".Team.Name") != "", 15)) yield return s;
-            var rows = new List<object>(); bool mine = false;
-            foreach (var node in rnodes)
-            {
-                var row = new Dictionary<string, object>();
-                foreach (var f in RowF)
+                var st = "radar.ls" + (ns++); fm.Set(st, sl[i]); nodes.Add(st); B(st + ".IsLeagueStage"); B(st + ".StageName");
+                foreach (var s in Wait(() => fm.Text(st + ".IsLeagueStage") != "", 10, 90)) yield return s;
+                if (fm.Text(st + ".IsLeagueStage") != "True") continue;
+                var tp = st + ".LeagueCombinedTable"; B(tp);
+                foreach (var s in Wait(() => fm.List(tp) != null, 10, 180)) yield return s;
+                var tl = fm.List(tp); if (tl == null || tl.Count < 4) continue;
+                var rd = new List<(string node, Dictionary<int, SI.Core.TypedValue> d)>();
+                for (int j = 0; j < Math.Min(tl.Count, 40); j++)
                 {
-                    var k = f == "Team.Name" ? "team" : f == "Team.UniqueId" ? "uid" : f.Replace("League", "").Replace("Games", "").ToLowerInvariant();
-                    row[k] = f == "Team.Name" ? S(node + "." + f) : N(node + "." + f);
+                    var d = Dict(tl[j]); if (!d.TryGetValue(KTeam, out var tv)) continue;
+                    var tn = $"radar.lt{ns}_{j}"; fm.Set(tn, tv); nodes.Add(tn); B(tn + ".Name"); B(tn + ".UniqueId"); rd.Add((tn, d));
                 }
-                if (row["team"] == null) continue;
-                if ((string)row["team"] == me) mine = true;
-                rows.Add(row);
+                if (rd.Count == 0) continue;
+                foreach (var s in Wait(() => rd.TrueForAll(x => fm.Text(x.node + ".Name") != "" && fm.Text(x.node + ".UniqueId") != ""), 15)) yield return s;
+                var rows = new List<object>(); bool mine = false;
+                foreach (var (tn, d) in rd)
+                {
+                    var name = S(tn + ".Name"); if (name == null) continue;
+                    if (name == me) mine = true;
+                    var f = d.TryGetValue(KFate, out var fv) ? Dict(fv) : new();
+                    var row = new Dictionary<string, object> { ["team"] = name, ["uid"] = N(tn + ".UniqueId"), ["tableposition"] = Num(d, KPos), ["points"] = Num(d, KPts), ["played"] = Num(d, KPld), ["gd"] = Num(d, KGd), ["fate"] = Str(f, KFateAbbr), ["fateName"] = Str(f, KFateName) };
+                    foreach (var (k, h, a) in Sums) row[k] = Num(d, h) + Num(d, a);
+                    rows.Add(row);
+                }
+                if (!mine) continue;
+                table.AddRange(rows);
+                B(b + ".Name"); foreach (var s in Wait(() => fm.Text(b + ".Name") != "", 2, 60)) yield return s;
+                r["tableComp"] = S(b + ".Name"); r["tableStage"] = S(st + ".StageName");
             }
-            if (!mine) continue;
-            table.AddRange(rows);
-            var comp = cand.Substring(0, cand.LastIndexOf(".LeagueTable")); comp = comp.Substring(0, comp.LastIndexOf('.'));
-            r["tableComp"] = S(comp + ".Name");
-            break;
+            if (table.Count > 0) break;
         }
         foreach (var p in bound) fm.Unbind(p);
         foreach (var n in nodes) fm.Remove(n);

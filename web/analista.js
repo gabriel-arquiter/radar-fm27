@@ -301,8 +301,7 @@ function anAnswer(text) {
     return { say: `Nos últimos ${n} jogos: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(n - w - d, "derrota", "derrotas")}, com ${s(0)} gols feitos e ${s(1)} sofridos. ${s(2) >= s(3) ? "Você cria mais que o adversário" : "O adversário cria mais que você"}: ${x2(s(2) / n)} de xG por jogo contra ${x2(s(3) / n)}.${s(0) - s(2) >= 3 ? " O aproveitamento está acima do normal e pode cair." : s(2) - s(0) >= 2 ? " Falta pontaria." : ""}`, go: ["#partidas", "Partidas"], chips: ["Como foi o último jogo?", "Qual o maior problema do elenco?"] };
   }
   if (/tabela|classifica|colocac|em que lugar/.test(t)) {
-    const T = (S.league || {}).table || [], me = T.find(r => r.team === S.status.club), ld = T.slice().sort((a, b) => (a.tableposition || 99) - (b.tableposition || 99))[0];
-    if (!me) return anTable(); return { say: me ? `Você está em ${me.tableposition}º, com ${me.points} pontos em ${me.played} jogos.${ld && ld !== me ? ` O líder é o ${ld.team}, ${ld.points - me.points} pontos à frente.` : " Você lidera."}` : "O Radar ainda não leu a tabela neste momento.", go: ["#proximo", "Próximo jogo"] };
+    return anTable(t);
   }
   if (/cansad|condic|lesion|lesoes|lesao|machuc|poupar|poupo|fisic|ritmo/.test(t)) return anFit();
   if (/renov|fim de contrato|contratos? (do|acab|venc)/.test(t) && !Q.g) return anDec(["renew", "soon"], "Nenhum titular com contrato perto do fim.");

@@ -1138,10 +1138,11 @@ div.pitch-v, span.pitch-v { display: none; }
 @media (max-width: 860px) { .ap-g { grid-template-columns: 1fr; } .p5-r { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px 10px; } .p5-r.nx .cal-d b::after { display: block; margin: 0; } }
 .cal-tips .al span { display: flex; flex-direction: column; }
 .lt { font-size: 13.5px; }
-.lt-h, .lt-r { display: grid; grid-template-columns: 28px minmax(0, 1fr) repeat(5, 34px) 40px; gap: 6px; align-items: center; padding: 7px 6px; font-variant-numeric: tabular-nums; }
+.lt-h, .lt-r { display: grid; grid-template-columns: 28px minmax(0, 300px) minmax(0, 1fr) repeat(5, 34px) 40px; gap: 6px; align-items: center; padding: 7px 6px; font-variant-numeric: tabular-nums; }
 .lt-h { color: var(--ink-3); font-size: 12px; } .lt-r { border-top: 1px solid var(--line); border-radius: 10px; }
 .lt-h span:not(:nth-child(2)), .lt-r > span:not(.lt-t), .lt-r b { text-align: center; }
-.lt-r.me { background: #e8efff; font-weight: 600; }
+.lt-r.me { background: #e8efff; font-weight: 600; } .lt-b i { display: block; height: 8px; border-radius: 4px; background: #c9cfda; } .lt-r.me .lt-b i { background: var(--blue); } .lt-n { overflow: hidden; text-overflow: ellipsis; }
+.lt-f { flex: none; padding: 1px 8px; border-radius: 99px; background: #e2f5e9; color: #14663a; font-size: 12px; font-weight: 500; } .lt-f.bad { background: #fde8e8; color: #a12626; }
 .lt-t { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pm-wrap { margin: 16px 0; }
 .pm-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 16px; border-radius: 14px; background: var(--bg); margin-bottom: 16px; }
@@ -1167,7 +1168,7 @@ div.pitch-v, span.pitch-v { display: none; }
   .mn-r { grid-template-columns: minmax(0, 1fr) 70px 54px; grid-template-areas: "p n r" "b b b" "v v v"; gap: 6px 10px; }
   .mn-r > .ft-p { grid-area: p; } .mn-r > .mn-bar { grid-area: b; } .mn-r > :nth-child(3) { grid-area: n; } .mn-r > :nth-child(4) { grid-area: r; } .mn-r > .mn-v { grid-area: v; }
   .cal-r { grid-template-columns: 74px minmax(0, 1fr); } .cal-r > .why { grid-column: 2; justify-self: start; }
-  .lt-h, .lt-r { grid-template-columns: 24px minmax(0, 1fr) repeat(2, 28px) 34px; } .lt-h span:nth-child(4), .lt-h span:nth-child(5), .lt-h span:nth-child(6), .lt-r > span:nth-child(4), .lt-r > span:nth-child(5), .lt-r > span:nth-child(6) { display: none; }
+  .lt-h, .lt-r { grid-template-columns: 24px minmax(0, 1fr) repeat(2, 28px) 34px; } .lt-h span:nth-child(5), .lt-h span:nth-child(6), .lt-h span:nth-child(7), .lt-r > span:nth-child(5), .lt-r > span:nth-child(6), .lt-r > span:nth-child(7) { display: none; } .lt-b { display: none; }
 }
 
 /* Funções do FM */

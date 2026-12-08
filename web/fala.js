@@ -39,7 +39,7 @@ function anDaily(t, C) {
   if (/orcamento|tenho (dinheiro|verba|caixa|grana)|quanto (eu )?(tenho|posso (gastar|pagar))|\bverba\b|\bcaixa\b/.test(t)) { const w = olPay2(); return { say: `O caixa do clube o Radar não lê.${isFinite(w) && w > 0 ? ` Para sugerir reforço, uso os salários do seu elenco como régua: acima de ${money(w)} já é mais do que quase todo mundo ganha aí.` : ""}`, go: ["#financas", "Folha e contratos"], chips: ["Como está a folha?", "Quem contratar para a posição mais fraca?"] }; }
 
   // campeonato
-  if (/quantos pontos|colocac|classificac|em que (posicao|lugar|colocacao)|qual (a )?(minha|nossa) (posicao|colocacao)|(no|do) campeonato|na (tabela|liga)\b|quem (e|esta) (o )?(lider|primeiro|em primeiro)( d[oa] (campeonato|liga|tabela|grupo))?$|\b(subir|cair)( de divisao)?$|subir de divisao|rebaix|\bacesso\b|ser campea/.test(t) && !/\bbase\b|\bquem\b.{0,14}subir|artilheir|^ver a tabela$/.test(t)) return anAnswer("ver a tabela");
+  if (/quantos pontos|colocac|classificac|em que (posicao|lugar|colocacao)|qual (a )?(minha|nossa) (posicao|colocacao)|(no|do) campeonato|na (tabela|liga)\b|quem (e|esta) (o )?(lider|primeiro|em primeiro)( d[oa] (campeonato|liga|tabela|grupo))?$|\b(subir|cair)( de divisao)?$|subir de divisao|rebaix|\bacesso\b|ser campea/.test(t) && !/\bbase\b|\bquem\b.{0,14}subir|artilheir/.test(t)) return anTable(t);
   if (/quantos jogos (faltam|restam)/.test(t)) { const A = anCalendar(); return { ...A, say: `Quantos faltam no campeonato eu não sei dizer. ${/^Ainda/.test(A.say) ? A.say : `Os próximos: ${A.say}`}` }; }
   if (/muito(s)? jogos?|jogos? (seguid|em seguida)|\bagenda\b|calendario/.test(t)) return anCalendar();
 
@@ -124,11 +124,18 @@ function anSector(k, why) {
 }
 
 // sem a tabela: a posição que o FM informa e os pontos dos jogos lidos na competição do próximo jogo
-function anTable() {
+function anTable(t = "") {
+  const T = ((S.league || {}).table || []).filter(r => r.tableposition > 0).sort((a, b) => a.tableposition - b.tableposition), i = T.findIndex(r => r.team === S.status.club), pt = n => `${n} ${n === 1 ? "ponto" : "pontos"}`;
+  if (i >= 0) {
+    const me = T[i], ld = T[0], up = T[i - 1], dn = T[i + 1], gap = (a, b) => a === b ? "com os mesmos pontos" : `${pt(Math.abs(a - b))} ${a > b ? "à frente" : "atrás"}`, Q = T.filter(r => r.fateName);
+    const lead = /lider|primeiro/.test(t) && i > 0 ? `O líder é o ${ld.team}, com ${pt(ld.points)}. ` : "";
+    return { say: `${lead}Você está em ${me.tableposition}º no ${S.league.tableComp || "campeonato"}, com ${pt(me.points)} em ${me.played} ${me.played === 1 ? "jogo" : "jogos"}.${i === 0 ? ` Você lidera${dn ? `; o ${dn.team} vem ${gap(dn.points, me.points)}` : ""}.` : ` O ${up.team}, em ${up.tableposition}º, está ${gap(up.points, me.points)}${up !== ld && !lead ? `, e o líder, ${ld.team}, ${gap(ld.points, me.points)}` : ""}.${dn ? ` Logo abaixo, o ${dn.team}, ${gap(dn.points, me.points)}.` : ""}`}${me.fateName ? ` Já está definido: ${lcFirst(me.fateName)}.` : ""}`,
+      sub: `${Q.length ? `Já definidos: ${Q.map(r => `${r.team} (${lcFirst(r.fateName)})`).join(", ")}. ` : ""}${/sub|cair|rebaix|acesso/.test(t) ? "Quantos sobem ou caem o Radar ainda não lê." : ""}`.trim(), go: ["#proximo", "Próximo jogo"], chips: ["Como está a sequência de jogos?", "Como o time está jogando?"] };
+  }
   const pos = (S.league || {}).position, comp = (S.status.next || {}).competition, go = ["#liga", "Liga"];
   if (!(pos > 0)) return { say: "Ainda não li a sua posição no campeonato. Pergunte de novo em alguns segundos.", go };
   const G = (S.matches || []).filter(m => m.mine && m.homeScore != null && comp && !isFriendly(comp) && compPt(m.comp) === comp && gameDay() && (gameDay() - new Date(m.day)) / 864e5 < 200).map(m => m[m.mine + "Score"] - m[(m.mine === "home" ? "away" : "home") + "Score"]), pts = G.reduce((a, d) => a + (d > 0 ? 3 : d === 0 ? 1 : 0), 0), sg = G.reduce((a, d) => a + d, 0);
-  return { say: `Você está em ${pos}º.${G.length ? ` Nos ${G.length === 1 ? "90 minutos que li" : `${G.length} jogos que li`} no ${comp}: ${pts} ${pts === 1 ? "ponto" : "pontos"} e saldo de ${sg > 0 ? "mais " : sg < 0 ? "menos " : ""}${Math.abs(sg)}.` : ""}`, sub: "A tabela com os outros times, e quantos sobem, o Radar ainda não consegue ler.", go, chips: ["Como está a sequência de jogos?", "Como o time está jogando?"] };
+  return { say: `Você está em ${pos}º.${G.length ? ` Nos ${G.length === 1 ? "90 minutos que li" : `${G.length} jogos que li`} no ${comp}: ${pts} ${pts === 1 ? "ponto" : "pontos"} e saldo de ${sg > 0 ? "mais " : sg < 0 ? "menos " : ""}${Math.abs(sg)}.` : ""}`, sub: "A tabela com os outros times ainda não foi lida neste momento.", go, chips: ["Como está a sequência de jogos?", "Como o time está jogando?"] };
 }
 
 // contas das partidas lidas

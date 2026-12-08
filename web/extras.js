@@ -60,17 +60,17 @@ function tableCard() {
   if (t.length < 4) return "";
   const club = S.status.club, me = t.find(r => r.team === club);
   const sorted = t.slice().sort((a, b) => (a.tableposition || 99) - (b.tableposition || 99));
-  const lead = sorted[0];
+  const lead = sorted[0], top = Math.max(1, ...t.map(r => r.points ?? 0)); // a barra compara os pontos com o time que mais tem
   const pace = me && me.played ? me.points / me.played : null;
   const msg = me ? [
     `${me.tableposition}º com ${me.points} pontos em ${me.played} jogos${pace != null ? ` (${nf(pace, 2)} por jogo)` : ""}.`,
-    lead && lead !== me ? `${lead.points - me.points} pontos atrás do líder (${lead.team}).` : "Você lidera.",
+    lead && lead !== me ? lead.points === me.points ? `Empatado em pontos com o líder, ${lead.team}.` : `${lead.points - me.points} ponto${lead.points - me.points === 1 ? "" : "s"} atrás do líder, ${lead.team}.` : "Você lidera.",
     L.expected > 0 ? `A imprensa espera o time em ${L.expected}º: ${me.tableposition <= L.expected ? "acima do esperado" : "abaixo do esperado"}.` : "",
   ].filter(Boolean).join(" ") : "";
   return `<div class="card-plain"><div class="xi-top"><h2 class="card-title">Tabela · ${esc(L.tableComp || "")}</h2></div>
     ${msg ? `<p class="fit-when">${esc(msg)}</p>` : ""}
-    <div class="lt"><div class="lt-h"><span>#</span><span>Time</span><span>J</span><span>V</span><span>E</span><span>D</span><span>SG</span><span>Pts</span></div>
-    ${sorted.map(r => `<div class="lt-r${r.team === club ? " me" : ""}"><span>${r.tableposition ?? ""}</span><span class="lt-t">${crest(r.uid, "xs")}${esc(r.team)}</span><span>${r.played ?? 0}</span><span>${r.won ?? 0}</span><span>${r.drawn ?? 0}</span><span>${r.lost ?? 0}</span><span>${(r.goalsfor ?? 0) - (r.goalsagainst ?? 0)}</span><b>${r.points ?? 0}</b></div>`).join("")}</div></div>`;
+    <div class="lt"><div class="lt-h"><span>#</span><span>Time</span><span class="lt-b"></span><span>J</span><span>V</span><span>E</span><span>D</span><span>SG</span><span>Pts</span></div>
+    ${sorted.map(r => `<div class="lt-r${r.team === club ? " me" : ""}"><span>${r.tableposition ?? ""}</span><span class="lt-t">${crest(r.uid, "xs")}<span class="lt-n">${esc(r.team)}</span>${r.fateName ? `<small class="lt-f ${/despro|relega|rebaix/i.test(r.fateName) ? "bad" : ""}">${esc(r.fateName)}</small>` : ""}</span><span class="lt-b" aria-hidden="true"><i style="width:${Math.round(100 * Math.max(0, r.points ?? 0) / top)}%"></i></span><span>${r.played ?? 0}</span><span>${r.won ?? 0}</span><span>${r.drawn ?? 0}</span><span>${r.lost ?? 0}</span><span>${(g => g > 0 ? `+${g}` : g)(r.gd ?? (r.goalsfor ?? 0) - (r.goalsagainst ?? 0))}</span><b>${r.points ?? 0}</b></div>`).join("")}</div></div>`;
 }
 
 // ===== 2. Pós-jogo: o plano guardado antes do jogo × o que aconteceu =====
