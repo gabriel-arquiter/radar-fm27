@@ -124,7 +124,7 @@ function anTalk() {
 }
 
 function anCalendar() {
-  const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => x.days == null || x.days >= 0).slice(0, 5); if (!fx.length) return { say: "Ainda não li o calendário.", go: ["#proximo", "Próximo jogo"] };
+  const fx = ((S.league || {}).fixtures || []).filter(f => f.day).map(fixtureInfo).filter(x => (x.days == null || x.days >= 0) && x.opp).slice(0, 5); if (!fx.length) return { say: "Ainda não li o calendário.", go: ["#proximo", "Próximo jogo"] };
   const T = calendarTips(fx)[0];
   return { say: `${fx.slice(0, 3).map(x => `${anDay(x.days) || "depois"}, ${x.opp} ${x.home ? "em casa" : "fora"} (${x.diff[0].toLowerCase()})`).join("; ").replace(/^./, c => c.toUpperCase())}.${T ? ` ${anEnd(T[1])} ${T[2]}` : ""}`, sub: "Dificuldade pela reputação dos clubes e pelo mando.", go: ["#proximo", "Próximo jogo"], chips: ["Quem precisa de minutos?", "Tenho que poupar alguém?"] };
 }

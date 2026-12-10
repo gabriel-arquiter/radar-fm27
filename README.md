@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **10/12/2026** · **v2.39.5** 🏖️ **Férias do elenco.** Quando o FM marca dias seguidos só de descanso, o Radar entende que o elenco está de férias: o Treino avisa até quando, não sugere nem aplica treino nesses dias, e o analista conta isso na pré-temporada. Quando o FM devolve o calendário pela metade, o Radar mantém o que já tinha lido.
 - **10/12/2026** · **v2.39.4** 🧭 **O analista entende a pré-temporada.** "Como estamos?" antes da estreia responde com a data e o adversário da estreia, os amistosos jogados e marcados, os lesionados e o que falta no elenco. "Como foi a temporada passada?" soma todos os jogos oficiais do ano anterior.
 - **10/12/2026** · **v2.39.3** 🖥️ **Radar fora de cima do jogo.** Se a janela do Radar já estava aberta quando o FM abre, ela vai para o outro monitor e o foco volta para o FM.
 - **10/12/2026** · **v2.39.2** 🖥️ **O Radar abre junto com o FM.** Com dois monitores, a janela do Radar abre sozinha quando o FM abre, no monitor sem o jogo, e o foco volta para o FM. Abrir o app do Radar também leva a janela para longe do FM.

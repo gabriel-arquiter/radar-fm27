@@ -488,11 +488,13 @@ function pageTraining() {
   const plan = weekPlan(mode, tat, prep, pen, days);
   const old = sq.filter(p => (p.age || 0) >= 32), young = sq.filter(p => (p.age || 99) <= 23);
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
-  const lead = mode === "off"
+  const hol = typeof tmHoliday === "function" ? tmHoliday() : null;
+  const holTxt = hol ? `O elenco está de férias${hol.open ? `, com folga marcada no FM pelo menos até ${fmtD(hol.to).slice(0, 5)}` : ` até ${fmtD(hol.to).slice(0, 5)}`}: o FM marcou Descanso em todos esses dias, e o Radar não sugere nem aplica treino neles. O plano abaixo vale para a volta. ` : "";
+  const lead = holTxt + (mode === "off"
     ? `Próximo jogo oficial em ${nDias(dReal)} (${realTxt}). Até ${preD} é intertemporada: treino técnico e tático, desenvolvimento individual e carga física moderada, para o elenco evoluir sem acumular desgaste. A pré-temporada começa em ${preD}, 6 semanas antes da estreia, com carga física e de 4 a 6 amistosos. Até lá, um amistoso a cada duas semanas segura o ritmo de jogo (Portal → Calendário).`
     : mode === "pre"
     ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}${dReal != null && dReal > 21 ? ` e estreia oficial em ${nDias(dReal)}` : ""}: semana de pré-temporada, com base física e entrosamento. O amistoso entra como jogo de ritmo, sem preparação específica. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`
-    : `Semana de jogo contra o ${esc(nx.opponent)}: a preparação segue ${apW && apW.a ? `o jeito de jogar ${apW.chosen ? "que você escolheu" : "sugerido"}, ${esc(apW.a.name)} (mude em Próximo jogo → Resumo)` : "o que o Radar leu do adversário"}${pen === 2 ? ", e o time treina pênaltis: a volta do mata-mata pode acabar neles" : ""}.`;
+    : `Semana de jogo contra o ${esc(nx.opponent)}: a preparação segue ${apW && apW.a ? `o jeito de jogar ${apW.chosen ? "que você escolheu" : "sugerido"}, ${esc(apW.a.name)} (mude em Próximo jogo → Resumo)` : "o que o Radar leu do adversário"}${pen === 2 ? ", e o time treina pênaltis: a volta do mata-mata pode acabar neles" : ""}.`);
   const kp = `<div class="kpis">
     ${kpi("Próximo jogo", days == null ? "–" : days === 0 ? (S.status.live ? "Agora" : "Hoje") : days, days == null ? "sem data" : days === 0 ? (S.status.live ? "em andamento" : "dia de jogo") : days === 1 ? "dia" : "dias")}
     ${kpi("Fase mais fraca", units[0] ? `<span class="kv-txt">${esc(units[0].name)}</span>` : "–", units[0] ? `média ${lvText(units[0].v)} de 20` : "")}

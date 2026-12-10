@@ -237,26 +237,35 @@ function anLastSeason() {
 }
 // pré-temporada: estreia, amistosos (jogados desde o último jogo oficial e marcados até a estreia), lesões e o que falta no elenco
 function anPreseasonInfo() {
-  if (!tableNotStarted()) return null;
+  // antes da estreia: tabela zerada, ou nenhum jogo oficial nas últimas semanas e a estreia oficial ainda longe (a tabela pode vir vazia)
+  let pre = !!tableNotStarted();
+  if (!pre) { try { const M = trainMode(S.status.next || {}); pre = !seasonOn() && M.mode !== "match" && M.dReal != null && M.dReal > 14; } catch { } }
+  if (!pre) return null;
   const L = S.league || {}, club = S.status.club, today = gameDay(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, now = iso(today);
-  const fx = (L.fixtures || []).filter(f => f.day && f.day >= now && (f.home === club || f.away === club)).sort((a, b) => a.day < b.day ? -1 : 1);
-  const debut = fx.find(f => f.comp === L.tableComp) || fx.find(f => !isFriendly(f.comp));
+  const fx = (L.fixtures || []).filter(f => f.day && f.day >= now && (f.home === club || f.away === club || (!f.home && !f.away)))   // times ainda não lidos: os próximos jogos são sempre do seu clube
+   .sort((a, b) => a.day < b.day ? -1 : 1);
+  let debut = fx.find(f => f.comp === L.tableComp) || fx.find(f => !isFriendly(f.comp));
+  const nx = S.status.next || {}, nd = daysToMatch(nx);   // calendário da liga ainda não lido: o próximo jogo do status serve
+  if (debut && !debut.home && !debut.away && nx.opponent && !isFriendly(nx.competition)) debut = { ...debut, home: /casa/i.test(nx.where || "") ? club : nx.opponent, away: /casa/i.test(nx.where || "") ? nx.opponent : club };
+  if (!debut && nx.opponent && !isFriendly(nx.competition) && nd != null) { const d = new Date(today); d.setDate(d.getDate() + nd); debut = { day: iso(d), comp: nx.competition, home: /casa/i.test(nx.where || "") ? club : nx.opponent, away: /casa/i.test(nx.where || "") ? nx.opponent : club }; }
   const mine = (S.matches || []).filter(m => m.mine && m.day && m.day <= now), lastOff = mine.filter(m => !isFriendly(m.comp)).map(m => m.day).sort().pop() || "";
   const played = mine.filter(m => m.day > lastOff).sort((a, b) => a.day < b.day ? -1 : 1);
   const booked = fx.filter(f => isFriendly(f.comp) && (!debut || f.day < debut.day));
-  return { debut, lastOff, played, booked, known: fx.length > 0, days: debut ? Math.round((new Date(debut.day + "T12:00") - today) / 864e5) : null };
+  return { debut, lastOff, played, booked: fx.length ? booked : null, known: fx.length > 0, days: debut ? Math.round((new Date(debut.day + "T12:00") - today) / 864e5) : null };
 }
 function anPreseason() {
   const P = anPreseasonInfo(); if (!P) return null;
   const club = S.status.club, T = [], pl = (k, o, m) => `${k} ${k === 1 ? o : m}`, opp = f => f.home === club ? f.away : f.home, wh = f => f.home === club ? "em casa" : "fora";
-  if (P.debut) T.push(`A estreia no ${P.debut.comp} é em ${fmtD(P.debut.day).slice(0, 5)}, contra o ${opp(P.debut)}, ${wh(P.debut)}${P.days > 1 ? `, daqui a ${P.days} dias` : ""}.`);
+  if (P.debut) T.push(`A estreia no ${P.debut.comp} é em ${fmtD(P.debut.day).slice(0, 5)}${opp(P.debut) ? `, contra o ${opp(P.debut)}, ${wh(P.debut)}` : ""}${P.days > 1 ? `, daqui a ${P.days} dias` : ""}.`);
+  const H = typeof tmHoliday === "function" ? tmHoliday() : null;
+  if (H) T.push(`O elenco está de férias${H.open ? ", com descanso marcado no FM pelo menos" : ""} até ${fmtD(H.to).slice(0, 5)}.`);
   const since = P.lastOff ? ` desde o último jogo oficial, em ${fmtD(P.lastOff).slice(0, 5)}` : "";
   if (P.played.length) {
     const G = P.played.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0]; }), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, sum = i => G.reduce((x, g) => x + g[i], 0);
     T.push(`${P.played.length === 1 ? "Foi 1 amistoso" : `Foram ${P.played.length} amistosos`}${since}: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(G.length - w - d, "derrota", "derrotas")}, ${sum(0)} gols feitos e ${sum(1)} sofridos.`);
   } else T.push(`Nenhum amistoso jogado${since}.`);
-  if (P.booked.length) T.push(`${P.booked.length === 1 ? "Tem 1 amistoso marcado" : `Tem ${P.booked.length} amistosos marcados`} antes da estreia: o próximo é em ${fmtD(P.booked[0].day).slice(0, 5)}, contra o ${opp(P.booked[0])}, ${wh(P.booked[0])}.`);
-  else if (P.debut) T.push("E nenhum amistoso marcado até a estreia: marque alguns no FM para o elenco pegar ritmo de jogo.");
+  if (P.booked && P.booked.length) T.push(`${P.booked.length === 1 ? "Tem 1 amistoso marcado" : `Tem ${P.booked.length} amistosos marcados`} antes da estreia: o próximo é em ${fmtD(P.booked[0].day).slice(0, 5)}${opp(P.booked[0]) ? `, contra o ${opp(P.booked[0])}, ${wh(P.booked[0])}` : ""}.`);
+  else if (P.debut && P.booked) T.push("E nenhum amistoso marcado até a estreia: marque alguns no FM para o elenco pegar ritmo de jogo.");
   const { sq, xi } = anXI(), rows = [];
   if (sq.length) {
     const days = daysToMatch(S.status.next || {}), out = sq.filter(p => fitOf(p, days).out);

@@ -24,16 +24,37 @@ function tmInFm(iso, i) {
   const wk = (S.status.training || {}).week || [], k = (gameDay().getDay() + 6) % 7 + i;
   return wk.length >= 28 && k < 7 ? wk.slice(k * 4 + 1, k * 4 + 4) : null;
 }
+// O que o FM tinha num dia na última leitura do mês (guardado pelo treino automático): códigos de sessão → nomes do FM
+function tmMemDay(iso) {
+  const K = Object.keys(SESSION);
+  for (const [k, o] of Object.entries(S.tmMem || {})) { if (k === "auto" || !o || !o.b || !o.b[iso]) continue; const c = o.b[iso]; if (Array.isArray(c) && c.length >= 3 && c.every(x => K[x])) return c.map(x => fmName(K[x])); }
+  return null;
+}
+// Férias marcadas pelo FM: a partir de hoje, 5 dias ou mais seguidos só com Descanso no calendário lido.
+// Nesses dias o elenco está de folga: o Radar não sugere nem aplica treino.
+function tmHoliday() {
+  const t0 = gameDay(), run = [], rest = normS("Descanso");
+  for (let i = 0; i < 70; i++) {
+    const d = new Date(t0); d.setDate(d.getDate() + i);
+    const iso = isoDay(d), fm = tmInFm(iso, i) || tmMemDay(iso);
+    if (!fm || fm.length < 3 || !fm.slice(0, 3).every(x => normS(x || "") === rest)) break;
+    run.push(iso);
+  }
+  if (run.length < 5) return null;
+  const to = run[run.length - 1], nx = new Date(fromIso(to)); nx.setDate(nx.getDate() + 1);
+  return { from: run[0], to, days: new Set(run), open: !(tmInFm(isoDay(nx), run.length) || tmMemDay(isoDay(nx))) };   // open: o calendário lido acaba ainda nas férias
+}
 function tmDiff(P) {
+  const H = tmHoliday();
   // sessão tática já marcada numa das áreas mais fracas serve: não troca só por trocar
   const good = new Set(P.tat.slice(0, Math.max(2, Math.ceil(P.tat.length / 2))));
   return P.plan.map(([label, plan, m]) => {
-    const fm = tmInFm(m.iso, m.i), game = !!m.game || calGame(fm), ss = [...plan];
+    const fm = tmInFm(m.iso, m.i) || (H && H.days.has(m.iso) ? tmMemDay(m.iso) : null), game = !!m.game || calGame(fm), ss = [...plan];
     // mesma sessão no mesmo dia, em outro horário: fica onde o FM já tem
     if (fm && !game) for (let j = 0; j < 3; j++) { const same = k => normS(fmName(ss[k])) === normS(fm[j] || ""); if (same(j)) continue; const k = [0, 1, 2].find(k => same(k) && normS(fmName(ss[k])) !== normS(fm[k] || "")); if (k != null) [ss[j], ss[k]] = [ss[k], ss[j]]; }
     const cells = ss.map((k, j) => {
       const to = fmName(k), from = fm ? fm[j] || "" : null, key = `${m.iso}.${j}`;
-      const keep = from != null && (game || FM_FIXED.test(from) || FM_FIXED.test(to) || normS(from) === normS(to)
+      const keep = from != null && (game || (H && H.days.has(m.iso)) || FM_FIXED.test(from) || FM_FIXED.test(to) || normS(from) === normS(to)
         || ((SESSION[k] || [])[1] === "tat" && good.has(tmKey(from)) && fm.filter(x => normS(x) === normS(from)).length === 1));
       return { key, date: m.iso, slot: j, name: to, from, change: from != null && !game && !keep && m.i > 0, show: keep && from ? from : game && fm ? from : to, cat: keep && from ? tmCat(from) : (SESSION[k] || [0, "dev"])[1] };
     });

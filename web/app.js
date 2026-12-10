@@ -147,6 +147,13 @@ const moneyAdj = () => ({ "mês": "mensal", "sem.": "semanal", "ano": "anual" }[
 const nint = v => v == null || Number.isNaN(+v) ? "–" : group3(String(Math.round(v)));
 const parseDate = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s || ""); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; };
 // Data do jogo (status) e cortes de contrato: pré-contrato vale nos últimos 6 meses.
+// Leitura da liga pela metade (o FM ocupado, nas férias, devolve jogos sem os times e a tabela vazia): o que já foi lido fica
+function leagueMerge(old, nw) {
+  if (!nw) return old; if (!old) return nw;
+  const fx = (nw.fixtures || []).map(f => { if (f.home || f.away) return f; const o = (old.fixtures || []).find(x => x.day === f.day && x.comp === f.comp && (x.home || x.away)); return o ? { ...f, home: o.home, away: o.away, homeUid: o.homeUid, awayUid: o.awayUid, homeRep: o.homeRep, awayRep: o.awayRep } : f; });
+  const keepT = !(nw.table || []).length && (old.table || []).length;
+  return { ...nw, fixtures: fx, ...(keepT ? { table: old.table, zones: old.zones, tableDone: old.tableDone, tableComp: old.tableComp, tableStage: old.tableStage, position: nw.position ?? old.position } : {}) };
+}
 const gameDay = () => parseDate(S.status && S.status.gameDate) || new Date();
 const plusMonths = (d, n) => { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; };
 const contractCutoff = () => plusMonths(gameDay(), 6);
@@ -237,7 +244,7 @@ async function poll() {
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
     if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel" || (S._lvMatch && S._lvEnd !== S._lvMatch))) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } try { remLive(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
-    if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = await getJson("/api/league").catch(() => S.league); hsMark("league"); render(); }
+    if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = leagueMerge(S.league, await getJson("/api/league").catch(() => null)); hsMark("league"); render(); }
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
       const first = S.matchRev == null; S.matchRev = st.matchRev;
