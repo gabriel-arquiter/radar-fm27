@@ -1924,3 +1924,5 @@ main { padding-bottom: 84px; }
 .ln-row .mp-n b { font-size: 20px; font-variant-numeric: tabular-nums; } .ln-row .mp-n small { color: var(--green-t); }
 @media (max-width: 1100px) { .ln-grid { grid-template-columns: 1fr; } }
 .in-team { margin: 22px 0 8px; font-size: 15px; font-weight: 650; } .in-team small { font-weight: 450; color: var(--ink-3); font-size: 12px; margin-left: 6px; }
+.ln-item { position: relative; } .ln-res { position: absolute; right: 64px; top: 8px; display: flex; gap: 10px; z-index: 1; font-size: 12px; } .ln-row .mp-t { padding-right: 120px; }
+.ln-tried { margin-top: 12px; }

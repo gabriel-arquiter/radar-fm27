@@ -1122,7 +1122,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (tmClick(t) || indClick(t) || olClick(t)) return;
+    if (tmClick(t) || indClick(t) || olClick(t) || lnClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvview]")) { localStorage.setItem(LV_VIEW, t.closest("[data-lvview]").dataset.lvview); render(); return; }
