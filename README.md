@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **10/12/2026** · **v2.39.4** 🧭 **O analista entende a pré-temporada.** "Como estamos?" antes da estreia responde com a data e o adversário da estreia, os amistosos jogados e marcados, os lesionados e o que falta no elenco. "Como foi a temporada passada?" soma todos os jogos oficiais do ano anterior.
 - **10/12/2026** · **v2.39.3** 🖥️ **Radar fora de cima do jogo.** Se a janela do Radar já estava aberta quando o FM abre, ela vai para o outro monitor e o foco volta para o FM.
 - **10/12/2026** · **v2.39.2** 🖥️ **O Radar abre junto com o FM.** Com dois monitores, a janela do Radar abre sozinha quando o FM abre, no monitor sem o jogo, e o foco volta para o FM. Abrir o app do Radar também leva a janela para longe do FM.
 - **09/12/2026** · **v2.39.1** 🗓️ **Tabela antes da 1ª rodada.** Com o campeonato ainda zerado, a tabela e o analista dizem quando e contra quem é a estreia e quantos classificam e caem, em vez de falar em empate com o líder. Funciona com a atualização do FM27 de 09/12.

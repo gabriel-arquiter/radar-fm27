@@ -223,6 +223,57 @@ function anFit() {
   if (risk.length) T.push(`Com risco alto de lesão: ${anList(risk.slice(0, 3).map(anN))}.`);
   return { say: T.join(" "), sub: dull.length ? `Sem ritmo de jogo (abaixo de 70%): ${anList(dull.slice(0, 6).map(p => `${anN(p)} ${Math.round(F.get(p).sharp)}%`))}.` : "", rows: [...out, ...tired, ...risk].filter((p, i, a) => a.indexOf(p) === i).slice(0, 4).map(p => anRow(p, (FIT_ST[F.get(p).st] || [""])[0] || posLbl(p, true), F.get(p).cond != null ? `${Math.round(F.get(p).cond)}%` : "–", "condição")), go: ["#condicao", "Condição"] };
 }
+// temporada passada: os jogos oficiais até o último jogo oficial, voltando até um intervalo de mais de 60 dias sem jogo oficial
+function anLastSeason() {
+  const off = (S.matches || []).filter(m => m.mine && m.day && !isFriendly(m.comp)).sort((a, b) => a.day < b.day ? 1 : -1);
+  if (off.length < 2) return null;
+  const P = anPreseasonInfo(), now = off[0].day, day = d => new Date(d + "T12:00");
+  let L = [off[0]];
+  for (let i = 1; i < off.length; i++) { if ((day(off[i - 1].day) - day(off[i].day)) / 864e5 > 60) break; L.push(off[i]); }
+  if (!P && L.length === off.length) return null;   // a temporada ainda corre: a resposta dos últimos jogos serve
+  const G = L.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0, m.comp]; }), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, sum = i => G.reduce((x, g) => x + g[i], 0), pl = (k, o, m) => `${k} ${k === 1 ? o : m}`;
+  const comps = [...new Set(G.map(g => g[2]))];
+  return { say: `Na temporada passada foram ${L.length} jogos oficiais${comps.length ? ` (${anList(comps)})` : ""}: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(G.length - w - d, "derrota", "derrotas")}, com ${sum(0)} gols feitos e ${sum(1)} sofridos. O último foi em ${fmtD(now)}.`, go: ["#partidas", "Partidas"], chips: ["Como nós estamos na pré-temporada?", "Qual o maior problema do elenco?"] };
+}
+// pré-temporada: estreia, amistosos (jogados desde o último jogo oficial e marcados até a estreia), lesões e o que falta no elenco
+function anPreseasonInfo() {
+  if (!tableNotStarted()) return null;
+  const L = S.league || {}, club = S.status.club, today = gameDay(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, now = iso(today);
+  const fx = (L.fixtures || []).filter(f => f.day && f.day >= now && (f.home === club || f.away === club)).sort((a, b) => a.day < b.day ? -1 : 1);
+  const debut = fx.find(f => f.comp === L.tableComp) || fx.find(f => !isFriendly(f.comp));
+  const mine = (S.matches || []).filter(m => m.mine && m.day && m.day <= now), lastOff = mine.filter(m => !isFriendly(m.comp)).map(m => m.day).sort().pop() || "";
+  const played = mine.filter(m => m.day > lastOff).sort((a, b) => a.day < b.day ? -1 : 1);
+  const booked = fx.filter(f => isFriendly(f.comp) && (!debut || f.day < debut.day));
+  return { debut, lastOff, played, booked, known: fx.length > 0, days: debut ? Math.round((new Date(debut.day + "T12:00") - today) / 864e5) : null };
+}
+function anPreseason() {
+  const P = anPreseasonInfo(); if (!P) return null;
+  const club = S.status.club, T = [], pl = (k, o, m) => `${k} ${k === 1 ? o : m}`, opp = f => f.home === club ? f.away : f.home, wh = f => f.home === club ? "em casa" : "fora";
+  if (P.debut) T.push(`A estreia no ${P.debut.comp} é em ${fmtD(P.debut.day).slice(0, 5)}, contra o ${opp(P.debut)}, ${wh(P.debut)}${P.days > 1 ? `, daqui a ${P.days} dias` : ""}.`);
+  const since = P.lastOff ? ` desde o último jogo oficial, em ${fmtD(P.lastOff).slice(0, 5)}` : "";
+  if (P.played.length) {
+    const G = P.played.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0]; }), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, sum = i => G.reduce((x, g) => x + g[i], 0);
+    T.push(`${P.played.length === 1 ? "Foi 1 amistoso" : `Foram ${P.played.length} amistosos`}${since}: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(G.length - w - d, "derrota", "derrotas")}, ${sum(0)} gols feitos e ${sum(1)} sofridos.`);
+  } else T.push(`Nenhum amistoso jogado${since}.`);
+  if (P.booked.length) T.push(`${P.booked.length === 1 ? "Tem 1 amistoso marcado" : `Tem ${P.booked.length} amistosos marcados`} antes da estreia: o próximo é em ${fmtD(P.booked[0].day).slice(0, 5)}, contra o ${opp(P.booked[0])}, ${wh(P.booked[0])}.`);
+  else if (P.debut) T.push("E nenhum amistoso marcado até a estreia: marque alguns no FM para o elenco pegar ritmo de jogo.");
+  const { sq, xi } = anXI(), rows = [];
+  if (sq.length) {
+    const days = daysToMatch(S.status.next || {}), out = sq.filter(p => fitOf(p, days).out);
+    T.push(out.length ? `${out.length === 1 ? "Lesionado" : "Lesionados"}: ${anList(out.slice(0, 4).map(p => `${anN(p)}${+p.injDays > 0 ? `, ${nDias(+p.injDays)}` : ""}`))}.` : "Ninguém lesionado.");
+    const W = weakSlots(xi), w0 = W.list[0], cnt = g => sq.filter(p => p.group === g).length, inXI = g => xi.some(s => s.g === g);
+    const none = GROUP_ORDER.filter(g => inXI(g) && !cnt(g)), one = GROUP_ORDER.filter(g => inXI(g) && cnt(g) === 1), nm = g => SLOT_NAME[g].toLowerCase();
+    T.push(sq.length < 11 ? `O elenco tem só ${sq.length} jogadores: faltam ${11 - sq.length} só para escalar os 11, fora o banco.` : `O elenco tem ${sq.length} jogadores.`);
+    if (none.length) T.push(`Ninguém de origem para ${anList(none.map(nm))}.`);
+    else if (w0) T.push(`A vaga mais fraca é ${nm(w0.g)}${w0.p ? `, hoje de ${anN(w0.p)}, nível ${lvText(w0.r.v)}; a média do time é ${lvText(W.avg)}` : ""}.`);
+    if (one.length) T.push(`${cap1(anList(one.map(nm)))} ${one.length === 1 ? "tem" : "têm"} um jogador só, sem reserva.`);
+    const first = none[0] || (w0 && w0.g);
+    if (first) T.push(`Antes da estreia, a primeira contratação é ${nm(first)}.`);
+    out.slice(0, 2).forEach(p => rows.push(anRow(p, "lesionado", +p.injDays > 0 ? nDias(+p.injDays) : "–", "fora")));
+    if (w0 && w0.p) rows.push(anRow(w0.p, `vaga mais fraca · ${SLOT_NAME[w0.g]}`, lvText(w0.r.v), "nível"));
+  }
+  return { say: T.join(" "), rows, go: ["#mercado", "Plano de mercado"], chips: ["Quem contratar para a posição mais fraca?", "Quem está lesionado?", "Como foi a temporada passada?"] };
+}
 // destaques do seu elenco: gols, assistências, nota, fase, melhor de uma posição
 function anTop(t) {
   const sq = squadPrepared(); if (!sq.length) return null;
@@ -295,7 +346,10 @@ function anAnswer(text) {
     return { say: `Pelo nível dos jogadores disponíveis, a que mais encaixa é o ${L[0].f}, média ${nf(L[0].v, 2)}. Depois vêm ${L[1].f}, com ${nf(L[1].v, 2)}, e ${L[2].f}, com ${nf(L[2].v, 2)}.`, go: ["#elenco", "Time"] };
   }
   if (/ultim[oa] (jogo|partida)|por ?que (eu |nos |a gente )?(perd|empat|ganh)|como foi o jogo|como (a gente )?jog(ou|amos)/.test(t)) return anLast(/por ?que.{0,16}perd/.test(t) ? "d" : /por ?que.{0,16}empat/.test(t) ? "e" : "");
+  if (/temporada (passada|anterior)|ultima temporada|ano passado/.test(t)) { const A = anLastSeason(); if (A) return A; }
+  if (/pre.?temporada|(inicio|comeco) d[ae] temporada|antes da estreia|amistosos?\b/.test(t) && !/passad|anterior|ultima temporada/.test(t)) { const P = anPreseason(); if (P) return P; }
   if (/como (o |meu |nosso |esta |ta |vai )*(time|equipe)|fase do time|momento|ultimos jogos|temporada/.test(t)) {
+    if (!/ultimos jogos|temporada|momento/.test(t)) { const P = anPreseason(); if (P) return P; }   // "como estamos?" antes da estreia: a pré-temporada, não o ano passado
     const ms = (S.matches || []).filter(m => m.mine).slice(0, 8), n = ms.length; if (n < 2) return { say: "Preciso de pelo menos duas partidas lidas para responder." };
     const G = ms.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0, m[a + "Xg"] || 0, m[b + "Xg"] || 0]; }), s = i => G.reduce((x, g) => x + g[i], 0), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, pl = (k, o, m) => `${k} ${k === 1 ? o : m}`;
     return { say: `Nos últimos ${n} jogos: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(n - w - d, "derrota", "derrotas")}, com ${s(0)} gols feitos e ${s(1)} sofridos. ${s(2) >= s(3) ? "Você cria mais que o adversário" : "O adversário cria mais que você"}: ${x2(s(2) / n)} de xG por jogo contra ${x2(s(3) / n)}.${s(0) - s(2) >= 3 ? " O aproveitamento está acima do normal e pode cair." : s(2) - s(0) >= 2 ? " Falta pontaria." : ""}`, go: ["#partidas", "Partidas"], chips: ["Como foi o último jogo?", "Qual o maior problema do elenco?"] };
