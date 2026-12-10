@@ -13,6 +13,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Drawing;
 using Microsoft.Win32;
 
 static class Launcher
@@ -26,14 +27,19 @@ static class Launcher
         // modo administrador, pedido só quando a pasta do jogo é protegida: aplica o pacote e sai
         if (args.Length == 2 && args[0] == "/aplicar") { try { Apply(args[1]); return 0; } catch { return 1; } }
 
+        // /fm: chamado pelo próprio FM ao abrir (só com dois monitores). Não atualiza (poderia pedir permissão por cima do
+        // jogo), não mexe numa janela já aberta e devolve o foco ao FM depois de pôr o Radar no outro monitor.
+        bool fromFm = args.Length == 1 && args[0] == "/fm";
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string query = "";
-        try { query = CheckUpdate(); } catch (Exception e) { Log("falhou: " + e); }
+        if (!fromFm) { try { query = CheckUpdate(); } catch (Exception e) { Log("falhou: " + e); } }
         // uma janela só: sem atualização, traz para a frente a que já está aberta (e fecha as repetidas);
         // com atualização, fecha as antigas (estão com a versão velha) e abre uma nova
         List<IntPtr> open = RadarWindows();
+        if (fromFm && open.Count > 0) return 0;
         if (open.Count > 0 && query == "")
         {
+            AwayFromFm(open[0], false);
             for (int i = 1; i < open.Count; i++) PostMessage(open[i], 0x0010, IntPtr.Zero, IntPtr.Zero);
             if (IsIconic(open[0])) ShowWindow(open[0], 9);
             SetForegroundWindow(open[0]);
@@ -55,6 +61,8 @@ static class Launcher
                     " --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --autoplay-policy=no-user-gesture-required" +
                     " --disable-features=Translate,msImplicitSignin,msEdgeImplicitSignin,msSigninPromo,msEdgeOnRampFRE,msWelcomePage,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling";
                 Process.Start(new ProcessStartInfo(browser, a) { UseShellExecute = false });
+                // espera a janela nova e, com o FM aberto em outro monitor, leva a janela para longe dele
+                for (int i = 0; i < 60; i++) { Thread.Sleep(250); List<IntPtr> w = RadarWindows(); if (w.Count > 0) { AwayFromFm(w[0], fromFm); break; } }
             }
             else Process.Start(url);
         }
@@ -63,6 +71,43 @@ static class Launcher
             MessageBox.Show("Não consegui abrir o Radar: " + e.Message + "\n\nAbra no navegador: http://127.0.0.1:8765", "Radar FM27", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return 0;
+    }
+
+    // ---------- Monitor: o Radar fica na tela que não tem o FM ----------
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+    static IntPtr FmWindow()
+    {
+        foreach (Process p in Process.GetProcessesByName("fm")) { try { if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle; } catch { } }
+        return IntPtr.Zero;
+    }
+
+    // Com dois monitores e o FM aberto: se a janela do Radar estiver no monitor do FM, vai maximizada para o outro.
+    // backToFm: devolve o foco ao jogo (quando foi o FM que abriu o Radar).
+    static void AwayFromFm(IntPtr radar, bool backToFm)
+    {
+        try
+        {
+            Screen[] all = Screen.AllScreens; IntPtr fm = FmWindow();
+            if (all.Length < 2 || fm == IntPtr.Zero || IsIconic(fm)) return;   // FM minimizado: não dá para saber onde ele fica
+            Screen fmScreen = Screen.FromHandle(fm);
+            if (Screen.FromHandle(radar).DeviceName == fmScreen.DeviceName)
+            {
+                Screen to = null; foreach (Screen s in all) if (s.DeviceName != fmScreen.DeviceName) { to = s; break; }
+                if (to != null)
+                {
+                    Rectangle wa = to.WorkingArea;
+                    ShowWindow(radar, 9);   // restaura antes de mover (maximizada não sai do monitor)
+                    MoveWindow(radar, wa.X + 40, wa.Y + 40, Math.Max(400, wa.Width - 80), Math.Max(300, wa.Height - 80), true);
+                    ShowWindow(radar, 3);
+                }
+            }
+            if (backToFm) { for (int i = 0; i < 4 && GetForegroundWindow() != fm; i++) { SetForegroundWindow(fm); Thread.Sleep(150); } }
+        }
+        catch (Exception e) { Log("mover a janela falhou: " + e.Message); }
     }
 
     // ---------- Janela do Radar já aberta ----------

@@ -65,6 +65,7 @@ public class Server
         thread = new Thread(Loop) { IsBackground = true, Name = "RadarFM.Server" };
         thread.Start();
         try { Hotkey.Start(() => StopRequested); } catch { }
+        try { AutoOpen.Start(() => StopRequested); } catch { }
     }
 
     public void Stop()
@@ -325,7 +326,7 @@ public class Server
         }
         if (url.StartsWith("/api/_") && !Dev) return ("404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não encontrado"));
         if (url == "/api/_stop") { Stop(); return Json(new { ok = true }); }
-        if (url == "/api/_overlay") return Json(new { diag = RadarOverlay.Diag });
+        if (url == "/api/_overlay") return Json(new { diag = RadarOverlay.Diag, autoOpen = AutoOpen.Last });
         if (url == "/api/_finder") return Json(new { info = engine.FinderInfo });
         if (url == "/api/_probe") return Json(engine.ProbeResults);
         if (url == "/api/_perf") return Json(new { perf = engine.Perf(), bench = engine.BenchResult, engine.LightBatch, engine.FullBatch, engine.MinWait, engine.StableNeed, engine.ScanBudgetMs });

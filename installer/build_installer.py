@@ -73,7 +73,7 @@ def main():
 
     # 2) app (janela)
     exe = os.path.join(BUILD, "app", "Radar FM27.exe")
-    csc(exe, [os.path.join(HERE, "Launcher.cs"), info], ["System.Windows.Forms.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll"], ico)
+    csc(exe, [os.path.join(HERE, "Launcher.cs"), info], ["System.Windows.Forms.dll", "System.Drawing.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll"], ico)
     shutil.copy(os.path.join(HERE, "inicio.html"), os.path.join(BUILD, "app"))
     shutil.copy(ico, os.path.join(BUILD, "app"))
     for f in ["icon.png", "icon.svg", "icon-192.png"]:
