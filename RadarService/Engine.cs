@@ -62,6 +62,7 @@ public class Engine
     public readonly ConcurrentQueue<List<int>> LoanQueue = new();
     public readonly ConcurrentDictionary<int, Dictionary<string, object>> Loans = new();
     public volatile int LoanRev, LoanPending;
+    readonly ConcurrentDictionary<int, int> loanTries = new();
     // dinheiro do clube (lido na thread do jogo a cada checagem de dia): orçamento de salários e de transferências
     public volatile Dictionary<string, object> Money = new();
     public volatile int MatchRev;
@@ -956,8 +957,16 @@ public class Engine
     {
         if (c.Prefix == "radar.ln")
         {
-            foreach (var (i, row) in c.Out) { row["idx"] = i; Loans[i] = row; }
-            LoanPending = Math.Max(0, LoanPending - c.Indexes.Count); LoanRev++;
+            // em branco (o jogo estava ocupado, por exemplo avançando o dia): não guarda e tenta de novo até 2 vezes
+            var again = new List<int>();
+            foreach (var i in c.Indexes)
+            {
+                if (c.Out.TryGetValue(i, out var row) && row.ContainsKey("name") && row.ContainsKey("club")) { row["idx"] = i; Loans[i] = row; loanTries.TryRemove(i, out _); }
+                else if (loanTries.AddOrUpdate(i, 1, (_, t) => t + 1) <= 2) again.Add(i);
+            }
+            LoanPending = Math.Max(0, LoanPending - c.Indexes.Count);
+            if (again.Count > 0) { LoanQueue.Enqueue(again); LoanPending += again.Count; }
+            LoanRev++;
             return;
         }
         foreach (var (i, row) in c.Out) if (c.Refs.TryGetValue(i, out var rf) && rf > 0 && row.TryGetValue("uid", out var ru) && ru is double rd) OpenPerson.Known[((long)rd).ToString()] = rf;

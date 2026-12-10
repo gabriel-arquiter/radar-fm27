@@ -20,15 +20,19 @@ function lnNeeds() {
 
 // candidatos da base para uma posição: do seu país, de ligas mais fortes, com pouco espaço no clube (quem o clube libera)
 function lnPool(g) {
-  const divs = new Map(divisionsList().map(d => [d.key, d])), mine = (squadPrepared()[0] || {}), myDiv = divs.get(divKey(mine));
-  const myRep = myDiv ? myDiv.rep : 0, seen = new Set((S.loanRows || []).map(r => r.idx));
+  const divs = new Map(divisionsList().map(d => [d.key, d])), home = homeNation();
+  // a liga do seu clube sai da base (o elenco lido do FM nem sempre traz a divisão)
+  const me = S.players.find(p => p.club === S.status.club && p.division) || squadPrepared()[0] || {}, myDiv = divs.get(divKey(me)), myRep = myDiv ? myDiv.rep : 0;
+  const free = +(S.loanMoney || S.status.money || {}).remainingWageBudget || 0, seen = new Set((S.loanRows || []).map(r => r.idx));
   const L = [];
   for (const p of S.players) {
-    if (p.mine || !p.club || p.club === S.status.club || p.group !== g || !fromHome(p) || !(p.age >= 17 && p.age <= LN_AGE) || p.idx == null) continue;
+    if (p.mine || !p.club || p.club === S.status.club || p.group !== g || !fromHome(p) || !(p.age >= 17 && p.age <= LN_AGE) || p.idx == null || seen.has(p.idx)) continue;
+    if (free > 0 && p.wage > free * .8) continue;   // nem com o clube dele pagando metade caberia
     const d = divs.get(divKey(p)), str = d ? d.rep : 0; if (myRep && str < myRep) continue;
-    // força da liga + pouco jogado (reserva) + jovem; quem já foi checado vai para o fim
-    const share = Math.min(1, (p.minutes || 0) / 2500);
-    L.push({ p, k: Math.log10(str + 10) * 3 + (1 - share) * 2 + (p.age <= 23 ? 1 : 0) - (seen.has(p.idx) ? 50 : 0) });
+    // liga do seu país primeiro (o FM mostra os atributos de quem joga nela e o jogador não muda de país),
+    // depois força da liga, pouco espaço no clube (reserva), idade e salário baixo
+    const inHome = d && d.country && d.country === home, share = Math.min(1, (p.minutes || 0) / 2500);
+    L.push({ p, k: (inHome ? 4 : 0) + Math.log10(str + 10) * 1.5 + (1 - share) * 2 + (p.age <= 23 ? 1 : 0) + (free > 0 && p.wage <= free * .3 ? 1 : 0) });
   }
   return L.sort((a, b) => b.k - a.k).slice(0, LN_PER).map(x => x.p.idx);
 }
@@ -67,7 +71,9 @@ async function lnStart(needs) {
 }
 async function lnLoad() {
   const d = await getJson("/api/loans").catch(() => null); if (!d) return;
-  S.loanRows = d.rows || []; S.loanMoney = d.money; S.loanPending = d.pending || 0; S.loanRevSeen = d.rev;
+  // leitura em branco (FM ocupado) ou índice que já não é o mesmo jogador da base: fica de fora e é checado de novo
+  const base = new Map(S.players.map(p => [p.idx, p]));
+  S.loanRows = (d.rows || []).filter(r => r.name && r.club && base.has(r.idx) && String(base.get(r.idx).uid) === String(r.uid)); S.loanMoney = d.money; S.loanPending = d.pending || 0; S.loanRevSeen = d.rev;
 }
 
 function pageLoans() {
