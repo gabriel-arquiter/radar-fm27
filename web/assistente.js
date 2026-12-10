@@ -126,6 +126,12 @@ function matchdayCard(nx, A) {
 function alertsCard() {
   const sq = squadPrepared(); if (!sq.length) return "";
   const nx = S.status.next || {}, days = daysToMatch(nx), L = [];
+  // elenco curto: não fecha os 11, ou posição do time sem ninguém de origem
+  { const fname = FORMATIONS[S.formation] ? S.formation : "4-3-3", xi = bestXI(sq, fname, true), none = GROUP_ORDER.filter(g => xi.some(s => s.g === g) && !sq.some(p => p.group === g)).map(g => SLOT_NAME[g].toLowerCase());
+    const miss = none.length ? ` Ninguém de origem para ${none.length < 2 ? none.join("") : `${none.slice(0, -1).join(", ")} e ${none[none.length - 1]}`}.` : "";
+    if (sq.length < 11) L.push(["bad", `Só ${sq.length} jogadores no elenco`, `Faltam ${11 - sq.length} para escalar os 11, fora o banco.${miss}`, "#mercado"]);
+    else if (sq.length < 18) L.push(["warn", `Elenco curto: ${sq.length} jogadores`, `Com lesões e suspensões, falta gente para o banco.${miss}`, "#mercado"]);
+    else if (none.length) L.push(["warn", `Ninguém de origem para ${none.join(", ")}`, "Hoje a vaga é coberta por improviso.", "#mercado"]); }
   for (const p of sq.filter(p => p.injured === "True" && fitOf(p, days).st !== "back")) L.push(["bad", `${p.name} lesionado`, `${p.injury ? p.injury + ", " : ""}${p.injDays ? `volta em ${p.injDays} dia${p.injDays == 1 ? "" : "s"}` : "sem previsão"}.`, "#condicao"]);
   if (days != null && days <= 3) for (const p of sq.filter(p => ["rest", "tired"].includes(fitOf(p, days).st))) L.push(["warn", `${p.name} com condição ${Math.round(p.cond)}%`, `Jogo em ${days} dia${days === 1 ? "" : "s"}: veja quem entra no lugar.`, "#condicao"]);
   for (const p of sq.filter(p => p.end && p.end <= plusMonths(gameDay(), 6))) L.push(["warn", `Contrato de ${p.name} nos últimos 6 meses`, `Termina em ${p.contractEnd}: outros clubes já podem oferecer pré-contrato.`, "#financas"]);
