@@ -9,7 +9,7 @@ namespace RadarFM;
 
 // Abre a janela do Radar sozinha quando o FM abre, mas só com dois monitores (com um só, ela cobriria o jogo).
 // Chama o app do Radar com /fm: ele abre a janela no monitor sem o FM e devolve o foco ao jogo.
-// Uma vez por sessão do FM (a variável de ambiente sobrevive à troca do serviço), e nada se a janela já estiver aberta.
+// Uma vez por sessão do FM (a variável de ambiente sobrevive à troca do serviço). Já aberta, a janela só sai de cima do jogo.
 // Desliga com HKCU\Software\Radar FM27\AbrirComFM = 0.
 public static class AutoOpen
 {
@@ -52,9 +52,9 @@ public static class AutoOpen
         Thread.Sleep(4000);
         if (stop()) return "parado";
         if (GetSystemMetrics(80) < 2) return "um monitor só: não abre por cima do jogo";
-        if (RadarOpen()) return "a janela do Radar já estava aberta";
-        Process.Start(new ProcessStartInfo(exe, "/fm") { UseShellExecute = false });
-        return "abriu a janela do Radar";
+        bool open = RadarOpen();
+        Process.Start(new ProcessStartInfo(exe, "/fm") { UseShellExecute = false });   // aberta ou não: o app põe no monitor sem o FM
+        return open ? "a janela já estava aberta: levada para o monitor sem o FM" : "abriu a janela do Radar";
     }
 
     static bool RadarOpen()

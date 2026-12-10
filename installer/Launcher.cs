@@ -36,7 +36,7 @@ static class Launcher
         // uma janela só: sem atualização, traz para a frente a que já está aberta (e fecha as repetidas);
         // com atualização, fecha as antigas (estão com a versão velha) e abre uma nova
         List<IntPtr> open = RadarWindows();
-        if (fromFm && open.Count > 0) return 0;
+        if (fromFm && open.Count > 0) { AwayFromFm(open[0], true); return 0; }   // já aberta: só sai de cima do FM
         if (open.Count > 0 && query == "")
         {
             AwayFromFm(open[0], false);
