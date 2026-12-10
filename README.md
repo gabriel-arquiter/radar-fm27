@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **10/12/2026** · **v2.40.3** 🎯 **Empréstimos com os pés no chão.** Fica de fora quem ganha mais de 30% acima do maior salário do seu elenco (o diretor de futebol nem apresenta a proposta) e quem joga em clube com reputação mais de 3,5 vezes a sua (o clube prefere emprestar para time melhor). A tela mostra o teto de salário por jogador.
 - **10/12/2026** · **v2.40.2** 🔁 **Empréstimos mais certeiros.** A busca começa por quem joga no Brasil e cabe na folha, e quem o FM devolve em branco (por exemplo, enquanto o dia avança) é checado de novo sozinho.
 - **10/12/2026** · **v2.40.1** 🌱 **Treino da base sem falhar.** Na primeira leitura depois de abrir o FM, o Radar espera o FM entregar a lista do Sub-20 antes de ajustar o treino individual da base.
 - **10/12/2026** · **v2.40.0** 🤝 **Empréstimos e base no treino.** Nova aba Mercado → Empréstimos: para cada posição que falta, jogadores que melhoram o time, com a situação de empréstimo lida no FM, a chance estimada de aceitarem e o salário contra a folha livre do clube. O Analista responde "quem posso pegar emprestado?". O treino individual automático agora cuida também do Sub-20: foco e funções da vaga na sua tática, direto no save.

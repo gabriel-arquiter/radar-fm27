@@ -3,6 +3,18 @@
 // a reputação do clube e os atributos (o nível 1–20 sai da mesma conta do seu elenco). Só leitura: nada vai para o save.
 const LN_PER = 60;    // candidatos checados por posição, a cada busca
 const LN_AGE = 31;
+// Limites que o próprio FM aplica (o diretor de futebol recusou um lateral do Athletico, reputação 6808, salário 2x o maior
+// do Macaé, reputação 1194): salário acima da estrutura do clube nem vira proposta, e clube muito maior não empresta.
+const LN_WAGE = 1.3, LN_BIG = 3.5;
+const lnTop = () => Math.max(1, ...squadPrepared().map(p => +p.wage || 0));
+const lnOurs = () => +(S.loanMoney || S.status.money || {}).reputation || 0;
+function lnReal(r) {
+  const ours = lnOurs(), top = lnTop();
+  if (r.wage > top * LN_WAGE) return "salário acima do que o clube paga";
+  if (!(r.clubRep > 0)) return "porte do clube não veio do FM";
+  if (ours && r.clubRep > ours * LN_BIG) return "clube grande demais para emprestar a vocês";
+  return "";
+}
 
 // posições a reforçar, da mais urgente: ninguém de origem, um só, a mais fraca do time
 function lnNeeds() {
@@ -27,12 +39,14 @@ function lnPool(g) {
   const L = [];
   for (const p of S.players) {
     if (p.mine || !p.club || p.club === S.status.club || p.group !== g || !fromHome(p) || !(p.age >= 17 && p.age <= LN_AGE) || p.idx == null || seen.has(p.idx)) continue;
-    if (free > 0 && p.wage > free * .8) continue;   // nem com o clube dele pagando metade caberia
+    if (free > 0 && p.wage > free * .8 || p.wage > lnTop() * LN_WAGE) continue;   // fora da estrutura salarial: o FM nem deixa propor
     const d = divs.get(divKey(p)), str = d ? d.rep : 0; if (myRep && str < myRep) continue;
     // liga do seu país primeiro (o FM mostra os atributos de quem joga nela e o jogador não muda de país),
     // depois força da liga, pouco espaço no clube (reserva), idade e salário baixo
     const inHome = d && d.country && d.country === home, share = Math.min(1, (p.minutes || 0) / 2500);
-    L.push({ p, k: (inHome ? 4 : 0) + Math.log10(str + 10) * 1.5 + (1 - share) * 2 + (p.age <= 23 ? 1 : 0) + (free > 0 && p.wage <= free * .3 ? 1 : 0) });
+    // liga perto da sua (clube do mesmo porte empresta; o grande prefere mandar para time melhor)
+    const ratio = myRep ? str / myRep : 1;
+    L.push({ p, k: (inHome ? 4 : 0) + (ratio <= 4 ? 2 : ratio <= 8 ? 0.5 : -2) + (1 - share) * 2 + (p.age <= 23 ? 1 : 0) + (p.wage <= lnTop() ? 1 : 0) });
   }
   return L.sort((a, b) => b.k - a.k).slice(0, LN_PER).map(x => x.p.idx);
 }
@@ -44,14 +58,14 @@ function lnChance(r) {
   const gap = med - (+r.reputation || med), m = r.minutes || 0;
   // clube muito maior que o seu e liga de fora pesam contra: o jogador desce de patamar e de país
   const ours = +(S.loanMoney || S.status.money || {}).reputation || 0, d = divisionsList().find(x => x.key === divKey(r)), away = d && d.country && homeNation() && d.country !== homeNation();
-  const pts = 2 - Math.max(0, gap) + (r.age <= 23 ? 1 : 0) + (m < 900 ? 1 : 0) - (m > 2000 ? 1 : 0) - (ours && r.clubRep > ours * 4.5 ? 1 : 0) - (away ? 2 : 0);
+  const pts = 2 - Math.max(0, gap) + (r.age <= 23 ? 1 : 0) + (m < 900 ? 1 : 0) - (m > 2000 ? 1 : 0) - (ours && r.clubRep > ours * 2.5 ? 1 : 0) - (r.wage > lnTop() ? 1 : 0) - (away ? 2 : 0);
   return pts >= 2 ? ["boa", "good"] : pts === 1 ? ["média", "warn"] : ["baixa", "bad"];
 }
 const LN_CLUB = { 0: ["Listado para empréstimo", "good"], 2: ["Clube não listou: dá para propor", ""], 1: ["Indisponível", "bad"] };
 
 function lnEval(need) {
   const money = (S.loanMoney || S.status.money || {}), free = +money.remainingWageBudget || 0;
-  const rows = (S.loanRows || []).filter(r => groupOf(r.pos) === need.g && r.loan !== 1 && r.club !== S.status.club && (r.age || 99) <= LN_AGE && !(free > 0 && r.wage > free * .8));
+  const rows = (S.loanRows || []).filter(r => groupOf(r.pos) === need.g && r.loan !== 1 && r.club !== S.status.club && (r.age || 99) <= LN_AGE && !(free > 0 && r.wage > free * .8) && !lnReal(r));
   return rows.map(r => {
     const lv = roleLevel(r, need.g); if (lv == null) return null;
     const gain = need.cur == null ? lv : lv - need.cur; if (need.cur != null && gain <= .3) return null;
@@ -89,6 +103,7 @@ function pageLoans() {
   const sum = `<div class="kpis">
     ${kpi("Elenco", sq.length, sq.length < 11 ? `faltam ${11 - sq.length} para os 11` : "jogadores")}
     ${kpi("Folha livre", money.remainingWageBudgetWithText ? esc(String(money.remainingWageBudgetWithText).replace(/\s*p\/m$/, "")) : "–", "por mês, para salários")}
+    ${kpi("Teto de salário", esc(money(lnTop() * LN_WAGE)), "por jogador: acima disso o diretor nem propõe")}
     ${kpi("Checados no FM", checked, pend ? `checando mais ${pend}…` : "jogadores")}
   </div>`;
   const card = n => {
@@ -96,7 +111,7 @@ function pageLoans() {
     return `<div class="card-plain ln-need"><div class="xi-top"><h2 class="card-title">${esc(SLOT_NAME[n.g])}</h2><span class="muted">${esc(n.why)}</span></div>
       ${L.length ? `<div class="ln-list">${L.map(lnRow).join("")}</div>` : `<p class="muted">${wait ? "Checando no FM quem o clube libera e qual o nível de cada um…" : (S.loanRows || []).some(r => groupOf(r.pos) === n.g) ? "Dos checados, ninguém melhora esta vaga, está disponível e cabe na folha. Na próxima abertura do Radar ele checa os seguintes." : "Ainda não checado."}</p>`}</div>`;
   };
-  const how = `<p class="note">Como ler: <b>nível</b> é a mesma conta do seu elenco, pelos atributos que o FM mostra (faixas viram o meio, porque o seu olheiro ainda não viu o jogador). <b>Clube</b> é a situação de empréstimo no FM: listado é quem o clube quer emprestar; "não definiu" aceita proposta. <b>Chance de aceitar</b> é estimativa pela reputação dele contra a do seu elenco: o FM só diz de verdade quando você propõe. No empréstimo não há taxa de transferência; na proposta, peça que o clube dele pague o salário todo e, se recusarem, suba a sua parte até onde a folha livre deixa. Clique no jogador para abrir a ficha.</p>`;
+  const how = `<p class="note">Como ler: <b>nível</b> é a mesma conta do seu elenco, pelos atributos que o FM mostra (faixas viram o meio, porque o seu olheiro ainda não viu o jogador). <b>Clube</b> é a situação de empréstimo no FM: listado é quem o clube quer emprestar; "não definiu" aceita proposta. <b>Chance de aceitar</b> é estimativa pela reputação dele contra a do seu elenco e pelo porte do clube dele: o FM só diz de verdade quando você propõe. Ficam de fora quem ganha mais de ${nf(LN_WAGE * 100 - 100, 0)}% acima do maior salário do seu elenco (o diretor de futebol nem apresenta a proposta) e quem joga em clube com reputação mais de ${nf(LN_BIG, 1).replace(".", ",")} vezes a sua (o clube prefere emprestar para time melhor). No empréstimo não há taxa de transferência; na proposta, peça que o clube dele pague o salário todo e, se recusarem, suba a sua parte até onde a folha livre deixa. Clique no jogador para abrir a ficha.</p>`;
   return head + sum + `<div class="ln-grid">${top.map(card).join("")}</div>` + how;
 }
 function lnRow(z) {
