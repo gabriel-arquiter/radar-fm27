@@ -65,7 +65,8 @@ function indBack(rows, mem) {
 // Compara com o FM: o que muda, e o que fica porque foi escolha sua
 function indPlan(rows, mem) {
   const re = (mem.auto || {}).re || indBack(rows, mem);
-  const tac = (((S.tactic || {}).tactic) || {}).players || [], sq = squadPrepared(), top = Math.max(0, ...sq.map(p => p.minutes || 0));
+  // time principal e times de base (Sub-20): os da base treinam para a vaga da posição deles na sua tática
+  const tac = (((S.tactic || {}).tactic) || {}).players || [], sq = [...squadPrepared(), ...(S.youth || [])], top = Math.max(0, ...squadPrepared().map(p => p.minutes || 0));
   return rows.map(row => {
     const p = sq.find(x => String(x.uid) === row.uid); if (!p || IND_F.some(f => !row[f] || !row[f].k)) return null;
     const M = mem[row.uid] || {}, f0 = M.f || {}, man = new Set(M.m || []), W = indWant(row, p, tac, top), F = {};
@@ -138,7 +139,7 @@ async function indRun(undo = false) {
   } catch (e) { console.warn("treino individual", e); S.indErr = "Algo falhou ao ajustar o treino individual."; }
   finally { S.indRun = 0; S.indNext = Date.now() + 120000; render(); }
 }
-const indSq = () => (S.squad || []).map(p => p.uid).sort().join("").split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
+const indSq = () => [...(S.squad || []), ...(S.youth || [])].map(p => p.uid).sort().join("").split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 async function indTick() {
   if (indBusy() || S.status.live || S.status.phase !== "pronto" || !(S.squad || []).length || !S.tactic || tmBusy() || !saveCalm() || Date.now() < (S.indNext || 0)) return;
   if (!S.indMem) { S.indNext = Date.now() + 8000; S.indMem = await getJson("/api/kv/indiv").catch(() => null); if (S.page === "treino") render(); return; }
@@ -160,11 +161,12 @@ function indivCard() {
     <p class="in-st">${indBusy() ? "Conferindo o treino de cada jogador no FM…" : S.status.live ? "Pausado durante a partida." : S.indErr ? esc(S.indErr) : !plan.length ? "Lendo o treino individual do FM…" : indOn() ? n ? `${n} ${n === 1 ? "ajuste" : "ajustes"} a caminho.` : `Tudo em dia. Conferido em ${esc(A.day || S.status.gameDate || "")} do save${A.n ? `, com ${A.n} ${A.n === 1 ? "ajuste" : "ajustes"}` : ""}.${A.bad ? ` ${A.bad} o FM não aceitou.` : ""}` : `${n} ${n === 1 ? "ajuste sugerido" : "ajustes sugeridos"}. Ligue o Automático para o Radar aplicar.`}
       ${undo && !indBusy() && !S.status.live ? ` <button class="linklike" data-indundo>Desfazer o último ajuste (${undo})</button>` : ""}</p>
     ${up.length || down.length ? `<div class="in-talk">${up.length ? `<span class="good">${vic("up")}Elogie o treino de ${nm(up)}</span>` : ""}${down.length ? `<span class="bad">${vic("alert")}Cobre ${nm(down)}</span>` : ""}</div>` : ""}
-    <div class="in-list">${plan.sort((a, b) => order.indexOf(a.p.group) - order.indexOf(b.p.group) || (b.p.minutes || 0) - (a.p.minutes || 0)).map(x => `<div class="in-r">
+    ${[["", plan.filter(x => !x.row.team)], ...[...new Set(plan.map(x => x.row.team).filter(Boolean))].map(t => [t, plan.filter(x => x.row.team === t)])].filter(([, L]) => L.length).map(([t, L]) => `${t ? `<h3 class="in-team">${esc(t)} <small>${L.length} ${L.length === 1 ? "jogador" : "jogadores"} da base, treinando para a vaga da posição na sua tática</small></h3>` : ""}
+    <div class="in-list">${L.sort((a, b) => order.indexOf(a.p.group) - order.indexOf(b.p.group) || (b.p.minutes || 0) - (a.p.minutes || 0)).map(x => `<div class="in-r">
       <button class="in-p" data-open="${x.p.idx}">${face(x.p, "sm")}<span><b>${esc(x.p.name)}</b><small>${esc(posShort(x.p.pos))} · ${x.p.age} anos</small></span></button>
       <span class="in-n${rate(x) >= 8 ? " good" : rate(x) && rate(x) < 6 ? " bad" : ""}" title="Classificação do treino no FM">${vring(rate(x) / 10, 42, rate(x) >= 8 ? "var(--green)" : rate(x) >= 6 ? "var(--amber)" : rate(x) ? "var(--red)" : "var(--line-2)", rate(x) ? nf(rate(x), 1) : "–")}</span>
-      ${val(x, "focus", "Foco")}${val(x, "cpb", "Função CPB")}${val(x, "spb", "Função SPB")}${val(x, "intensity", "Intensidade")}</div>`).join("")}</div>
-    <p class="note">O Radar confere a cada dia do save. O foco treina o que mais pesa na posição e está mais baixo; as funções seguem a sua tática; a intensidade só sai do Automático do FM para poupar ou acelerar alguém. Mudou algo à mão no FM, ele respeita.</p></div>`;
+      ${val(x, "focus", "Foco")}${val(x, "cpb", "Função CPB")}${val(x, "spb", "Função SPB")}${val(x, "intensity", "Intensidade")}</div>`).join("")}</div>`).join("")}
+    <p class="note">O Radar confere a cada dia do save, no time principal e na base. O foco treina o que mais pesa na posição e está mais baixo; as funções seguem a sua tática; a intensidade só sai do Automático do FM para poupar ou acelerar alguém. Mudou algo à mão no FM, ele respeita.</p></div>`;
 }
 function indClick(t) {
   const au = t.closest("[data-indauto]"); if (au) { const A = S.indMem = S.indMem || {}; A.auto = { ...(A.auto || {}), on: au.checked ? 1 : 0, day: "" }; indKv("auto", A.auto); S.indNext = 0; render(); return true; }

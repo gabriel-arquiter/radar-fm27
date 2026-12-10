@@ -71,11 +71,12 @@ const PAGES = {
   olheiro: { thin: "Peça ao", bold: "olheiro" },
   liga: { thin: "Você contra", bold: "a liga" },
   mercado: { thin: "Plano de", bold: "mercado" },
+  emprestimos: { thin: "Reforços por", bold: "empréstimo", lead: () => "Jogadores que melhoram o seu time, de clubes que liberam por empréstimo, com o salário contra a folha livre. Quem precisa de reforço vem primeiro." },
   financas: { thin: "Folha e", bold: "contratos" },
   decisoes: { thin: "Decisões do", bold: "elenco" },
   datahub: { thin: "Data", bold: "Hub" },
 };
-const MB_TABS = [["mercado", "Plano de mercado"], ["olheiro", "Olheiro"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
+const MB_TABS = [["mercado", "Plano de mercado"], ["emprestimos", "Empréstimos"], ["olheiro", "Olheiro"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
 
 // ---------- Utilidades ----------
 const $ = id => document.getElementById(id);
@@ -244,6 +245,7 @@ async function poll() {
     document.getElementById("navLive")?.classList.toggle("is-live", !!st.live);
     if (st.liveRev != null && st.liveRev !== S.liveRev && (st.live || S.page === "aovivo" || S.page === "painel" || (S._lvMatch && S._lvEnd !== S._lvMatch))) { S.liveRev = st.liveRev; S.live = await getJson("/api/live").catch(() => S.live); try { lvAlertFrom(S.live); } catch { } try { remLive(S.live); } catch { } if (["aovivo", "painel", "inicio", "proximo"].includes(S.page) && !document.querySelector(".sheet.open")) render(); }
     if (st.tacticRev != null && st.tacticRev !== S.tacticRev) { S.tacticRev = st.tacticRev; S.tactic = await getJson("/api/tactic").catch(() => S.tactic); render(); }
+    if (st.loanRev != null && st.loanRev !== S.loanRevSeen && (S.loanRows || S.page === "emprestimos")) { await lnLoad(); if (S.page === "emprestimos") render(); }
     if (st.leagueRev != null && st.leagueRev !== S.leagueRev) { S.leagueRev = st.leagueRev; S.league = leagueMerge(S.league, await getJson("/api/league").catch(() => null)); hsMark("league"); render(); }
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
@@ -602,6 +604,7 @@ function render() {
     else if (S.page === "decisoes") html = pageDecisions();
     else if (S.page === "datahub") html = pageHub();
     else if (S.page === "olheiro") html = pageScout();
+    else if (S.page === "emprestimos") html = pageLoans();
     else if (S.page === "liga") html = pageLeague();
     else html = pageList(S.page);
   } catch (e) {

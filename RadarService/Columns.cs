@@ -28,6 +28,7 @@ public static class Columns
     {
         Attr = AttrNames.Select(a => new Col("a" + a, "Attribute" + a + ".PropertyValue", false)).ToArray(); // texto: "14" ou faixa "10-16"
         Team = Full.Concat(Attr).Concat(Fit).ToArray();
+        Loan = LoanInfo.Concat(Attr).ToArray();
     }
 
     // Forma física e carga (só elencos). Valores do próprio FM.
@@ -67,6 +68,18 @@ public static class Columns
         N("value", "TransferValueRange.SortValue"),
         T("valueText", "TransferValueRange.TransferValueRangeString"),
     };
+
+    // Empréstimo (sob pedido, para candidatos): quem é, situação de empréstimo e de transferência no FM,
+    // reputação do clube dele e os atributos (o nível 1–20 sai da mesma conta do seu elenco).
+    public static readonly Col[] LoanInfo =
+    {
+        T("name", "Name"), N("age", "Age"), N("uid", "UniqueId"), T("pos", "BestPositionShortString"), T("role", "BestRole"),
+        T("club", "Club.Name"), N("clubUid", "Club.UniqueId"), N("clubRep", "Club.Reputation"), T("division", "Division.Name"), N("divUid", "Division.UniqueId"),
+        T("nation", "Nation.Name"), N("reputation", "Reputation"), N("wage", "ContextContractWeeklyWage.PropertyValue"), T("wageText", "ContextContractWeeklyWage"),
+        T("contractEnd", "FullContract.EndDateShortText"), N("value", "TransferValueRange.SortValue"), T("valueText", "TransferValueRange.TransferValueRangeString"),
+        N("minutes", "Minutes.PropertyValue"), T("loan", "LoanStatusDetails"), T("transfer", "TransferStatusDetails"),
+    };
+    public static readonly Col[] Loan;
 
     // Fase 1 (todo mundo): decide se vale ler o resto.
     public static readonly Col[] Light =

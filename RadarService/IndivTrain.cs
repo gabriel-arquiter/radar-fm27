@@ -20,7 +20,7 @@ public static class IndivTrain
     // k = código do FM (não muda com o idioma). Na Função CPB é "posição.função"
     public record Opt(string k, string name, string group, bool rec);
     public record Val(string k, string name, bool can, bool auto);
-    public record Row(string uid, string name, string rating, string load, Val focus, Val intensity, Val cpb, Val spb, Opt[] focusOpts, Opt[] intensityOpts, Opt[] cpbOpts, Opt[] spbOpts);
+    public record Row(string uid, string name, string rating, string load, Val focus, Val intensity, Val cpb, Val spb, Opt[] focusOpts, Opt[] intensityOpts, Opt[] cpbOpts, Opt[] spbOpts, string team);
     record Job(string uid, string field, string key);
 
     public static volatile string Request;       // "ler" ou "uid.campo.chave|..."
@@ -30,6 +30,10 @@ public static class IndivTrain
     static Row[] rows = Array.Empty<Row>(); static readonly List<string> log = new();
     static readonly Queue<Job> todo = new(); static Job cur; static string curWas, curName; static int total, done, failed; static string mode = "ler";
     static readonly List<string> nodes = new(), binds = new();
+    // cada jogador lido: o nó dele (rtr.pN no principal, rtyT.pN nos times de base) e o time
+    static readonly List<(string node, string team)> slots = new();
+    const string Teams = "game.GameCurrentManager.Club.Teams";
+    static readonly List<int> youthTeams = new();
     static readonly Stopwatch sw = new(), idle = new();   // idle = tempo desde a última aplicação
 
     public static object Status() { lock (gate) return new { state = State, id = runId, at, idle = idle.IsRunning ? idle.ElapsedMilliseconds : -1, mode, total, done, failed, rows, log = log.ToArray() }; }
@@ -71,7 +75,7 @@ public static class IndivTrain
         {
             case 0:
                 // caminhos que outros leitores também usam: ficam ligados (desligar aqui desligaria para todos)
-                if (pinned != fm) { pinned = fm; foreach (var b in new[] { "game.GameCurrentManager", T, T + ".AssistantManagerOrBestCoach", T + ".TeamTraining.TrainingSquad" }) fm.Pin(b); }
+                if (pinned != fm) { pinned = fm; foreach (var b in new[] { "game.GameCurrentManager", T, T + ".AssistantManagerOrBestCoach", T + ".TeamTraining.TrainingSquad", Teams }) fm.Pin(b); }
                 step = 1; sw.Restart(); return;
             case 1:
             {
@@ -79,22 +83,40 @@ public static class IndivTrain
                 var sq = fm.List(T + ".TeamTraining.TrainingSquad"); var judge = fm.Get(T + ".AssistantManagerOrBestCoach"); var team = fm.Get(T); var man = fm.Get("game.GameCurrentManager");
                 if (sq == null || sq.Count == 0 || judge == null || judge.IsNull || team == null || man == null) { if (sw.ElapsedMilliseconds > 6000) End(fm, "erro", "O FM não entregou o elenco do treino."); return; }
                 Node(fm, R + ".human", man); Node(fm, R + ".team", team); Node(fm, R + ".judge", judge);
-                n = Math.Min(sq.Count, 80);
-                for (int i = 0; i < n; i++)
+                slots.Clear(); youthTeams.Clear();
+                for (int i = 0; i < Math.Min(sq.Count, 80); i++) AddSlot(fm, R, i, sq[i], "");
+                // times de base (Sub-20...): cada um com o próprio escopo, porque o treino depende do time e de quem avalia nele
+                var tl = Engine.Elems(fm.Get(Teams));
+                for (int t = 1; t < tl.Count && t < 5; t++)
                 {
-                    var p = $"{R}.p{i}"; Node(fm, p, sq[i]); B(fm, p + ".Name"); B(fm, p + ".UniqueId");
-                    foreach (var f in new[] { "", ".TrainingRating", ".Workload" }) B(fm, p + ".PlayerTraining" + f);
-                    foreach (var f in F) B(fm, p + ".PlayerTraining." + f);
-                    B(fm, p + ".PlayerTraining.IndividualTrainingIntensityList"); B(fm, p + ".PlayerTraining.IndividualTrainingPositionList"); B(fm, p + ".PlayerTraining.IndividualTrainingAdditionalFocusList");
+                    if (tl[t] == null || tl[t].IsNull) continue;
+                    var y = "rty" + t; Node(fm, y + ".team", tl[t]); B(fm, y + ".team.Name"); B(fm, y + ".team.TeamTraining.TrainingSquad"); B(fm, y + ".team.AssistantManagerOrBestCoach"); B(fm, y + ".team.Players");
+                    youthTeams.Add(t);
+                }
+                step = youthTeams.Count > 0 ? 10 : 2; sw.Restart(); return;
+            }
+            case 10:   // jogadores dos times de base
+            {
+                if (sw.ElapsedMilliseconds < 500) return;
+                foreach (var t in youthTeams)
+                {
+                    var y = "rty" + t; var sq = Engine.Elems(fm.Get(y + ".team.TeamTraining.TrainingSquad")); if (sq.Count == 0) sq = Engine.Elems(fm.Get(y + ".team.Players"));
+                    var judge = fm.Get(y + ".team.AssistantManagerOrBestCoach"); var tn = fm.Text(y + ".team.Name");
+                    if (sq.Count == 0 || judge == null || judge.IsNull) continue;
+                    Node(fm, y + ".human", fm.Get("game.GameCurrentManager")); Node(fm, y + ".judge", judge);
+                    for (int i = 0; i < Math.Min(sq.Count, 40) && slots.Count < 140; i++) AddSlot(fm, y, i, sq[i], tn == "" ? "base" : tn);
                 }
                 step = 2; sw.Restart(); return;
             }
             case 2:
             {
                 if (sw.ElapsedMilliseconds < 700) return;
-                int ready = 0; for (int i = 0; i < n; i++) if (F.All(f => Rec(fm.Get($"{R}.p{i}.PlayerTraining.{f}")) != null)) ready++;
-                if (ready < n && sw.ElapsedMilliseconds < 6000) return;
+                bool Ok(string p) => F.All(f => Rec(fm.Get($"{p}.PlayerTraining.{f}")) != null);
+                int ready = slots.Count(x => Ok(x.node));
+                if (ready < slots.Count && sw.ElapsedMilliseconds < 6000) return;
                 if (ready == 0) { End(fm, "erro", "O FM não entregou o treino individual."); return; }
+                // quem o FM não entregou (base sem treino individual liberado, por exemplo) sai da lista
+                slots.RemoveAll(x => !Ok(x.node)); n = slots.Count;
                 Snap(fm); if (todo.Count == 0) { End(fm, "pronto"); return; }
                 step = 3; sw.Restart(); return;
             }
@@ -123,6 +145,15 @@ public static class IndivTrain
     public const string AutoKey = "-1";
     static void Fail(string why) { failed++; Log($"✗ {(Find(cur.uid) is var i && i >= 0 ? rows[i].name : cur.uid)}: {Label[cur.field]}: {why}"); step = 3; }
     static int Find(string uid) => Array.FindIndex(rows, r => r.uid == uid);
+    static string P(int i) => slots[i].node;
+    static void AddSlot(Fm fm, string scope, int i, SI.Core.TypedValue v, string team)
+    {
+        var p = $"{scope}.p{i}"; Node(fm, p, v); B(fm, p + ".Name"); B(fm, p + ".UniqueId");
+        foreach (var f in new[] { "", ".TrainingRating", ".Workload" }) B(fm, p + ".PlayerTraining" + f);
+        foreach (var f in F) B(fm, p + ".PlayerTraining." + f);
+        B(fm, p + ".PlayerTraining.IndividualTrainingIntensityList"); B(fm, p + ".PlayerTraining.IndividualTrainingPositionList"); B(fm, p + ".PlayerTraining.IndividualTrainingAdditionalFocusList");
+        slots.Add((p, team));
+    }
     static Val Cur(Row r, string f) => f switch { "focus" => r.focus, "intensity" => r.intensity, "cpb" => r.cpb, _ => r.spb };
     static Opt[] Opts(Row r, string f) => f switch { "focus" => r.focusOpts, "intensity" => r.intensityOpts, "cpb" => r.cpbOpts, _ => r.spbOpts };
 
@@ -137,13 +168,13 @@ public static class IndivTrain
     static string Key(SI.Bindable.DynamicReference row, string f) { if (row == null) return ""; var v = S(Get(row, RowVal)); return f == "cpb" ? S(Get(row, PosMask)) + "." + v : v; }
     static Val Read(Fm fm, int i, string f)
     {
-        var d = Def(f); var r = Rec(fm.Get($"{R}.p{i}.PlayerTraining.{d.path}")); var row = Rec(Get(r, d.row));
+        var d = Def(f); var r = Rec(fm.Get($"{P(i)}.PlayerTraining.{d.path}")); var row = Rec(Get(r, d.row));
         return new Val(Key(row, f), S(Get(row, RowText)), S(Get(r, 1299866233)) == "True", f == "intensity" && S(Get(r, 1916301153)) == "True");
     }
     // Todas as linhas escolhíveis do campo, com o registro original de cada uma (é ele que volta no evento)
     static List<(Opt o, SI.Core.TypedValue v)> Choices(Fm fm, int i, string f)
     {
-        var res = new List<(Opt, SI.Core.TypedValue)>(); var p = $"{R}.p{i}.PlayerTraining";
+        var res = new List<(Opt, SI.Core.TypedValue)>(); var p = $"{P(i)}.PlayerTraining";
         var rec = Rec(fm.Get(p + "." + Def(f).path));
         if (f == "focus")
         {
@@ -174,15 +205,15 @@ public static class IndivTrain
         var l = new List<Row>();
         for (int i = 0; i < n; i++)
         {
-            var p = $"{R}.p{i}"; Opt[] O(string f) => Choices(fm, i, f).Select(x => x.o).ToArray();
+            var p = P(i); Opt[] O(string f) => Choices(fm, i, f).Select(x => x.o).ToArray();
             l.Add(new Row(fm.Text(p + ".UniqueId"), fm.Text(p + ".Name"), fm.Text(p + ".PlayerTraining.TrainingRating"), fm.Text(p + ".PlayerTraining.Workload"),
-                Read(fm, i, "focus"), Read(fm, i, "intensity"), Read(fm, i, "cpb"), Read(fm, i, "spb"), O("focus"), O("intensity"), O("cpb"), O("spb")));
+                Read(fm, i, "focus"), Read(fm, i, "intensity"), Read(fm, i, "cpb"), Read(fm, i, "spb"), O("focus"), O("intensity"), O("cpb"), O("spb"), slots[i].team));
         }
         lock (gate) { rows = l.ToArray(); at = DateTime.Now.ToString("dd/MM HH:mm"); }
     }
     static bool Send(Fm fm, int i)
     {
-        var d = Def(cur.field); var p = $"{R}.p{i}.PlayerTraining";
+        var d = Def(cur.field); var p = $"{P(i)}.PlayerTraining";
         var target = fm.Get(p)?.Get()?.TryCast<SI.Interop.InteropReference>(); var rec = Rec(fm.Get(p + "." + d.path)); var pick = Choices(fm, i, cur.field).First(x => x.o.k == cur.key).v;
         var bus = FM.Game.PluginContextActionsModule.m_interopSubsystem;
         if (target == null || rec == null || bus == null) { Fail("o FM não deu acesso ao jogador"); return false; }

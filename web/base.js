@@ -104,7 +104,13 @@ function pageBase() {
   if (loan.length) tips.push(`<div class="tip"><b>Empréstimo: ${lcNames(loan.map(r => r.p), 3)}</b><p>Longe do titular e sem minutos aqui. Emprestados, jogam toda semana; o FM27 manda relatório mensal de cada um.</p><p class="pmx-fm"><em>No FM</em>ficha do jogador → Transferência → Disponível para empréstimo</p></div>`);
   const tut = R.filter(r => r.tutor).slice(0, 4);
   if (tut.length) tips.push(`<div class="tip"><b>Tutoria</b><p>${tut.map(r => `${esc(shortName(r.p.name))} com ${esc(shortName(r.tutor.name))} (determinação ${nf(attr(r.tutor, "Determination"), 0)})`).join(" · ")}. O tutor passa a personalidade: escolha quem tem determinação alta.</p><p class="pmx-fm"><em>No FM</em>ficha do jogador → Desenvolvimento → Tutoria</p></div>`);
-  const foc = R.filter(r => r.w).slice(0, 5);
+  // treino individual da base: o Radar aplica no save (o mesmo Automático do time principal)
+  const IP = S.ind && typeof indPlan === "function" ? indPlan(S.ind, S.indMem || {}).filter(x => x.row.team) : [];
+  if (IP.length) {
+    const chg = IP.filter(x => IND_F.some(f => x.F[f].chg)).length, nm = x => indTxt("focus", indName(x.row, "focus", x.F.focus.want));
+    tips.push(`<div class="tip"><b>Treino individual da base</b><p>${indOn() ? chg ? `O Radar está ajustando ${chg} ${chg === 1 ? "jogador" : "jogadores"} do ${esc(IP[0].row.team)} no save: foco no atributo que mais falta para a posição e as funções da vaga na sua tática.` : `Em dia: os ${IP.length} do ${esc(IP[0].row.team)} já treinam foco e funções escolhidos pelo Radar.` : `Os ${IP.length} do ${esc(IP[0].row.team)} podem treinar sozinhos: ligue o Automático do treino individual e o Radar ajusta foco e funções direto no save.`} ${IP.slice(0, 4).map(x => `${esc(shortName(x.p.name))}: ${esc(nm(x))}`).join(" · ")}.</p><p class="pmx-fm"><a href="#treino">Ver jogador por jogador</a></p></div>`);
+  }
+  const foc = IP.length ? [] : R.filter(r => r.w).slice(0, 5);
   if (foc.length) tips.push(`<div class="tip"><b>Treino individual</b><p>${foc.map(r => `${esc(shortName(r.p.name))}: ${esc(ATTR_PT[r.w.k])}`).join(" · ")}. É o atributo-chave mais fraco de cada um para a posição.</p><p class="pmx-fm"><em>No FM</em>Treino → Treino individual → foco do atributo</p></div>`);
   return head + groupTabs() + `<div class="card-plain tips bs-do"><h2 class="card-title">O que fazer agora</h2><div class="bs-dog">${tips.join("") || `<div class="tip"><p>Tudo em dia na base.</p></div>`}</div></div>${list}`;
 }

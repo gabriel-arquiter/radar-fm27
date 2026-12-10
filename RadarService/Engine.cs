@@ -58,6 +58,12 @@ public class Engine
     public volatile bool LeagueRequested;
     public volatile Dictionary<string, object> League = new();
     public volatile int LeagueRev;
+    // Empréstimos: a página pede uma lista de índices; cada um volta com situação de empréstimo, clube e atributos
+    public readonly ConcurrentQueue<List<int>> LoanQueue = new();
+    public readonly ConcurrentDictionary<int, Dictionary<string, object>> Loans = new();
+    public volatile int LoanRev, LoanPending;
+    // dinheiro do clube (lido na thread do jogo a cada checagem de dia): orçamento de salários e de transferências
+    public volatile Dictionary<string, object> Money = new();
     public volatile int MatchRev;
     public LiveReader Live;
     string dayKey = "";
@@ -201,6 +207,13 @@ public class Engine
                 if (lst != null && n < lst.Count) fm.Set("radar.pq" + n, lst[n]);
                 real = "radar.pq" + n + pp.Substring(dot);
             }
+            // "@123456.Campo" = pessoa pelo índice interno do FM (o "idx" da base)
+            else if (pp.StartsWith("@"))
+            {
+                var dot = pp.IndexOf('.'); int n = int.Parse(pp.Substring(1, dot - 1));
+                fm.Set("radar.px" + n, fm.Person(n));
+                real = "radar.px" + n + pp.Substring(dot);
+            }
             fm.Bind(real); probing.Add((pp, frame)); ProbeResults[pp] = "(esperando)";
         }
         for (int k = probing.Count - 1; k >= 0; k--)
@@ -208,6 +221,7 @@ public class Engine
             {
                 var key = probing[k].path; var real = key;
                 if (key.StartsWith("#")) { var dot = key.IndexOf('.'); real = "radar.pq" + key.Substring(1, dot - 1) + key.Substring(dot); }
+                else if (key.StartsWith("@")) { var dot = key.IndexOf('.'); real = "radar.px" + key.Substring(1, dot - 1) + key.Substring(dot); }
                 var v = fm.Get(real); ProbeResults[key] = v == null ? "(null)" : v.IsNull ? "(vazio)" : fm.Text(real);
                 // Referência dinâmica: lista as propriedades do objeto (diagnóstico)
                 if (v != null && !v.IsNull && ProbeResults[key].Contains("DynamicReference"))
@@ -292,6 +306,7 @@ public class Engine
         if (current == null && HumanClub != "" && ++dateCheck % 60 == 0)
         {
             MarketCheck();
+            ReadMoney();
             // outro save carregado sem fechar o FM: o código da partida muda, ou ela some por um instante
             int g0 = fm.GameGuid; bool there = fm.DetectGuid();
             if (there && (g0 != fm.GameGuid || saveGone)) { SaveRev++; SquadRequested = true; }
@@ -362,6 +377,7 @@ public class Engine
         {
             if (SquadRequested) { StartSquad(); }
             else if (OppRequested) StartOpponent();
+            else if (!InMatch && LoanQueue.TryDequeue(out var li)) current = new Batch { Indexes = li, Cols = Columns.Loan, Prefix = "radar.ln" };
             else if (YouthRequested || youthStage > 0) YouthStep();
             else if (ScanRequested && !scanSw.IsRunning) StartScan();
             else if (BenchRequested > 0 && !scanSw.IsRunning) { benchLimit = BenchRequested; BenchRequested = 0; ResetPerf(); Diff.Clear(); StartScan(); }
@@ -452,7 +468,7 @@ public class Engine
     // Club.Teams é uma lista de times: o 0 é o principal. Cada outro vai para um nó do Radar ("radar.yttN"),
     // de onde a lista de jogadores é lida igual ao elenco. O FM pode só preencher a lista depois que a tela do time abre.
     (int i, string name) youthCur; readonly List<string> YouthEmpty = new();
-    static List<SI.Core.TypedValue> Elems(SI.Core.TypedValue tv)
+    public static List<SI.Core.TypedValue> Elems(SI.Core.TypedValue tv)
     {
         var r = new List<SI.Core.TypedValue>();
         var o = tv?.Get(); if (o == null) return r;
@@ -813,6 +829,29 @@ public class Engine
                         catch { }
                         continue;
                     }
+                    if (col.Path.EndsWith("StatusDetails"))
+                    {
+                        // situação de empréstimo/transferência: { código, { texto } } ("0 Listado", "1 Indisponível", "2 Indefinido")
+                        try
+                        {
+                            var dr = fm.Get($"{c.N(i)}.{col.Path}")?.Get()?.TryCast<SI.Bindable.DynamicReference>();
+                            if (dr != null)
+                            {
+                                var en = dr.GetEnumerator();
+                                while (en.MoveNext())
+                                {
+                                    if (en.Current.Key == 1329161064) { if (double.TryParse(Fm.Clean(en.Current.Value?.AsString() ?? ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var cd)) row[col.Key] = cd; }
+                                    else
+                                    {
+                                        var inner = en.Current.Value?.Get()?.TryCast<SI.Bindable.DynamicReference>(); if (inner == null) continue;
+                                        var e2 = inner.GetEnumerator(); while (e2.MoveNext()) if (e2.Current.Key == 1952807028) row[col.Key + "Text"] = Fm.Clean(e2.Current.Value?.AsString() ?? "");
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                        continue;
+                    }
                     var s = fm.Text($"{c.N(i)}.{col.Path}");
                     if (col.Number)
                     {
@@ -898,8 +937,29 @@ public class Engine
     }
     double findAfter = 5;
 
+    static readonly string[] MoneyF = { "Reputation", "RemainingWageBudget", "RemainingWageBudgetWithText", "WageBudget", "CurrentWageSpending", "TransferBudget" };
+    void ReadMoney()
+    {
+        const string C = "game.GameCurrentManager.Club.";
+        if (!moneyBound) { moneyBound = true; foreach (var f in MoneyF) fm.Bind(C + f); return; }
+        var m = new Dictionary<string, object>();
+        foreach (var f in MoneyF)
+        {
+            var s = fm.Text(C + f); if (s == "") continue;
+            m[char.ToLowerInvariant(f[0]) + f.Substring(1)] = double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : s;
+        }
+        if (m.Count > 0) Money = m;
+    }
+    bool moneyBound;
+
     void Finish(Batch c)
     {
+        if (c.Prefix == "radar.ln")
+        {
+            foreach (var (i, row) in c.Out) { row["idx"] = i; Loans[i] = row; }
+            LoanPending = Math.Max(0, LoanPending - c.Indexes.Count); LoanRev++;
+            return;
+        }
         foreach (var (i, row) in c.Out) if (c.Refs.TryGetValue(i, out var rf) && rf > 0 && row.TryGetValue("uid", out var ru) && ru is double rd) OpenPerson.Known[((long)rd).ToString()] = rf;
         if (c.Prefix == "radar.sq")
         {

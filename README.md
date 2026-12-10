@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **10/12/2026** · **v2.40.0** 🤝 **Empréstimos e base no treino.** Nova aba Mercado → Empréstimos: para cada posição que falta, jogadores que melhoram o time, com a situação de empréstimo lida no FM, a chance estimada de aceitarem e o salário contra a folha livre do clube. O Analista responde "quem posso pegar emprestado?". O treino individual automático agora cuida também do Sub-20: foco e funções da vaga na sua tática, direto no save.
 - **10/12/2026** · **v2.39.6** 🚨 **Aviso de elenco curto.** O Hoje avisa quando o elenco não fecha os 11, quando é curto para o banco e quando uma posição do time não tem ninguém de origem.
 - **10/12/2026** · **v2.39.5** 🏖️ **Férias do elenco.** Quando o FM marca dias seguidos só de descanso, o Radar entende que o elenco está de férias: o Treino avisa até quando, não sugere nem aplica treino nesses dias, e o analista conta isso na pré-temporada. Quando o FM devolve o calendário pela metade, o Radar mantém o que já tinha lido.
 - **10/12/2026** · **v2.39.4** 🧭 **O analista entende a pré-temporada.** "Como estamos?" antes da estreia responde com a data e o adversário da estreia, os amistosos jogados e marcados, os lesionados e o que falta no elenco. "Como foi a temporada passada?" soma todos os jogos oficiais do ano anterior.

@@ -256,6 +256,7 @@ public class Server
                     webv = WebVersion(),
                     matchRev = engine.MatchRev,
                     leagueRev = engine.LeagueRev,
+                    loanRev = engine.LoanRev, money = engine.Money,
                     tacticRev = TacticRead.Rev,
                     liveRev = engine.Live?.Rev ?? 0,
                     live = engine.Live?.Result is { } lr && lr.TryGetValue("live", out var lvv) && lvv is true,
@@ -315,6 +316,14 @@ public class Server
         if (url.StartsWith("/api/fm/open/")) { var why = OpenPerson.Run(url.Substring(13)); return Json(new { ok = why == "", error = why }); }
         if (url == "/api/train/status") return Json(TrainApply.Status());
         if (url == "/api/live") { var lv = engine.Live?.Result; return lv != null ? Json(lv) : Json(new { live = false }); }
+        // empréstimos: /api/loans = o que já foi checado; /api/loans/check/<idx,idx,...> = checa no FM (só leitura, até 400 por pedido)
+        if (url == "/api/loans") return Json(new { rev = engine.LoanRev, pending = engine.LoanPending, money = engine.Money, rows = engine.Loans.Values.ToList() });
+        if (url.StartsWith("/api/loans/check/"))
+        {
+            var ids = url.Substring(17).Split(',').Select(x => int.TryParse(x, out var n) ? n : -1).Where(n => n > 0 && n < 0x1000000).Distinct().Take(400).ToList();
+            for (int k = 0; k < ids.Count; k += 100) { var part = ids.Skip(k).Take(100).ToList(); engine.LoanQueue.Enqueue(part); engine.LoanPending += part.Count; }
+            return Json(new { ok = true, queued = ids.Count });
+        }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
         if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))
