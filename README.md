@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **10/12/2026** · **v2.40.5** 💬 **Proposta de empréstimo do jeito certo.** O Radar passa a orientar taxas mensais em 0 e 100% do salário pago pelo seu clube: com 0% de salário o FM nem considera a proposta.
 - **10/12/2026** · **v2.40.4** ✅ **Aceitou ou recusou.** Em cada sugestão de empréstimo, marque se o jogador aceitou ou recusou: ele sai da lista e o próximo da fila aparece. O Radar guarda os fechados e as recusas do save.
 - **10/12/2026** · **v2.40.3** 🎯 **Empréstimos com os pés no chão.** Fica de fora quem ganha mais de 30% acima do maior salário do seu elenco (o diretor de futebol nem apresenta a proposta) e quem joga em clube com reputação mais de 3,5 vezes a sua (o clube prefere emprestar para time melhor). A tela mostra o teto de salário por jogador.
 - **10/12/2026** · **v2.40.2** 🔁 **Empréstimos mais certeiros.** A busca começa por quem joga no Brasil e cabe na folha, e quem o FM devolve em branco (por exemplo, enquanto o dia avança) é checado de novo sozinho.
