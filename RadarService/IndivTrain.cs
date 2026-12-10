@@ -82,11 +82,13 @@ public static class IndivTrain
                 if (sw.ElapsedMilliseconds < 300) return;
                 var sq = fm.List(T + ".TeamTraining.TrainingSquad"); var judge = fm.Get(T + ".AssistantManagerOrBestCoach"); var team = fm.Get(T); var man = fm.Get("game.GameCurrentManager");
                 if (sq == null || sq.Count == 0 || judge == null || judge.IsNull || team == null || man == null) { if (sw.ElapsedMilliseconds > 6000) End(fm, "erro", "O FM não entregou o elenco do treino."); return; }
+                // a lista de times do clube (principal + base) chega depois das outras na primeira leitura: espera até 4 s
+                var tl = Engine.Elems(fm.Get(Teams));
+                if (tl.Count < 2 && sw.ElapsedMilliseconds < 4000) return;
                 Node(fm, R + ".human", man); Node(fm, R + ".team", team); Node(fm, R + ".judge", judge);
                 slots.Clear(); youthTeams.Clear();
                 for (int i = 0; i < Math.Min(sq.Count, 80); i++) AddSlot(fm, R, i, sq[i], "");
                 // times de base (Sub-20...): cada um com o próprio escopo, porque o treino depende do time e de quem avalia nele
-                var tl = Engine.Elems(fm.Get(Teams));
                 for (int t = 1; t < tl.Count && t < 5; t++)
                 {
                     if (tl[t] == null || tl[t].IsNull) continue;
@@ -98,6 +100,8 @@ public static class IndivTrain
             case 10:   // jogadores dos times de base
             {
                 if (sw.ElapsedMilliseconds < 500) return;
+                // espera o elenco de cada time de base (até 4 s)
+                if (sw.ElapsedMilliseconds < 4000 && youthTeams.Any(t => Engine.Elems(fm.Get($"rty{t}.team.TeamTraining.TrainingSquad")).Count == 0 && Engine.Elems(fm.Get($"rty{t}.team.Players")).Count == 0)) return;
                 foreach (var t in youthTeams)
                 {
                     var y = "rty" + t; var sq = Engine.Elems(fm.Get(y + ".team.TeamTraining.TrainingSquad")); if (sq.Count == 0) sq = Engine.Elems(fm.Get(y + ".team.Players"));
