@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **09/12/2026** · **v2.39.1** 🗓️ **Tabela antes da 1ª rodada.** Com o campeonato ainda zerado, a tabela e o analista dizem quando e contra quem é a estreia e quantos classificam e caem, em vez de falar em empate com o líder. Funciona com a atualização do FM27 de 09/12.
 - **08/12/2026** · **v2.39.0** 🚦 **Quantos classificam e quantos caem.** A tabela marca o corte de cada zona (classificação, vagas continentais e queda) e continua na tela durante o mata-mata. O analista responde "quantos caem?" e "quantos pontos faltam pra vaga?" com a distância do seu time para cada zona.
 - **08/12/2026** · **v2.38.1** 🏆 **A tabela do campeonato, lida do FM.** A página Hoje mostra a classificação completa, com os pontos em barras e os times que já subiram ou caíram. O analista responde com ela: posição, distância para o líder e para quem vem logo acima e logo abaixo.
 - **07/12/2026** · **v2.38.0** 🗣️ **O Analista entende o jeito que você fala.** "É, como é que tá o time?", "quem tá machucado?", "por que eu tô tomando gol?": mais de 100 jeitos de perguntar testados. Na dúvida, ele pergunta se era aquilo, em vez de responder outra coisa. Novas respostas: como o adversário joga, como estão a defesa, o meio e o ataque, sua posição e seus pontos no campeonato, e as notas do jogo em andamento.

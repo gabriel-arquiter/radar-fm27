@@ -83,6 +83,13 @@ function zonesText(z) {
   const t = P.length > 1 ? `${P.slice(0, -1).join(", ")} e ${P[P.length - 1]}.` : `${P[0]}.`;
   return t[0].toUpperCase() + t.slice(1);
 }
+// Antes da 1ª rodada a tabela vem toda zerada: posição e empate não dizem nada, só a estreia e as zonas
+function tableNotStarted() {
+  const L = S.league || {}, t = L.table || [];
+  if (t.length < 4 || t.some(r => (r.played || 0) > 0)) return null;
+  const club = S.status.club, f = (L.fixtures || []).find(x => x.day && x.comp === L.tableComp && (x.home === club || x.away === club));
+  return { text: `O ${L.tableComp || "campeonato"} ainda não começou${f ? `: a estreia é em ${fmtD(f.day).slice(0, 5)}, contra o ${f.home === club ? f.away : f.home}, ${f.home === club ? "em casa" : "fora"}` : ""}.` };
+}
 function tableCard() {
   const L = S.league || {}, t = L.table || [];
   if (t.length < 4) return "";
@@ -91,7 +98,8 @@ function tableCard() {
   const lead = sorted[0], top = Math.max(1, ...t.map(r => r.points ?? 0)); // a barra compara os pontos com o time que mais tem
   const Z = tableZones(), cut = r => Z ? (Z.segs.some(x => x.end === r.tableposition) ? " lt-cut" : Z.down && r.tableposition === Z.n - Z.down ? " lt-cut lt-cutd" : "") : "";
   const pace = me && me.played ? me.points / me.played : null;
-  const msg = me ? [
+  const ns = tableNotStarted();
+  const msg = ns ? [ns.text, Z ? zonesText(Z) : ""].filter(Boolean).join(" ") : me ? [
     `${me.tableposition}º com ${me.points} pontos em ${me.played} jogos${pace != null ? ` (${nf(pace, 2)} por jogo)` : ""}.`,
     lead && lead !== me ? lead.points === me.points ? `Empatado em pontos com o líder, ${lead.team}.` : `${lead.points - me.points} ponto${lead.points - me.points === 1 ? "" : "s"} atrás do líder, ${lead.team}.` : "Você lidera.",
     Z ? zonesText(Z) : "", L.tableDone ? "Fase de pontos encerrada." : "",
