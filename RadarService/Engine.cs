@@ -576,7 +576,8 @@ public class Engine
         if (prevCount > 0 && fresh.Count < prevCount * 0.6)
         {
             Note = $"A releitura trouxe só {fresh.Count} jogadores (a anterior tinha {prevCount}). Mantive a base anterior. Tente de novo com o FM aberto na tela.";
-            Phase = "leitura incompleta: mantida a base anterior";
+            // a base anterior continua valendo: volta a "pronto", senão o treino automático e o mercado param até reabrir o FM
+            Phase = "pronto";
             return;
         }
         MarketDone();
@@ -666,7 +667,7 @@ public class Engine
             // leitura que tirou gente demais: não grava (na próxima abertura volta a base do disco)
             if (marketRun && Rows.Count < enrichTotal * 0.6) { marketRun = false; MarketDay = GameDay == null ? 0 : DayNum(GameDay.Value); Note = "A atualização do mercado veio incompleta e não foi gravada."; Phase = "pronto"; return; }
             if (marketRun) MarketDone();
-            Phase = "pronto";
+            Phase = "pronto"; Note = "";
             LastScanEnd = DateTime.Now;
             Rev++;
             Store.SaveAsync(HumanClub, HumanName, Rows.Values.ToList(), null);

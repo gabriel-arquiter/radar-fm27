@@ -95,7 +95,7 @@ function pageLoans() {
   const head = `<section class="hero"><div>${hero("emprestimos")}</div></section><nav class="subtabs" aria-label="Mercado">${MB_TABS.map(([k, l]) => `<a href="#${k}" class="${S.page === k ? "on" : ""}">${l}</a>`).join("")}</nav>`;
   const sq = squadPrepared(); if (!sq.length || !S.players.length) return head + noDataState();
   if (S.loanRows == null && !S._lnLd) { S._lnLd = 1; lnLoad().then(() => { S._lnLd = 0; if (S.page === "emprestimos") render(); }); }
-  const needs = lnNeeds(), top = needs.filter(n => n.pri <= 2).slice(0, 6), money = S.loanMoney || S.status.money || {};
+  const needs = lnNeeds(), top = needs.filter(n => n.pri <= 2 || sq.length < 22).slice(0, 6), fin = S.loanMoney || S.status.money || {};   // não chamar de money: é a função que formata dinheiro
   const checked = (S.loanRows || []).length, pend = S.loanPending || 0;
   // automático: com o FM livre e nada checado para as posições que faltam, a página já pede a checagem
   // (uma vez por posição a cada abertura do Radar; com poucas opções boas, a próxima busca pega os seguintes da fila)
@@ -103,8 +103,8 @@ function pageLoans() {
   if (S.loanRows && missing.length && !pend && !S.status.live) lnStart(missing);
   const sum = `<div class="kpis">
     ${kpi("Elenco", sq.length, sq.length < 11 ? `faltam ${11 - sq.length} para os 11` : "jogadores")}
-    ${kpi("Folha livre", money.remainingWageBudgetWithText ? esc(String(money.remainingWageBudgetWithText).replace(/\s*p\/m$/, "")) : "–", "por mês, para salários")}
-    ${kpi("Teto de salário", esc(money(lnTop() * LN_WAGE)), "por jogador: acima disso o diretor nem propõe")}
+    ${kpi("Folha livre", fin.remainingWageBudgetWithText ? esc(String(fin.remainingWageBudgetWithText).replace(/\s*p\/m$/, "")) : "–", "por mês, para salários")}
+    ${kpi("Teto de salário", esc(money(lnTop() * LN_WAGE, false)), `por ${esc(moneyPer())} para cada jogador: acima disso o diretor nem propõe`)}
     ${kpi("Checados no FM", checked, pend ? `checando mais ${pend}…` : "jogadores")}
   </div>`;
   const card = n => {

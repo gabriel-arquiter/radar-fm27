@@ -5,8 +5,8 @@
 // Uso: abrir http://127.0.0.1:8765/?selftest=1 — o resultado sai em <pre id="selftest"> (installer/teste_web.py lê).
 
 const ST_PAGES = ["inicio", "proximo", "adversario", "condicao", "minutagem", "aovivo", "painel", "elenco", "decisoes", "evolucao", "base",
-  "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub"];
-const ST_KEYS = ["matches", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
+  "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub", "emprestimos"];
+const ST_KEYS = ["matches", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "loanRows", "loanMoney", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
 const ST_ASK = ["qual o maior problema do elenco", "quem contratar para a posição mais fraca", "quero um ponta direita rápido que faça gols", "mais barato", "mais jovem", "outro", "como ganhar o próximo jogo", "quem deles é perigoso", "onde atacar", "qual a chance de vitória", "quem escalar", "qual a melhor formação", "quem está cansado", "como foi o último jogo", "como o time está jogando", "quem eu devo renovar", "quem eu devo vender",
   "quais as promessas da base", "quem merece jogar", "como está a folha", "como está o treino", "o que falta fazer", "quem é o artilheiro do time", "quem está em má fase", "qual jogador evoluiu mais", "quem bate pênalti", "como está a tabela", "como está o jogo", "quem eu troco agora", "me dá um resumo", "compara meu time com o deles", "que tom usar na preleção", "como está a sequência de jogos", "quem precisa de minutos", "monta um time só com jovens", "monta o time reserva", "qual a média de idade do time", "quem pode valorizar", "quem estou observando", "quais são meus lembretes", "o que você sabe fazer", "você acertou as previsões", "é, como é que tá o time?", "tá, mas como que a gente está na colocação do campeonato", "como o adversário vai se portar", "quem deles tá machucado", "quem jogou mal no último jogo", "como tá a defesa", "por que o time não faz gol", "como tá o meio campo", "qual foi nossa maior vitória", "quem vai pro gol", "quem fica no banco", "qual é o meu orçamento", "quem tá ganhando muito e não joga", "por que a gente perdeu", "desempenho da equipe"];
 // texto que nunca pode aparecer na tela (sem \b: no textContent os elementos ficam colados, como em "3NaN")
@@ -41,6 +41,9 @@ async function radarSelfTest() {
   const cErr = console.error; console.error = (...a) => { jsErr.push(a.map(x => x && x.message ? x.message : String(x)).join(" ")); };
   let n = 0;
   try {
+    // toda tela com título precisa estar na lista do teste (a de empréstimos ficou de fora e quebrou sem ninguém ver)
+    for (const k of Object.keys(PAGES)) if (!ST_PAGES.includes(k)) fails.push({ cen: "controle", tela: k, erro: "a tela não está na lista do teste" });
+    await lnLoad(); keep.loanRows = S.loanRows; keep.loanMoney = S.loanMoney;
     for (const [name, mut] of stScenarios()) {
       for (const k of ST_KEYS) S[k] = keep[k];
       scoreCache.clear(); if (typeof teamCache !== "undefined") teamCache.clear();
