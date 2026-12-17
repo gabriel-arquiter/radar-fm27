@@ -110,7 +110,7 @@ function anLastP(t) {
 // defesa, meio ou ataque: o que os jogos mostram e o nível de quem joga ali
 function anSector(k, why) {
   const { sq, xi } = anXI(); if (!sq.length) return anNoSquad();
-  const ms = (S.matches || []).filter(m => m.mine && m.homeScore != null).slice(0, 8), n = ms.length, s = f => ms.reduce((a, m) => a + (f(m, m.mine, m.mine === "home" ? "away" : "home") || 0), 0), T = [];
+  const ms = (S.matches || []).filter(m => m.mine && !m.fixed && m.homeScore != null).slice(0, 8), n = ms.length, s = f => ms.reduce((a, m) => a + (f(m, m.mine, m.mine === "home" ? "away" : "home") || 0), 0), T = [];
   const gs = { def: ["GOL", "ZAG", "LAT"], mid: ["VOL", "MC", "MEI"], atk: ["PON", "CA"] }[k], L = xi.filter(z => gs.includes(z.g) && z.p && z.r), av = avgN(L.map(z => z.r.v)), all = anXiAvg(xi), w = L.slice().sort((a, b) => a.r.v - b.r.v)[0];
   if (n >= 2 && k === "def") {
     const ga = s((m, a, b) => m[b + "Score"]), xa = s((m, a, b) => m[b + "Xg"]);

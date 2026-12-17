@@ -11,12 +11,13 @@ public class MatchFinder
 {
     const string T = "game.GameCurrentManager.Team";
     const int FixtureKey = 1718907494;   // a partida dentro de cada item da lista da Central de Dados
-    readonly Fm fm; readonly string club; readonly bool deep; readonly Func<string, bool> has;
+    readonly Fm fm; readonly string club; readonly bool deep, verify; readonly Func<string, double?, bool> has;
     readonly List<string> bound = new(), nodes = new();
     public readonly List<(string root, string key)> Found = new();
     public bool DeepDone; public int Seen;
 
-    public MatchFinder(Fm fm, string club, bool deep, Func<string, bool> has) { this.fm = fm; this.club = club; this.deep = deep; this.has = has; }
+    // verify: confere também o placar e o xG das que já estão guardadas (o save recarregado faz o mesmo jogo acontecer de novo)
+    public MatchFinder(Fm fm, string club, bool deep, bool verify, Func<string, double?, bool> has) { this.fm = fm; this.club = club; this.deep = deep; this.verify = verify; this.has = has; }
     void B(string p) { fm.Bind(p); bound.Add(p); }
     void Node(string n, SI.Core.TypedValue v) { fm.Set(n, v); nodes.Add(n); }
 
@@ -55,12 +56,17 @@ public class MatchFinder
         for (int i = 0; i < roots.Count; i++) { B(roots[i] + ".FixtureDate"); if (i % 40 == 39) yield return 1; }
         for (int w = 0; w < 300 && (w < 30 || roots.Any(r => fm.Text(r + ".FixtureDate") == "")); w++) yield return 1;
         var one = new Dictionary<string, string>();
-        foreach (var r in roots) { var d = fm.Text(r + ".FixtureDate"); if (d.Contains("Data1") && !one.ContainsKey(d) && !has(d + "|")) one[d] = r; }
+        foreach (var r in roots) { var d = fm.Text(r + ".FixtureDate"); if (d.Contains("Data1") && !one.ContainsKey(d) && (verify || !has(d + "|", null))) one[d] = r; }
         Seen = roots.Select(r => fm.Text(r + ".FixtureDate")).Where(d => d.Contains("Data1")).Distinct().Count();
-        foreach (var r in one.Values) foreach (var f in new[] { ".Result", ".HomeTeam.Name", ".AwayTeam.Name" }) B(r + f);
+        int nb = 0; foreach (var r in one.Values) { foreach (var f in new[] { ".Result", ".HomeTeam.Name", ".AwayTeam.Name", ".HomeExpectedGoals" }) B(r + f); if (++nb % 10 == 0) yield return 1; }
         for (int w = 0; one.Count > 0 && w < 300 && (w < 30 || one.Values.Any(r => fm.Text(r + ".Result") == "" || fm.Text(r + ".AwayTeam.Name") == "")); w++) yield return 1;
         // só jogos do time principal (a Forma traz os do clube anterior de quem chegou no meio da temporada)
-        foreach (var (d, r) in one) { var res = fm.Text(r + ".Result"); if (res.Any(char.IsDigit) && (fm.Text(r + ".HomeTeam.Name") == club || fm.Text(r + ".AwayTeam.Name") == club)) Found.Add((r, d + "|" + res)); }
+        foreach (var (d, r) in one)
+        {
+            var res = fm.Text(r + ".Result"); if (!res.Any(char.IsDigit) || fm.Text(r + ".HomeTeam.Name") != club && fm.Text(r + ".AwayTeam.Name") != club) continue;
+            double? xg = double.TryParse(fm.Text(r + ".HomeExpectedGoals"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && x > 0 ? x : null;
+            if (!has(d + "|" + res, xg)) Found.Add((r, d + "|" + res));
+        }
     }
 
     // os nós ficam até as partidas achadas serem lidas

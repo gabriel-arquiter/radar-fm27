@@ -250,7 +250,7 @@ async function poll() {
     // partida nova lida
     if (st.matchRev != null && st.matchRev !== S.matchRev) {
       const first = S.matchRev == null; S.matchRev = st.matchRev;
-      if (!first) { S.matches = cleanMatches(await getJson("/api/matches").catch(() => S.matches)); if (S.mt) S.mt.i = 0; render(); }
+      if (!first) { S.matches = cleanMatches(await getJson("/api/matches").catch(() => S.matchesRaw || S.matches)); if (S.mt) S.mt.i = 0; render(); }
     }
   } catch {
     const was = S.online; S.online = false; S._calmDay = null; const first = !S.polled; S.polled = true; renderLive();
@@ -270,6 +270,7 @@ async function loadData() {
     S.oppRaw = opp.players || []; S.opp = oppFor(S.status.next);
     getJson("/api/train/status").then(t => { tmSetCal(t); if (S.trainCal && S.page === "treino") render(); }).catch(() => {});
     S.hist = hist;
+    S.scoreFix = await getJson("/api/kv/placar").catch(() => S.scoreFix) || {};
     S.matches = cleanMatches(matches); hsMark("squad"); hsMark("matches");
     S.squad = sqRows(squad);
     loadYouth();
@@ -1122,7 +1123,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (tmClick(t) || indClick(t) || olClick(t) || lnClick(t)) return;
+    if (tmClick(t) || indClick(t) || olClick(t) || lnClick(t) || mtFixClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvview]")) { localStorage.setItem(LV_VIEW, t.closest("[data-lvview]").dataset.lvview); render(); return; }

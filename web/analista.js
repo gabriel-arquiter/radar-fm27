@@ -85,7 +85,7 @@ function anProblem() {
   const L = [], add = (w, t, d, o = {}) => L.push({ w, t, d, ...o });
   const W = weakSlots(xi), w0 = W.list[0];
   if (w0) add(2 + Math.min(3, w0.gap), `a vaga de ${SLOT_NAME[w0.g].toLowerCase()}`, w0.p ? `Hoje é de ${anN(w0.p)}, nível ${lvText(w0.r.v)}, e a média do time é ${lvText(W.avg)}${w0.r.pen >= 1 ? "; ele joga improvisado" : ""}.` : "Ninguém do elenco joga ali.", { go: ["#mercado", "Plano de mercado"], p: w0.p, q: "Quem contratar para a posição mais fraca?" });
-  const ms = (S.matches || []).filter(m => m.mine).slice(0, 8);
+  const ms = (S.matches || []).filter(m => m.mine && !m.fixed).slice(0, 8);
   if (ms.length >= 3) {
     const sum = f => ms.reduce((a, m) => a + (f(m, m.mine, m.mine === "home" ? "away" : "home") || 0), 0), n = ms.length;
     const xf = sum((m, a) => m[a + "Xg"]), xa = sum((m, a, b) => m[b + "Xg"]), gf = sum((m, a) => m[a + "Score"]), ga = sum((m, a, b) => m[b + "Score"]);
@@ -360,7 +360,7 @@ function anAnswer(text) {
   if (/pre.?temporada|(inicio|comeco) d[ae] temporada|antes da estreia|amistosos?\b/.test(t) && !/passad|anterior|ultima temporada/.test(t)) { const P = anPreseason(); if (P) return P; }
   if (/como (o |meu |nosso |esta |ta |vai )*(time|equipe)|fase do time|momento|ultimos jogos|temporada/.test(t)) {
     if (!/ultimos jogos|temporada|momento/.test(t)) { const P = anPreseason(); if (P) return P; }   // "como estamos?" antes da estreia: a pré-temporada, não o ano passado
-    const ms = (S.matches || []).filter(m => m.mine).slice(0, 8), n = ms.length; if (n < 2) return { say: "Preciso de pelo menos duas partidas lidas para responder." };
+    const ms = (S.matches || []).filter(m => m.mine && !m.fixed).slice(0, 8), n = ms.length; if (n < 2) return { say: "Preciso de pelo menos duas partidas lidas para responder." };
     const G = ms.map(m => { const a = m.mine, b = a === "home" ? "away" : "home"; return [m[a + "Score"] || 0, m[b + "Score"] || 0, m[a + "Xg"] || 0, m[b + "Xg"] || 0]; }), s = i => G.reduce((x, g) => x + g[i], 0), w = G.filter(g => g[0] > g[1]).length, d = G.filter(g => g[0] === g[1]).length, pl = (k, o, m) => `${k} ${k === 1 ? o : m}`;
     return { say: `Nos últimos ${n} jogos: ${pl(w, "vitória", "vitórias")}, ${pl(d, "empate", "empates")} e ${pl(n - w - d, "derrota", "derrotas")}, com ${s(0)} gols feitos e ${s(1)} sofridos. ${s(2) >= s(3) ? "Você cria mais que o adversário" : "O adversário cria mais que você"}: ${x2(s(2) / n)} de xG por jogo contra ${x2(s(3) / n)}.${s(0) - s(2) >= 3 ? " O aproveitamento está acima do normal e pode cair." : s(2) - s(0) >= 2 ? " Falta pontaria." : ""}`, go: ["#partidas", "Partidas"], chips: ["Como foi o último jogo?", "Qual o maior problema do elenco?"] };
   }

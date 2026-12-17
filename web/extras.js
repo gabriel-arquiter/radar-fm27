@@ -319,8 +319,8 @@ function flash(msg) {
 }
 function shareSpec(kind) {
   if (kind === "post") {
-    const ms = (S.matches || []).filter(m => m.sides), m = ms[Math.min(mtState().i, ms.length - 1)];
-    if (!m) return null;
+    const ms = mtShown(), m = ms[Math.min(mtState().i, ms.length - 1)];
+    if (!m || m.fixed) return null;
     return { custom: () => matchImage(m) };
     const mine = m.mine || "home", opp = otherSide(mine), R = m.mine ? postMatch(m) : null;
     const blocks = [];

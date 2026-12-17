@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **16/12/2026** · **v2.40.7** ⚽ **Partida jogada de novo não fica com o placar antigo.** Se o save é recarregado e o jogo é disputado outra vez, o Radar percebe pelo placar e pelo xG e lê a versão que valeu. Para jogos antigos, que o FM já não lista, a página Partidas ganhou "Placar errado? Corrigir".
 - **12/12/2026** · **v2.40.6** 🔧 **Empréstimos abre de novo, e o treino automático não trava mais.** A aba Empréstimos não abria desde a 2.40.3; agora abre e, com elenco curto (menos de 22), mostra opções para mais posições. Quando uma releitura da base falha, o Radar segue com a base anterior e o treino automático continua. O teste de cada versão passou a cobrar todas as telas.
 - **10/12/2026** · **v2.40.5** 💬 **Proposta de empréstimo do jeito certo.** O Radar passa a orientar taxas mensais em 0 e 100% do salário pago pelo seu clube: com 0% de salário o FM nem considera a proposta.
 - **10/12/2026** · **v2.40.4** ✅ **Aceitou ou recusou.** Em cada sugestão de empréstimo, marque se o jogador aceitou ou recusou: ele sai da lista e o próximo da fila aparece. O Radar guarda os fechados e as recusas do save.

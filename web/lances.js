@@ -200,7 +200,7 @@ function lcRival() {
 
 // Partidas: o padrão das últimas partidas
 function lcMatches() {
-  const ms = (S.matches || []).filter(m => m.mine).slice(0, 8); if (ms.length < 2) return [];
+  const ms = (S.matches || []).filter(m => m.mine && !m.fixed).slice(0, 8); if (ms.length < 2) return [];
   const side = m => m.mine === "home" ? ["home", "away"] : ["away", "home"];
   const g = ms.map(m => { const [a, b] = side(m); return { gf: m[a + "Score"] || 0, ga: m[b + "Score"] || 0, xf: m[a + "Xg"] || 0, xa: m[b + "Xg"] || 0 }; });
   const sum = k => g.reduce((s, x) => s + x[k], 0), L = [], pl = predLance();

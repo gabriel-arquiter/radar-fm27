@@ -17,7 +17,41 @@ const ZONE_RECT = {
 };
 
 // Nota 0 = o FM não deu nota (entrou no fim): vira "sem nota".
+// Placar corrigido por você: o jogo foi disputado de novo depois de recarregar o save, e o FM já não lista a partida antiga
+// para o Radar reler. Vale o placar; o resto (xG, gols, notas) era da versão que não valeu e sai. O original fica no arquivo.
+function mtFixed(m) {
+  const f = (S.scoreFix || {})[m.day];
+  if (!f || f.h == null || f.a == null || (+m.homeScore === +f.h && +m.awayScore === +f.a)) return m;
+  return { day: m.day, date: m.date, id: m.id, comp: m.comp, mine: m.mine, home: m.home, away: m.away, homeUid: m.homeUid, awayUid: m.awayUid, homeScore: +f.h, awayScore: +f.a, fixed: true };
+}
+const mtShown = () => (S.matches || []).filter(m => m.sides || m.fixed);
+const mtDay = t => t.closest("[data-mt-day]").dataset.mtDay;
+async function mtSaveFix(day, v) {
+  const r = await fetch(`/api/kv/placar/set/${encodeURIComponent(day)}/${encodeURIComponent(v ? JSON.stringify(v) : "")}`, { headers: { "X-Radar": "1" } }).catch(() => null);
+  if (!r || !r.ok) { flash("Não deu para gravar a correção. Tente de novo."); return; }
+  S.scoreFix = { ...(S.scoreFix || {}) }; if (v) S.scoreFix[day] = v; else delete S.scoreFix[day];
+  S.matches = cleanMatches(S.matchesRaw || S.matches); mtState().fix = null; render();
+}
+// true = o clique era da correção de placar
+function mtFixClick(t) {
+  if (t.closest("[data-mt-fix]")) { mtState().fix = mtDay(t); render(); const i = document.querySelector("[data-mt-fh]"); if (i) i.select(); return true; }
+  if (t.closest("[data-mt-fixno]")) { mtState().fix = null; render(); return true; }
+  if (t.closest("[data-mt-fixundo]")) { mtSaveFix(mtDay(t), null); return true; }
+  if (t.closest("[data-mt-fixok]")) {
+    const b = t.closest("[data-mt-day]"), [h, a] = ["fh", "fa"].map(k => b.querySelector(`[data-mt-${k}]`).value.trim());
+    if (!/^\d{1,2}$/.test(h) || !/^\d{1,2}$/.test(a)) { flash("Escreva os gols dos dois times."); return true; }
+    mtSaveFix(b.dataset.mtDay, { h: +h, a: +a }); return true;
+  }
+  return false;
+}
+function mtFixBar(m) {
+  if (!m.day) return "";
+  if (mtState().fix === m.day) return `<div class="mh-fix" data-mt-day="${esc(m.day)}"><span>Placar certo:</span><label>${esc(nm(m, "home"))} <input data-mt-fh inputmode="numeric" maxlength="2" value="${m.homeScore ?? ""}"></label><i>×</i><label><input data-mt-fa inputmode="numeric" maxlength="2" value="${m.awayScore ?? ""}"> ${esc(nm(m, "away"))}</label>
+    <button class="btn sm primary" data-mt-fixok>Salvar</button><button class="btn sm" data-mt-fixno>Cancelar</button></div>`;
+  return `<div class="mh-fix" data-mt-day="${esc(m.day)}">${m.fixed ? `<span class="muted">Placar corrigido por você.</span><button class="linklike" data-mt-fix>Mudar</button><button class="linklike" data-mt-fixundo>Desfazer</button>` : `<button class="linklike" data-mt-fix>Placar errado? Corrigir</button>`}</div>`;
+}
 function cleanMatches(list) {
+  if (Array.isArray(list) && !list.some(m => m.fixed)) S.matchesRaw = list;
   // uma partida por data e adversários (leituras antigas gravaram a mesma partida duas vezes)
   const seen = new Map();
   for (const m of list || []) {
@@ -25,7 +59,7 @@ function cleanMatches(list) {
     const full = x => /\|\s*\d/.test(String(x.id || ""));
     if (!prev || (!full(prev) && full(m))) seen.set(k, m);
   }
-  const out = [...seen.values()];
+  const out = [...seen.values()].map(mtFixed);
   for (const m of out) for (const sd of Object.values(m.sides || {})) for (const r of sd.lu || []) if (r.rating != null && r.rating <= 0) r.rating = null;
   return out;
 }
@@ -147,11 +181,11 @@ function evIcons(codes) {
     : c === 6 ? `<i class="ev-in" title="Entrou">▲</i>` : c === 7 ? `<i class="ev-out" title="Saiu">▼</i>` : "").join("");
 }
 function goalsList(m, side) {
-  const ev = ((m.sides[side] || {}).ev || []).filter(e => e.type === 0);
+  const ev = (((m.sides || {})[side] || {}).ev || []).filter(e => e.type === 0);
   return ev.map(e => `<span class="gl"><b>${esc(e.time || "")}</b> ${esc(shortName(e.name))}${e.name2 ? ` <small>(${esc(shortName(e.name2))})</small>` : ""}</span>`).join("");
 }
 function cardsLine(m, side) {
-  const lu = (m.sides[side] || {}).lu || [];
+  const lu = ((m.sides || {})[side] || {}).lu || [];
   const y = lu.filter(r => (r.ev || []).includes(4)), rd = lu.filter(r => (r.ev || []).includes(5)), subs = lu.filter(r => (r.ev || []).includes(6));
   return [y.length ? `<span><i class="cd-y"></i>${y.map(r => esc(shortName(r.name))).join(", ")}</span>` : "",
     rd.length ? `<span><i class="cd-r"></i>${rd.map(r => esc(shortName(r.name))).join(", ")}</span>` : "",
@@ -259,16 +293,17 @@ function seasonView(all) {
   const g = m => ({ f: m[m.mine + "Score"] || 0, a: m[(m.mine === "home" ? "away" : "home") + "Score"] || 0, xf: m[m.mine + "Xg"] || 0, xa: m[(m.mine === "home" ? "away" : "home") + "Xg"] || 0 });
   const rows = ms.map(m => ({ m, ...g(m) })).sort((a, b) => (a.m.day || "") < (b.m.day || "") ? -1 : 1);
   const W = rows.filter(r => r.f > r.a).length, D = rows.filter(r => r.f === r.a).length, Lo = rows.filter(r => r.f < r.a).length;
-  const sum = k => rows.reduce((a, r) => a + r[k], 0), n = rows.length;
+  // placar corrigido conta em V/E/D e gols, mas não tem xG
+  const rx = rows.filter(r => !r.m.fixed), nx = rx.length || 1, sum = (k, L = rows) => L.reduce((a, r) => a + r[k], 0), n = rows.length, over = sum("f", rx) - sum("xf", rx);
   const kp = `<div class="kpis kpis4">
     ${kpi("Jogos", n, `${W}V · ${D}E · ${Lo}D`)}
     ${kpi("Gols", `${sum("f")}<sup> </sup>×<sup> </sup>${sum("a")}`, "feitos × sofridos")}
-    ${kpi("xG por jogo", `${nf(sum("xf") / n, 2)}`, `sofrido ${nf(sum("xa") / n, 2)}`)}
-    ${kpi("Gols − xG", `${sum("f") - sum("xf") >= 0 ? "+" : "−"}${nf(Math.abs(sum("f") - sum("xf")), 1)}`, sum("f") - sum("xf") >= 0 ? "finalizando acima do esperado" : "finalizando abaixo do esperado")}
+    ${kpi("xG por jogo", `${nf(sum("xf", rx) / nx, 2)}`, `sofrido ${nf(sum("xa", rx) / nx, 2)}`)}
+    ${kpi("Gols − xG", `${over >= 0 ? "+" : "−"}${nf(Math.abs(over), 1)}`, over >= 0 ? "finalizando acima do esperado" : "finalizando abaixo do esperado")}
   </div>`;
   // notas por jogador
   const per = new Map();
-  for (const { m } of rows) for (const r of (m.sides[m.mine].lu || [])) {
+  for (const { m } of rx) for (const r of ((m.sides[m.mine] || {}).lu || [])) {
     if (r.rating == null) continue;
     const t = per.get(r.uid) || { uid: r.uid, name: r.name, list: [], goals: 0, ass: 0, starts: 0 };
     t.list.push(r.rating); if (!(r.ev || []).includes(6)) t.starts++;
@@ -279,7 +314,7 @@ function seasonView(all) {
   // xG feito e sofrido por jogo
   const mx = Math.max(...rows.map(r => Math.max(r.xf, r.xa)), 1);
   const chart = `<div class="card-plain xgr-card"><h2 class="card-title">xG feito e sofrido, jogo a jogo</h2>
-    <div class="xgr">${rows.slice(-Math.max(10, per.size)).reverse().map(r => { const o = r.m.mine === "home" ? "away" : "home"; return `<div class="xgr-r" title="${esc(r.m[o])}: ${r.f}×${r.a}, xG ${nf(r.xf, 2)} × ${nf(r.xa, 2)}">
+    <div class="xgr">${rx.slice(-Math.max(10, per.size)).reverse().map(r => { const o = r.m.mine === "home" ? "away" : "home"; return `<div class="xgr-r" title="${esc(r.m[o])}: ${r.f}×${r.a}, xG ${nf(r.xf, 2)} × ${nf(r.xa, 2)}">
       ${crest(r.m[o + "Uid"], "xs")}<span class="xgr-n"><b>${esc(r.m[o] || "")}</b><small>${esc([r.m.day ? fmtD(r.m.day).slice(0, 5) : "", compPt(r.m.comp)].filter(Boolean).join(" · "))}</small></span>
       <b class="xgr-s ${r.f > r.a ? "w" : r.f < r.a ? "l" : "d"}">${r.f}×${r.a}</b>
       <span class="xgr-b"><span><i style="width:${(100 * r.xf / mx).toFixed(1)}%"></i><small>${rt1(r.xf)}</small></span><span class="a"><i style="width:${(100 * r.xa / mx).toFixed(1)}%"></i><small>${rt1(r.xa)}</small></span></span></div>`; }).join("")}</div>
@@ -301,7 +336,7 @@ function seasonView(all) {
 function pageMatches() {
   squadPrepared();   // ids do elenco (clique abre a ficha)
   const head = `<section class="hero"><div>${hero("partidas", "Análise de cada partida do seu time com os dados do próprio FM: xG, chutes por zona, rede de passes, posição média e notas.")}</div></section>`;
-  const ms = (S.matches || []).filter(m => m.sides);
+  const ms = mtShown();
   if (!ms.length) return head + stateCard("Nenhuma partida lida ainda", "Jogue uma partida (pode ser amistoso). O Radar lê a análise sozinho quando o jogo termina.");
   const st = mtState();
   const views = `<div class="seg mt-views" aria-label="Ver">${[["match", "Partida"], ["season", "Temporada"]].map(([k, l]) => `<button data-mt-view="${k}" class="${(st.view || "match") === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -315,10 +350,12 @@ function pageMatches() {
     <div class="mh-t"><span class="mh-team">${crest(m.homeUid, "lg")}<b>${esc(nm(m, "home"))}</b></span>
       <span class="mh-score">${m.homeScore ?? "–"}<i>×</i>${m.awayScore ?? "–"}</span>
       <span class="mh-team a"><b>${esc(nm(m, "away"))}</b>${crest(m.awayUid, "lg")}</span></div>
+    ${mtFixBar(m)}
     <div class="mh-g"><span class="h"><span class="mob">${crest(m.homeUid, "xs")}</span>${goalsList(m, "home")}</span><span class="a"><span class="mob">${crest(m.awayUid, "xs")}</span>${goalsList(m, "away")}</span></div>
-    <div class="mh-sub">${[res, compPt(m.comp), date].filter(Boolean).map(esc).join(" · ")} · xG ${x2(m.homeXg)} × ${x2(m.awayXg)}</div>
+    <div class="mh-sub">${[res, compPt(m.comp), date].filter(Boolean).map(esc).join(" · ")}${m.fixed ? "" : ` · xG ${x2(m.homeXg)} × ${x2(m.awayXg)}`}</div>
     <div class="mh-c"><span class="h">${cardsLine(m, "home")}</span><span class="a">${cardsLine(m, "away")}</span></div>
     ${m.summary ? `<p class="mh-sum"><small>Leitura do FM sobre as zonas de ação</small>${esc(m.summary.trim().replace(/\s*\n+\s*/g, " "))}</p>` : ""}</div>`;
+  if (m.fixed) return `${head}${views}${pick}${header}<p class="note" style="margin:14px 8px 0">O Radar tinha lido outra versão deste jogo (acontece quando o save é recarregado e a partida é disputada de novo). Os gols, o xG e as notas eram daquela versão e saíram das contas. O placar conta em vitórias, derrotas e gols.</p>`;
   const stats = `<div class="card-plain"><h2 class="card-title">Números da partida</h2>
     <div class="ms-h"><span>${esc(nm(m, "home"))}</span><span>${esc(nm(m, "away"))}</span></div>${statRows(m)}</div>`;
   const seg = `<div class="seg" aria-label="Time">${[["mine", nm(m, mine)], ["opp", nm(m, opp)]].map(([k, l]) => `<button data-mt-side="${k}" class="${st.side === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
@@ -410,7 +447,7 @@ function matchPicker(ms, cur) {
       <span class="fr ${res(x)}">${res(x) || "–"}</span>
       <span class="mt-d">${d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}` : ""}<small>${d ? ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] : ""}</small></span>
       <span class="mt-o">${crest(x[os(x) + "Uid"], "xs")}<span><b>${esc(opp(x))}</b><small>${x.mine === "home" ? "Casa" : "Fora"} · ${esc(cp(x))}</small></span></span>
-      <span class="mt-sx"><b>${sc(x)}</b><small>xG ${x2(x[x.mine + "Xg"] || 0)} × ${x2(x[os(x) + "Xg"] || 0)}</small></span></button>`;
+      <span class="mt-sx"><b>${sc(x)}</b><small>${x.fixed ? "corrigido" : `xG ${x2(x[x.mine + "Xg"] || 0)} × ${x2(x[os(x) + "Xg"] || 0)}`}</small></span></button>`;
   }).join("");
   const pickHtml = `<div class="mt-pick">
     <button type="button" class="mt-cur" data-mt-open aria-haspopup="listbox" aria-expanded="false" aria-label="Escolher partida: ${esc(label(c))}">

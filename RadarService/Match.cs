@@ -260,9 +260,28 @@ public static class Matches
     }
     // a mesma partida = mesma data do jogo (a parte antes do "|"; o resultado pode chegar depois)
     static bool SameFixture(string a, string b) { if (a == null || b == null) return false; string D(string x) { var i = x.IndexOf('|'); return i < 0 ? x : x.Substring(0, i); } return D(a) == D(b); }
-    public static bool Has(string club, string manager, string id)
+    // placar de uma chave "data|3 - 1" (null quando o resultado ainda não veio)
+    static (double h, double a)? Score(string id)
     {
-        lock (Lk) { Ensure(club, manager); return list.Any(m => m.TryGetValue("id", out var v) && SameFixture(v?.ToString(), id) && m.TryGetValue("v", out var ver) && ver?.ToString() == "2"); }
+        var i = (id ?? "").IndexOf('|'); if (i < 0) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(id.Substring(i + 1), @"(\d+)\s*-\s*(\d+)");
+        return m.Success ? (double.Parse(m.Groups[1].Value), double.Parse(m.Groups[2].Value)) : null;
+    }
+    static double? Num(Dictionary<string, object> m, string k) => !m.TryGetValue(k, out var o) ? null : o is double d ? d : o is JsonElement { ValueKind: JsonValueKind.Number } e ? e.GetDouble() : null;
+    // mesmo jogo, mas disputado de novo depois de recarregar o save: placar ou xG diferentes do que está guardado
+    static bool Replayed(Dictionary<string, object> m, string id, double? xg)
+    {
+        if (Score(id) is { } s && Num(m, "homeScore") is { } h && Num(m, "awayScore") is { } a && (h != s.h || a != s.a)) return true;
+        return xg is { } x && Num(m, "homeXg") is { } o && Math.Abs(o - x) > 0.001;
+    }
+    public static bool Has(string club, string manager, string id, double? xg = null)
+    {
+        lock (Lk) { Ensure(club, manager); return list.Any(m => m.TryGetValue("id", out var v) && SameFixture(v?.ToString(), id) && m.TryGetValue("v", out var ver) && ver?.ToString() == "2" && !Replayed(m, id, xg)); }
+    }
+    // guardada com um placar que não vale mais
+    public static bool Stale(string club, string manager, string id)
+    {
+        lock (Lk) { Ensure(club, manager); return list.Any(m => m.TryGetValue("id", out var v) && SameFixture(v?.ToString(), id) && Replayed(m, id, null)); }
     }
     public static void Add(string club, string manager, Dictionary<string, object> m)
     {

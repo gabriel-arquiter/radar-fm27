@@ -336,10 +336,12 @@ public class Engine
             {
                 var res = matchJob.Result; var wasOld = oldMatch; oldMatch = false;
                 // partida antiga sem escalação ou placar: não guarda pela metade
-                if (wasOld && res != null && !(res.ContainsKey("homeScore") && res.ContainsKey("awayScore") && res.GetValueOrDefault("sides") is Dictionary<string, object> sdo && sdo.GetValueOrDefault("home") is Dictionary<string, object> sho && sho.ContainsKey("lu"))) { FinderInfo += " | incompleta: " + matchKeyPending; res = null; }
+                if (wasOld && res != null && !(res.ContainsKey("homeScore") && res.ContainsKey("awayScore") && res.GetValueOrDefault("sides") is Dictionary<string, object> sdo && sdo.GetValueOrDefault("home") is Dictionary<string, object> sho && sho.ContainsKey("lu"))) { FinderInfo += " | incompleta: " + matchKeyPending; if (!(res.ContainsKey("homeScore") && res.ContainsKey("awayScore") && Matches.Stale(HumanClub, HumanName, matchKeyPending))) res = null; }   // sem detalhes, mas com o placar certo: melhor que a versão que não vale mais
                 if (res != null)
                 {
                     res["id"] = matchKeyPending;
+                    // o FM trocou de partida no meio da leitura: a chave sai do que foi lido, nunca por cima de outro jogo
+                    if (res.GetValueOrDefault("date") is string rd && !matchKeyPending.StartsWith(rd)) res["id"] = $"{rd}|{res.GetValueOrDefault("homeScore")} - {res.GetValueOrDefault("awayScore")}";
                     if (res.TryGetValue("date", out var dt)) { var gd = DecodeDay(dt as string); if (gd != null) res["day"] = gd.Value.ToString("yyyy-MM-dd"); }
                     res["mine"] = (res.GetValueOrDefault("home") as string) == HumanClub ? "home" : (res.GetValueOrDefault("away") as string) == HumanClub ? "away" : null;
                     Matches.Add(HumanClub, HumanName, res);
@@ -906,7 +908,7 @@ public class Engine
     {
         bool live = Live?.Result is { } lr && lr.TryGetValue("live", out var lv) && lv is true;
         if (live) { wasLive = true; if (finder != null) { finder.End(); finder = null; finderIt = null; } return false; }
-        if (wasLive) { wasLive = false; finderSw.Restart(); FindRequested = false; findAfter = 15; }
+        if (wasLive) { wasLive = false; findVerify = true; finderSw.Restart(); FindRequested = false; findAfter = 15; }
         if (current != null || matchIt != null || HumanClub == "" || Squad.Count == 0) return false;
         if (finder == null)
         {
@@ -915,7 +917,8 @@ public class Engine
             FindRequested = false; findAfter = 180; finderSw.Restart();
             if (deepSave != SaveRev) { deepSave = SaveRev; deepDone = false; deepTries = 0; }
             string fc = HumanClub, fn = HumanName;
-            finder = new MatchFinder(fm, fc, !deepDone && deepTries++ < 2, k => Matches.Has(fc, fn, k)); finderIt = finder.Run();
+            bool deep = !deepDone && deepTries++ < 2;
+            finder = new MatchFinder(fm, fc, deep, deep || findVerify, (k, xg) => Matches.Has(fc, fn, k, xg)); finderIt = finder.Run(); findVerify = false;
             return true;
         }
         if (finderIt != null)
@@ -930,14 +933,14 @@ public class Engine
         while (finder.Found.Count > 0)
         {
             var (root, key) = finder.Found[0]; finder.Found.RemoveAt(0);
-            var tries = matchTries[key] = matchTries.GetValueOrDefault(key) + 1; if (tries > 2 || Matches.Has(HumanClub, HumanName, key)) continue;
+            var tries = matchTries[key] = matchTries.GetValueOrDefault(key) + 1; if (tries > 2) continue;
             matchJob = new MatchReader(fm, root); matchIt = matchJob.Run(); matchKeyPending = key; oldMatch = true;
             return true;
         }
         finder.End(); finder = null;
         return false;
     }
-    double findAfter = 5;
+    double findAfter = 5; bool findVerify;
 
     static readonly string[] MoneyF = { "Reputation", "RemainingWageBudget", "RemainingWageBudgetWithText", "WageBudget", "CurrentWageSpending", "TransferBudget" };
     void ReadMoney()
