@@ -965,7 +965,8 @@ public class Engine
             var again = new List<int>();
             foreach (var i in c.Indexes)
             {
-                if (c.Out.TryGetValue(i, out var row) && row.ContainsKey("name") && row.ContainsKey("club")) { row["idx"] = i; Loans[i] = row; loanTries.TryRemove(i, out _); }
+                if (c.Out.TryGetValue(i, out var row) && row.ContainsKey("name") && (row.ContainsKey("club") || row.ContainsKey("contractEnd"))) { row["idx"] = i;   // sem clube: jogador livre (a página confere com a base)
+                    Loans[i] = row; loanTries.TryRemove(i, out _); }
                 else if (loanTries.AddOrUpdate(i, 1, (_, t) => t + 1) <= 2) again.Add(i);
             }
             LoanPending = Math.Max(0, LoanPending - c.Indexes.Count);

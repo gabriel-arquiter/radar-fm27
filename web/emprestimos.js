@@ -61,11 +61,44 @@ function lnChance(r) {
   const pts = 2 - Math.max(0, gap) + (r.age <= 23 ? 1 : 0) + (m < 900 ? 1 : 0) - (m > 2000 ? 1 : 0) - (ours && r.clubRep > ours * 2.5 ? 1 : 0) - (r.wage > lnTop() ? 1 : 0) - (away ? 2 : 0);
   return pts >= 2 ? ["boa", "good"] : pts === 1 ? ["média", "warn"] : ["baixa", "bad"];
 }
+// livres e contratos no fim: brasileiros e, sem clube, também de países perto (ocupam vaga de estrangeiro)
+const LN_NEAR = new Set(["Argentina", "Uruguai", "Paraguai", "Bolívia", "Chile", "Peru", "Colômbia", "Venezuela", "Equador", "Portugal", "Angola"]);
+const LN_FREE_PER = 40;
+// contrato acaba em até 60 dias do save: assina de graça quando terminar
+const lnSoon = p => { const d = parseDate(p.contractEnd), t = gameDay(); return !!d && !!t && d >= t && (d - t) / 864e5 <= 60; };
+const lnFreeOk = p => !p.club ? fromHome(p) || LN_NEAR.has(p.nation) : fromHome(p) && lnSoon(p);
+function lnFreePool(g) {
+  const seen = new Set((S.loanRows || []).map(r => r.idx)), L = [];
+  for (const p of S.players) {
+    if (p.mine || p.club === S.status.club || p.group !== g || !(p.age >= 18 && p.age <= 32) || p.idx == null || seen.has(p.idx) || !lnFreeOk(p)) continue;
+    if (p.club && p.wage > lnTop() * LN_WAGE) continue;
+    const share = Math.min(1, (p.minutes || 0) / 2500);
+    L.push({ p, k: (!p.club ? 2 : 0) + (fromHome(p) ? 2 : 0) + share * 2 + (p.age <= 26 ? 1 : 0) + Math.max(0, (p.rating || 6.5) - 6.5) * 2 });
+  }
+  return L.sort((a, b) => b.k - a.k).slice(0, LN_FREE_PER).map(x => x.p.idx);
+}
+// contrato de um ano: quem está sem clube ou com o contrato no fim, que melhora a vaga
+function lnFreeEval(need) {
+  const rows = (S.loanRows || []).filter(r => groupOf(r.pos) === need.g && r.club !== S.status.club && (r.age || 99) <= 32 && !(S.lnMem || {})[r.uid] && lnFreeOk(r) && !(r.club && r.wage > lnTop() * LN_WAGE));
+  return rows.map(r => {
+    const lv = roleLevel(r, need.g); if (lv == null) return null;
+    const gain = need.cur == null ? lv : lv - need.cur; if (need.cur != null && gain <= .3) return null;
+    const ch = lnChance(r), away = !fromHome(r);
+    return { r, lv, gain, ch, share: null, free: true, away, score: gain * 2 + (ch[0] === "boa" ? 3 : ch[0] === "média" ? 1.5 : -3) + (!r.club ? 1 : 0) - (away ? 1.5 : 0) };
+  }).filter(Boolean).sort((a, b) => b.score - a.score);
+}
+// salário na escala que o próprio FM mostra (a folha livre vem com o texto dele, por exemplo "27m R$")
+function lnMoneyTxt(v) {
+  const f = S.loanMoney || S.status.money || {}, m = /([\d.,]+)\s*(mil|m|M)\b/.exec(String(f.remainingWageBudgetWithText || "")), u = +f.remainingWageBudget;
+  if (!m || !(u > 0)) return money(v, false);
+  const x = v * +m[1].replace(/\./g, "").replace(",", ".") / u;
+  return `${nf(x, x < 10 ? 1 : 0)}${m[2]} R$`;
+}
 const LN_CLUB = { 0: ["Listado para empréstimo", "good"], 2: ["Clube não listou: dá para propor", ""], 1: ["Indisponível", "bad"] };
 
 function lnEval(need) {
   const money = (S.loanMoney || S.status.money || {}), free = +money.remainingWageBudget || 0;
-  const rows = (S.loanRows || []).filter(r => groupOf(r.pos) === need.g && r.loan !== 1 && r.club !== S.status.club && (r.age || 99) <= LN_AGE && !(free > 0 && r.wage > free * .8) && !lnReal(r) && !(S.lnMem || {})[r.uid]);
+  const rows = (S.loanRows || []).filter(r => r.club && groupOf(r.pos) === need.g && r.loan !== 1 && r.club !== S.status.club && (r.age || 99) <= LN_AGE && !(free > 0 && r.wage > free * .8) && !lnReal(r) && !(S.lnMem || {})[r.uid]);
   return rows.map(r => {
     const lv = roleLevel(r, need.g); if (lv == null) return null;
     const gain = need.cur == null ? lv : lv - need.cur; if (need.cur != null && gain <= .3) return null;
@@ -75,10 +108,11 @@ function lnEval(need) {
   }).filter(Boolean).sort((a, b) => b.score - a.score);
 }
 
-async function lnStart(needs) {
+async function lnStart(needs, free = []) {
   if (/[?&]selftest=/.test(location.search)) return;
   S.lnAskedG = S.lnAskedG || new Set(); needs.forEach(n => S.lnAskedG.add(n.g));
-  const ids = [...new Set(needs.flatMap(n => lnPool(n.g)))];
+  S.lnAskedF = S.lnAskedF || new Set(); free.forEach(n => S.lnAskedF.add(n.g));
+  const ids = [...new Set([...needs.flatMap(n => lnPool(n.g)), ...free.flatMap(n => lnFreePool(n.g))])];
   if (!ids.length) return;
   for (let k = 0; k < ids.length; k += 400) await fetch(`/api/loans/check/${ids.slice(k, k + 400).join(",")}`).catch(() => null);
   S.loanPending = ids.length; render();
@@ -88,7 +122,7 @@ async function lnLoad() {
   const d = await getJson("/api/loans").catch(() => null); if (!d) return;
   // leitura em branco (FM ocupado) ou índice que já não é o mesmo jogador da base: fica de fora e é checado de novo
   const base = new Map(S.players.map(p => [p.idx, p]));
-  S.loanRows = (d.rows || []).filter(r => r.name && r.club && base.has(r.idx) && String(base.get(r.idx).uid) === String(r.uid)); S.loanMoney = d.money; S.loanPending = d.pending || 0; S.loanRevSeen = d.rev;
+  S.loanRows = (d.rows || []).filter(r => r.name && base.has(r.idx) && String(base.get(r.idx).uid) === String(r.uid) && (r.club || !base.get(r.idx).club));   // sem clube só quando a base também diz que está livre S.loanMoney = d.money; S.loanPending = d.pending || 0; S.loanRevSeen = d.rev;
 }
 
 function pageLoans() {
@@ -100,11 +134,12 @@ function pageLoans() {
   // automático: com o FM livre e nada checado para as posições que faltam, a página já pede a checagem
   // (uma vez por posição a cada abertura do Radar; com poucas opções boas, a próxima busca pega os seguintes da fila)
   const missing = top.filter(n => !(S.lnAskedG && S.lnAskedG.has(n.g)) && lnEval(n).length < 4);
-  if (S.loanRows && missing.length && !pend && !S.status.live) lnStart(missing);
+  const missF = top.filter(n => !(S.lnAskedF && S.lnAskedF.has(n.g)) && lnFreeEval(n).length < 3);
+  if (S.loanRows && (missing.length || missF.length) && !pend && !S.status.live) lnStart(missing, missF);
   const sum = `<div class="kpis">
     ${kpi("Elenco", sq.length, sq.length < 11 ? `faltam ${11 - sq.length} para os 11` : "jogadores")}
     ${kpi("Folha livre", fin.remainingWageBudgetWithText ? esc(String(fin.remainingWageBudgetWithText).replace(/\s*p\/m$/, "")) : "–", "por mês, para salários")}
-    ${kpi("Teto de salário", esc(money(lnTop() * LN_WAGE, false)), `por ${esc(moneyPer())} para cada jogador: acima disso o diretor nem propõe`)}
+    ${kpi("Teto de salário", esc(lnMoneyTxt(lnTop() * LN_WAGE)), `por ${esc(moneyPer())} para cada jogador: acima disso o diretor nem propõe`)}
     ${kpi("Checados no FM", checked, pend ? `checando mais ${pend}…` : "jogadores")}
   </div>`;
   const card = n => {
@@ -113,13 +148,23 @@ function pageLoans() {
       ${L.length ? `<div class="ln-list">${L.map(lnRow).join("")}</div>` : `<p class="muted">${wait ? "Checando no FM quem o clube libera e qual o nível de cada um…" : (S.loanRows || []).some(r => groupOf(r.pos) === n.g) ? "Dos checados, ninguém melhora esta vaga, está disponível e cabe na folha. Na próxima abertura do Radar ele checa os seguintes." : "Ainda não checado."}</p>`}</div>`;
   };
   const how = `<p class="note">Como ler: <b>nível</b> é a mesma conta do seu elenco, pelos atributos que o FM mostra (faixas viram o meio, porque o seu olheiro ainda não viu o jogador). <b>Clube</b> é a situação de empréstimo no FM: listado é quem o clube quer emprestar; "não definiu" aceita proposta. <b>Chance de aceitar</b> é estimativa pela reputação dele contra a do seu elenco e pelo porte do clube dele: o FM só diz de verdade quando você propõe. Ficam de fora quem ganha mais de ${nf(LN_WAGE * 100 - 100, 0)}% acima do maior salário do seu elenco (o diretor de futebol nem apresenta a proposta) e quem joga em clube com reputação mais de ${nf(LN_BIG, 1).replace(".", ",")} vezes a sua (o clube prefere emprestar para time melhor). Na proposta, deixe as taxas mensais em 0 e ofereça pagar 100% do salário (utilizado e não utilizado): o salário desses jogadores é pequeno perto da sua folha livre, e é isso que faz o clube emprestar de graça. Proposta com 0% de salário o FM nem considera. Na dúvida, use "Sugerir Termos" na tela da proposta e veja o que o diretor de futebol diz antes de apresentar. Clique no jogador para abrir a ficha.</p>`;
-  return head + sum + lnTried() + `<div class="ln-grid">${top.map(card).join("")}</div>` + how;
+  const fcard = n => {
+    const L = lnFreeEval(n).slice(0, 4);
+    return `<div class="card-plain ln-need"><div class="xi-top"><h2 class="card-title">${esc(SLOT_NAME[n.g])}</h2><span class="muted">${esc(n.why)}</span></div>
+      ${L.length ? `<div class="ln-list">${L.map(lnRow).join("")}</div>` : `<p class="muted">${pend ? "Checando no FM quem está sem clube e qual o nível de cada um…" : "Dos checados, ninguém sem clube ou com contrato no fim melhora esta vaga."}</p>`}</div>`;
+  };
+  const freeSec = `<div class="ln-sec"><h2>Para assinar por um ano</h2><p class="muted">Sem clube, ou com o contrato acabando em até 60 dias. Não tem clube para convencer: o que pesa é o salário que ele pede. Estrangeiro ocupa vaga de estrangeiro.</p></div>
+    <div class="ln-grid">${top.map(fcard).join("")}</div>`;
+  return head + sum + lnTried() + `<div class="ln-sec"><h2>Por empréstimo</h2></div><div class="ln-grid">${top.map(card).join("")}</div>` + freeSec + how;
 }
 function lnRow(z) {
-  const r = z.r, club = LN_CLUB[r.loan] || ["", ""];
-  return `<div class="ln-item"><span class="ln-res"><button class="linklike" data-lnres="${r.uid}:sim:${esc(r.name)}">Aceitou</button><button class="linklike" data-lnres="${r.uid}:nao:${esc(r.name)}">Recusou</button></span><button class="mini-p ln-row" data-open="${r.idx}">${face(r, "sm")}<span class="mp-t"><b>${esc(r.name)}</b><small>${crest(r.clubUid, "xs")}${esc(r.club || "")} · ${r.age} anos · ${esc(r.division || "")}</small>
-    <small class="ln-tags"><span class="tag ${club[1]}">${esc(club[0])}</span><span class="tag ${z.ch[1]}">Chance de aceitar: ${z.ch[0]}</span>${r.wageText ? `<span class="tag">${esc(r.wageText)}${z.share != null ? ` · ${Math.round(z.share * 100)}% da folha livre` : ""}</span>` : ""}</small></span>
-    <span class="mp-n"><b>${lvText(z.lv)}</b><small>${z.gain != null && z.r && z.lv !== z.gain ? `+${lvText(z.gain)}` : "nível"}</small></span></button></div>`;
+  const r = z.r, end = parseDate(r.contractEnd);
+  const club = z.free ? (!r.club ? ["Sem clube", "good"] : [`Contrato até ${fmtD(isoDay(end)).slice(0, 5)}: livre depois`, "good"]) : LN_CLUB[r.loan] || ["", ""];
+  const where = r.club ? `${crest(r.clubUid, "xs")}${esc(r.club)} · ${r.age} anos · ${esc(r.division || "")}` : `${r.age} anos · ${esc(r.nation || "")}${r.minutes ? ` · ${nf(r.minutes, 0)} min na temporada passada` : ""}`;
+  return `<div class="ln-item"><button class="mini-p ln-row" data-open="${r.idx}">${face(r, "sm")}<span class="mp-t"><b>${esc(r.name)}</b><small>${where}</small>
+    <small class="ln-tags"><span class="tag ${club[1]}">${esc(club[0])}</span>${z.away ? `<span class="tag warn">Estrangeiro</span>` : ""}<span class="tag ${z.ch[1]}">Chance de aceitar: ${z.ch[0]}</span>${r.club && r.wageText ? `<span class="tag">${esc(r.wageText)}${z.share != null ? ` · ${Math.round(z.share * 100)}% da folha livre` : ""}</span>` : ""}</small></span>
+    <span class="mp-n"><b>${lvText(z.lv)}</b><small>${z.gain != null && z.r && z.lv !== z.gain ? `+${lvText(z.gain)}` : "nível"}</small></span></button>
+    <div class="ln-act">${fmGo(r)}<button class="linklike" data-lnres="${r.uid}:sim:${esc(r.name)}">Aceitou</button><button class="linklike" data-lnres="${r.uid}:nao:${esc(r.name)}">Recusou</button></div></div>`;
 }
 // Resultado da proposta (você conta): quem aceitou ou recusou sai da lista e o próximo da fila aparece
 async function lnMark(uid, res, name) {

@@ -1924,7 +1924,9 @@ main { padding-bottom: 84px; }
 .ln-row .mp-n b { font-size: 20px; font-variant-numeric: tabular-nums; } .ln-row .mp-n small { color: var(--green-t); }
 @media (max-width: 1100px) { .ln-grid { grid-template-columns: 1fr; } }
 .in-team { margin: 22px 0 8px; font-size: 15px; font-weight: 650; } .in-team small { font-weight: 450; color: var(--ink-3); font-size: 12px; margin-left: 6px; }
-.ln-item { position: relative; } .ln-res { position: absolute; right: 64px; top: 8px; display: flex; gap: 10px; z-index: 1; font-size: 12px; } .ln-row .mp-t { padding-right: 120px; }
+.ln-item { background: var(--bg); border-radius: 18px; } .ln-item:hover { background: var(--bg-2); } .ln-item .mini-p { background: none; }
+.ln-act { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 0 12px 10px 60px; } .ln-act .linklike { font-size: 13px; color: var(--ink-3); } .ln-act .linklike:hover { color: var(--blue); } .ln-act .fm-go { height: 30px; }
+.ln-sec { margin: 26px 4px 0; } .ln-sec h2 { margin: 0; font-size: 20px; } .ln-sec p { margin: 4px 0 0; max-width: 760px; } .ln-sec + .ln-grid { margin-top: 12px; }
 .ln-tried { margin-top: 12px; }
 /* Partidas: corrigir o placar */
 .mh-fix { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; margin-top: 8px; font-size: 14px; color: var(--ink-2); }
