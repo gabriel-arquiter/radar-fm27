@@ -1933,3 +1933,4 @@ main { padding-bottom: 84px; }
 .mh-fix .linklike { font-size: 13px; color: var(--ink-3); } .mh-fix .linklike:hover { color: var(--blue); }
 .mh-fix label { display: inline-flex; align-items: center; gap: 8px; }
 .mh-fix input { width: 52px; height: 36px; text-align: center; font: inherit; font-size: 16px; border: 1px solid var(--line, #d5d7dd); border-radius: 10px; background: var(--card, #fff); color: var(--ink); }
+.tm-s.na { opacity: .55; }

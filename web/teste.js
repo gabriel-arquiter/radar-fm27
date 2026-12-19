@@ -22,6 +22,13 @@ function stScenarios() {
     ["sem próximo jogo", () => { S.status = { ...S.status, next: {} }; }],
     ["sem histórico", () => { S.hist = null; }],
     ["sem tática", () => { S.tactic = null; S.trainCal = null; }],
+    ["dias sem treino", () => {
+      const na = ["Não disponível", "Não disponível", "Não disponível"], cal = {}, d0 = tmMonday(gameDay()), off = new Set();
+      for (let k = 0; k < 42; k++) { const d = new Date(d0); d.setDate(d.getDate() + k); const iso = isoDay(d), o = (S.trainCal || {})[iso]; const shut = [0, 2, 4].includes(k % 7) && !calGame(o); if (shut) off.add(iso); cal[iso] = shut ? na : o && !calShut(iso) ? o : ["Descanso", "Descanso", "Descanso"]; }
+      S.trainCal = cal;
+      // controle: dia fechado não recebe troca
+      const P = tmPlan(), bad = P && tmDiff(P).flatMap(r => r.cells).filter(c => off.has(c.date) && c.change); if (bad && bad.length) throw new Error("o plano quis treinar num dia fechado");
+    }],
     ["Sub-20 vazio", () => { bsSetYouth({ players: [], note: "lista vazia no FM: Sub-20" }); }],
     ["Sub-20 com jogadores", () => { bsSetYouth({ players: (S.squad || []).slice(0, 4).map((p, i) => ({ ...p, uid: 9e8 + i, age: 16 + i, team: "Sub-20", _lv: undefined, idx: undefined })) }); }],
     ["sem base de jogadores", () => { S.players = []; S.byIdx = new Map(); S.loadedAt = -7; S._idx = null; S._divs = null; S._vlFair = null; }],

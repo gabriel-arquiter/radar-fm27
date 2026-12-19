@@ -75,7 +75,7 @@ const VI_SES = {
   "Ball Progression": "fwd", "Final Third": "third", "Defensive Block": "block", "Defensive Positioning": "shield", "Defensive Engagement": "duel", "Corners": "flag", "Free Kicks": "wall", "Penalties": "spot", "Friendly": "ball", "Match": "ball",
 };
 const sesIcon = k => VI_SES[k] || "ball";
-const sesIconByName = name => /^viagem$/i.test(name || "") ? "bus" : sesIcon(tmKey(name || ""));
+const sesIconByName = name => /^viagem$/i.test(name || "") ? "bus" : /^não disponível$/i.test(name || "") ? "moon" : sesIcon(tmKey(name || ""));
 // carga do dia, de 0 a 10: estimativa do Radar pelo tipo de cada sessão
 const SES_LOAD = { "Rest": 0, "Recovery": 0, "Team Bonding": .5, "Light Conditioning": 2, "Conditioning": 4, "Heavy Conditioning": 5, "Pressing Intensity": 3, "Pressing Trap": 3, "Individual Development": 1.5, "Corners": 1, "Free Kicks": 1, "Penalties": 1 };
 const dayLoad = names => Math.min(10, (names || []).reduce((s, n) => { const k = tmKey(n || ""); return s + (k ? SES_LOAD[k] ?? 2 : 0); }, 0));

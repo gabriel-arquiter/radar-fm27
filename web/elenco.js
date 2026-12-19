@@ -289,7 +289,15 @@ const fmName = k => FM_NAME[k] || (SESSION[k] || [k])[0];
 const normS = t => fold(t).replace(/[^a-z]/g, "");
 
 // sessões que o FM põe sozinho e o Radar não troca
-const FM_FIXED = /^(jogo|viagem)$/i;
+const FM_FIXED = /^(jogo|viagem|não disponível)$/i;
+// Dia fechado: o FM marca "Não disponível" nas três sessões. Acontece quando o clube não treina em tempo inteiro.
+const calShut = iso => { const s = (S.trainCal || {})[iso]; return !!s && s.length >= 3 && s.slice(0, 3).every(v => normS(v || "") === "naodisponivel"); };
+// Semana (segunda a domingo) com dias fechados: { shut: [dias fechados], open: [dias de treino, sem os de jogo] }, ou null se todos estão abertos
+function shortWeek(date) {
+  const m = new Date(date); m.setDate(m.getDate() - (m.getDay() + 6) % 7);
+  const D = [0, 1, 2, 3, 4, 5, 6].map(k => { const d = new Date(m); d.setDate(d.getDate() + k); return isoDay(d); }), shut = D.filter(calShut);
+  return shut.length ? { shut, open: D.filter(x => !calShut(x) && !calGame((S.trainCal || {})[x])) } : null;
+}
 
 const CAT_NAME = { tat: "Entendimento tático", jogo: "Preparação de jogo", dev: "Desenvolvimento", fis: "Físico", rec: "Recuperação", ext: "Extracampo", match: "Jogo" };
 
@@ -438,11 +446,27 @@ function weekPlan(mode, tat, prep, pen, days, n = 7) {
       else if (w === 6 && d >= 6) { ss = ["Rest", "Rest", "Rest"]; tag = `D-${d}`; }
       else { ss = d % 2 ? ["Conditioning", T1, "Individual Development"] : [T2, "Attacking Ball Work", "Rest"]; tag = `D-${d}`; }
     }
+    // semana com dias fechados: o descanso já está neles, então os dias abertos treinam, com as áreas mais fracas primeiro.
+    // Véspera leve, dia seguinte ao jogo leve e domingo de folga continuam. Nessas semanas o FM recusou Recuperação depois do jogo.
+    const sw = shortWeek(dd), iso = isoDay(dd), after = games.has(i - 1);
+    if (sw && !games.has(i)) {
+      const o = Math.max(0, sw.open.indexOf(iso)), [ta, tb] = [[0, 1], [2, 0], [1, 3], [0, 2], [3, 1]][o % 5].map(at), gap = nextK != null ? nextK - i : 99;
+      const P = md === "match" && nextK != null ? prepOf(nextK) : [], P1 = P[0] || "Defensive Positioning", P2 = P[1] || "Corners", P3 = P.find(x => x !== P1 && x !== P2) || "Free Kicks", pn = nextK === first ? pen : 0;
+      const yd = new Date(dd); yd.setDate(yd.getDate() - 1);
+      if (sw.shut.includes(iso)) { ss = ["Rest", "Rest", "Rest"]; tag = "sem treino"; }
+      else if (after) ss = gap >= 4 && w !== 6 ? ["Rest", ta, "Individual Development"] : ["Rest", "Rest", gap <= 2 ? "Rest" : "Individual Development"];
+      else if (w === 6 && gap > 2) ss = ["Rest", "Rest", "Rest"];
+      else if (md === "match" && gap === 1) ss = [P3, pn ? "Penalties" : calShut(isoDay(yd)) ? P2 : "Rest", "Rest"];
+      else if (md === "match" && gap === 2) ss = [P2, P2 === "Corners" ? "Free Kicks" : "Corners", pn === 2 ? "Penalties" : ta];
+      else if (md === "match" && gap === 3) ss = [P1, ta, tb];
+      else ss = o === 0 ? ["Conditioning", ta, tb] : [ta, tb, "Individual Development"];
+    }
     // dia de jogo, e Recuperação só no dia seguinte a um jogo (o FM não aceita em outro dia)
-    if (md !== "match" && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
+    if (md !== "match" && !(sw && sw.shut.includes(iso)) && games.has(i + 1) && !games.has(i) && !games.has(i - 1)) { ss = ["Light Conditioning", T1, "Rest"]; tag = "véspera"; }
     const G = games.get(i);
     if (G) { ss = ["Rest", "Match", "Rest"]; tag = G.t; }
-    else if (games.has(i - 1)) { ss = ["Recovery", "Rest", ss[2] === "Rest" || games.has(i + 1) || games.has(i + 2) ? "Rest" : "Individual Development"]; tag = tag && tag !== "véspera" ? tag + " · após o jogo" : "após o jogo"; }
+    else if (after && sw) tag = sw.shut.includes(iso) ? tag : tag ? tag + " · após o jogo" : "após o jogo";
+    else if (after) { ss = ["Recovery", "Rest", ss[2] === "Rest" || games.has(i + 1) || games.has(i + 2) ? "Rest" : "Individual Development"]; tag = tag && tag !== "véspera" ? tag + " · após o jogo" : "após o jogo"; }
     else ss = ss.map(x => x === "Recovery" ? "Rest" : x);
     // duas sessões iguais no mesmo dia não rendem em dobro: troca a segunda por posse
     if (ss[0] === ss[1] && ss[0] !== "Rest") ss = [ss[0], "Possession Ball Work", ss[2]];
@@ -489,8 +513,9 @@ function pageTraining() {
   const old = sq.filter(p => (p.age || 0) >= 32), young = sq.filter(p => (p.age || 99) <= 23);
   const lowFit = sq.filter(p => { const v = attr(p, "NaturalFitness"); return v != null && v <= 9; });
   const hol = typeof tmHoliday === "function" ? tmHoliday() : null;
+  const swk = shortWeek(gameDay()), swTxt = swk && !hol ? `O FM deixa o elenco treinar só em parte da semana: nesta, ${swk.shut.length === 1 ? "1 dia está fechado" : `${swk.shut.length} dias estão fechados`} ("Não disponível"). O descanso fica nesses dias e os dias abertos são de treino, com a véspera de jogo leve. ` : "";
   const holTxt = hol ? `O elenco está de férias${hol.open ? `, com folga marcada no FM pelo menos até ${fmtD(hol.to).slice(0, 5)}` : ` até ${fmtD(hol.to).slice(0, 5)}`}: o FM marcou Descanso em todos esses dias, e o Radar não sugere nem aplica treino neles. O plano abaixo vale para a volta. ` : "";
-  const lead = holTxt + (mode === "off"
+  const lead = holTxt + swTxt + (mode === "off"
     ? `Próximo jogo oficial em ${nDias(dReal)} (${realTxt}). Até ${preD} é intertemporada: treino técnico e tático, desenvolvimento individual e carga física moderada, para o elenco evoluir sem acumular desgaste. A pré-temporada começa em ${preD}, 6 semanas antes da estreia, com carga física e de 4 a 6 amistosos. Até lá, um amistoso a cada duas semanas segura o ritmo de jogo (Portal → Calendário).`
     : mode === "pre"
     ? `${days != null ? `Próximo jogo em ${nDias(days)}${isFriendly(nx.competition) ? ` (amistoso${nx.opponent ? ` contra o ${esc(nx.opponent)}` : ""})` : ""}` : "Sem jogo marcado"}${dReal != null && dReal > 21 ? ` e estreia oficial em ${nDias(dReal)}` : ""}: semana de pré-temporada, com base física e entrosamento. O amistoso entra como jogo de ritmo, sem preparação específica. Marque um amistoso por semana no FM (Portal → Calendário) para dar ritmo.`

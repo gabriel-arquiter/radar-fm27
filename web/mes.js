@@ -75,9 +75,11 @@ const tmAuto = () => (S.tmMem || {}).auto || {}, tmAutoOn = () => tmAuto().on ==
 const tmSig = w => w.rows.filter(r => r.game).map(r => r.m.iso.slice(5)).join(",") || "sem jogo";
 const tmNext = w => w.rows.some(r => r.game && r.m.next) ? 1 : 0;
 const tmCode = n => { const k = tmKey(n || ""); return k ? Object.keys(SESSION).indexOf(k) : -1; };
-const tmNew = w => { const o = (S.tmMem || {})[w.k]; return !o || o.p || o.s !== tmSig(w) || (!o.x && !!tmNext(w)); };
+// dias fechados da semana: se o FM fechar ou abrir um dia, a semana é refeita
+const tmShut = w => ((shortWeek(fromIso(w.k)) || {}).shut || []).map(d => d.slice(5)).join(",");
+const tmNew = w => { const o = (S.tmMem || {})[w.k]; return !o || o.p || (o.f || "") !== tmShut(w) || o.s !== tmSig(w) || (!o.x && !!tmNext(w)); };
 // você mudou essa sessão no FM depois que o Radar passou por ela
-const tmMine = (c, w, re) => { const o = (S.tmMem || {})[w.k], was = o && o.s === tmSig(w) ? (o.c || {})[c.date] : null, now = tmCode(c.from); return !!was && was[c.slot] !== now && !((re || o.p) && ((o.b || {})[c.date] || [])[c.slot] === now); };
+const tmMine = (c, w, re) => { const o = (S.tmMem || {})[w.k], was = o && o.s === tmSig(w) ? (o.c || {})[c.date] : null, now = tmCode(c.from); return !!was && !was.every(x => x < 0) && was[c.slot] !== now && !((re || o.p) && ((o.b || {})[c.date] || [])[c.slot] === now); };
 // save recarregado sem o que o Radar tinha aplicado: a data voltou, ou tudo o que ele trocou está de novo como era antes
 const tmBack = today => { const L = Object.entries(S.tmMem || {}).filter(([k]) => k !== "auto").flatMap(([k, o]) => Object.entries(o.c || {}).filter(([d]) => d > today && (S.trainCal || {})[d]).flatMap(([d, c]) => c.map((x, j) => ({ k, x, b: ((o.b || {})[d] || [])[j], now: tmCode(S.trainCal[d][j]) })))).filter(z => z.b != null && z.b !== z.x);
   const back = L.filter(z => z.now === z.b); return back.length && (tmAuto().day > today || (L.length > 2 && back.length >= L.length * 0.9)) ? new Set(back.map(z => z.k)) : null; };
@@ -90,7 +92,7 @@ function monthCard() {
   S.trainChanges = rows.flatMap(r => r.cells).filter(c => c.change);
   const unread = weeks.filter(w => w.rows.some(r => !r.known)).length, live = S.status.live, busy = tmBusy(), C = S.tmConfirm, A = tmAuto();
   const d5 = iso => fmtD(iso).slice(0, 5), cats = new Set(rows.flatMap(r => r.cells.map(c => c.cat)));
-  const cell = c => `<button class="tm-s ${c.cat || "dev"}${c.change ? tmOn(c) ? " chg" : " chg off" : ""}" ${c.change ? `data-tmswap="${c.key}" aria-pressed="${tmOn(c)}"` : "disabled"} title="${esc(c.change ? `No FM: ${c.from || "vazio"}. O Radar põe ${c.name}. Clique para ${tmOn(c) ? "deixar como está" : "trocar"}.` : c.show)}">${vic(sesIconByName(c.show))}<span>${esc(c.show)}</span></button>`;
+  const cell = c => `<button class="tm-s ${/^não disponível$/i.test(c.show || "") ? "rec na" : c.cat || "dev"}${c.change ? tmOn(c) ? " chg" : " chg off" : ""}" ${c.change ? `data-tmswap="${c.key}" aria-pressed="${tmOn(c)}"` : "disabled"} title="${esc(c.change ? `No FM: ${c.from || "vazio"}. O Radar põe ${c.name}. Clique para ${tmOn(c) ? "deixar como está" : "trocar"}.` : c.show)}">${vic(sesIconByName(c.show))}<span>${esc(c.show)}</span></button>`;
   const day = r => `<div class="tm-d${r.game ? " game" : ""}${r.m.iso === today ? " now" : ""}">
       <div class="tm-dh"><b>${esc(r.label.split(" · ")[0])}</b>${r.m.tag ? `<small title="${esc(r.m.tag)}">${esc(/^D-/.test(r.m.tag) ? r.m.tag.split(" · ")[0] : r.m.tag)}</small>` : ""}${r.game ? "" : loadBars(dayLoad(r.cells.map(c => tmOn(c) ? c.name : c.change ? c.from : c.show)))}</div>
       ${r.game ? `<div class="tm-g">${r.m.game && r.m.game.x ? `${crest(r.m.game.x.oppUid, "md")}<span>${esc(r.m.game.x.opp)}<small>${vic(r.m.game.x.home ? "home" : "bus")}${r.m.game.x.home ? "em casa" : "fora"}</small></span>` : `${vic("ball", "xl")}<span>Jogo</span>`}</div>` : r.cells.map(cell).join("")}</div>`;
@@ -112,7 +114,7 @@ function monthCard() {
       <div class="legend">${["tat", "jogo", "dev", "fis", "rec", "ext"].filter(c => cats.has(c)).map(c => `<span><i class="lg ${c}"></i>${CAT_NAME[c]}</span>`).join("")}<span><i class="lg tm-lg"></i>Troca sugerida</span><span>${loadBars(5)}Carga do dia</span></div></div>
     ${bar}<div class="tr-run">${tmRunHtml()}</div>${undo}
     ${weeks.map(week).join("")}
-    <p class="note">${S.trainCalAt ? `Calendário do FM lido em ${esc(S.trainCalAt)}. ` : ""}Dias de jogo e viagem ficam com o FM. Mudou algo à mão no FM, o automático respeita. Semanas sem jogo marcado ainda seguem uma grade comum e se ajustam quando o FM marcar a partida.</p></div>`;
+    <p class="note">${S.trainCalAt ? `Calendário do FM lido em ${esc(S.trainCalAt)}. ` : ""}Dias de jogo, de viagem e "Não disponível" ficam com o FM. Mudou algo à mão no FM, o automático respeita. Semanas sem jogo marcado ainda seguem uma grade comum e se ajustam quando o FM marcar a partida.</p></div>`;
 }
 
 function tmRunHtml() {
@@ -170,7 +172,7 @@ async function tmApply(wk, auto = false) {
 async function tmMark(keys, before) {
   const M = S.tmMem = S.tmMem || {}, min = isoDay(tmMonday(gameDay())), P = tmPlan(), W = P ? tmWeeks(tmDiff(P)) : [];
   for (const k of Object.keys(M)) if (k !== "auto" && k < min) { delete M[k]; await tmKv(k, null); }
-  for (const w of W) if (keys.includes(w.k)) { const c = {}, b = {}, o = M[w.k] || {}; for (const r of w.rows) { const d = r.m.iso, f = r.game ? null : tmInFm(d, r.m.i), p = (before || {})[d]; if (f) { c[d] = f.map(tmCode); b[d] = c[d].map((x, j) => { const y = p ? tmCode(p[j]) : x; return y !== x ? y : ((o.b || {})[d] || [])[j] ?? x; }); } } M[w.k] = { s: tmSig(w), x: tmNext(w), c, b }; await tmKv(w.k, M[w.k]); }
+  for (const w of W) if (keys.includes(w.k)) { const c = {}, b = {}, o = M[w.k] || {}; for (const r of w.rows) { const d = r.m.iso, f = r.game ? null : tmInFm(d, r.m.i), p = (before || {})[d]; if (f) { c[d] = f.map(tmCode); b[d] = c[d].map((x, j) => { const y = p ? tmCode(p[j]) : x; return y !== x ? y : ((o.b || {})[d] || [])[j] ?? x; }); } } M[w.k] = { s: tmSig(w), x: tmNext(w), f: tmShut(w), c, b }; await tmKv(w.k, M[w.k]); }
 }
 
 // Manda as trocas semana a semana e acompanha. Devolve true se terminou sem ser parado.
