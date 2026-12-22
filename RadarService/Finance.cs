@@ -31,6 +31,55 @@ public static class Finance
         ("ExpenditureBreakdownThisMonth", "outMonth", Row), ("ExpenditureBreakdownLastMonth", "outLast", Row), ("ExpenditureBreakdownThisSeason", "outSeason", Row), ("ExpenditureBreakdownLastSeason", "outPrev", Row) };
     static string[] Row => new[] { "Name", "PropertyValue", "DisplayValue", "Percentage" };
 
+    // ---------- ficha financeira na memória: histórico de meses e gravação ----------
+    static FinMem mem; static readonly object memGate = new(); static string memWhy = "", hist = "[]"; static volatile bool memBusy;
+    static string GameDll => Path.Combine(Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), "fm_Data", "Plugins", "x86_64", "game_plugin.dll");
+    // a gravação só liga com este arquivo: ele é criado depois do teste numa cópia do save
+    static bool Allowed => File.Exists(Path.Combine(Store.Dir, "gravar_financas.txt"));
+    static string PenJson() => JsonSerializer.Serialize(new { ok = Allowed && mem != null && mem.Addr != 0, busy = memBusy, found = mem != null && mem.Addr != 0, why = memWhy });
+    // procura fora da linha do jogo, com os números que a tela acabou de mostrar
+    static void Locate(int[] v, string file)
+    {
+        if (memBusy) return; memBusy = true;
+        var t = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                lock (memGate)
+                {
+                    FinMem.CacheFile = Path.Combine(Store.Dir, "ficha_financeira.txt"); mem ??= new FinMem(Process.GetCurrentProcess().Id, true); var ok = mem.Find(GameDll, v); memWhy = mem.Why;
+                    if (ok) { hist = JsonSerializer.Serialize(mem.History()); try { File.WriteAllText(file + ".meses", hist); } catch { } }
+                }
+            }
+            catch (Exception e) { memWhy = e.Message; }
+            finally { memBusy = false; }
+        }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "RadarFinancas" };
+        t.Start();
+    }
+    // pedido de gravação: copia o save, espera a vez na linha do jogo, grava, confere
+    sealed class Job { public string Key; public int Was, Now; public string Err; public readonly System.Threading.ManualResetEventSlim Done = new(); }
+    static volatile Job job;
+    public static object Write(string key, int was, int now, string games)
+    {
+        if (!Allowed) return new { ok = false, error = "a gravação ainda está desligada" };
+        if (mem == null || mem.Addr == 0) return new { ok = false, error = memBusy ? "ainda estou procurando a ficha do clube. Tente em alguns segundos" : "leia as finanças de novo antes de gravar" };
+        if (State == "lendo" || job != null) return new { ok = false, error = "o Radar está ocupado. Tente de novo" };
+        string copy; try { copy = Backup(games); } catch (Exception e) { return new { ok = false, error = "não consegui copiar o save antes: " + e.Message }; }
+        var j = new Job { Key = key, Was = was, Now = now }; job = j;
+        if (!j.Done.Wait(8000)) { job = null; return new { ok = false, error = "o FM não respondeu a tempo. Nada foi gravado" }; }
+        try { File.AppendAllText(Path.Combine(Store.Dir, "gravacoes.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {key} {was} -> {now} {(j.Err == "" ? "ok" : j.Err)}\n"); } catch { }
+        return j.Err == "" ? new { ok = true, was, now, copy } : new { ok = false, error = j.Err };
+    }
+    // guarda uma cópia do save mais recente; se ele não mudou desde a última cópia, não repete
+    static string Backup(string games)
+    {
+        var f = new DirectoryInfo(games).GetFiles("*.fm").OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault() ?? throw new Exception("nenhum save na pasta do FM");
+        var dir = Path.Combine(Store.Dir, "copias"); Directory.CreateDirectory(dir); var to = Path.Combine(dir, f.Name);
+        var old = new FileInfo(to); if (old.Exists && old.Length == f.Length && old.LastWriteTimeUtc == f.LastWriteTimeUtc) return f.Name;
+        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))).AvailableFreeSpace < f.Length * 2) throw new Exception("falta espaço no disco");
+        File.Copy(f.FullName, to + ".tmp", true); File.Move(to + ".tmp", to, true); return f.Name;
+    }
+
     public static volatile bool Requested;
     public static volatile string State = "parado";
     static string error = "", loaded = "", cache = "null";
@@ -44,8 +93,8 @@ public static class Finance
         lock (gate)
         {
             var key = man + "|" + club;
-            if (loaded != key && !string.IsNullOrEmpty(club)) { loaded = key; cache = "null"; try { var f = FileFor(club, man); if (File.Exists(f)) { var t = File.ReadAllText(f); JsonDocument.Parse(t); cache = t; } } catch { cache = "null"; } }
-            return $"{{\"state\":{JsonSerializer.Serialize(State)},\"error\":{JsonSerializer.Serialize(error)},\"data\":{cache}}}";
+            if (loaded != key && !string.IsNullOrEmpty(club)) { loaded = key; cache = "null"; try { var f = FileFor(club, man); if (File.Exists(f)) { var t = File.ReadAllText(f); JsonDocument.Parse(t); cache = t; } hist = File.Exists(f + ".meses") ? File.ReadAllText(f + ".meses") : "[]"; JsonDocument.Parse(hist); } catch { cache = "null"; hist = "[]"; } mem = null; memWhy = ""; }
+            return $"{{\"state\":{JsonSerializer.Serialize(State)},\"error\":{JsonSerializer.Serialize(error)},\"data\":{cache},\"pen\":{PenJson()},\"months\":{hist}}}";
         }
     }
 
@@ -54,6 +103,7 @@ public static class Finance
 
     public static void Tick(Fm fm, bool live, string club, string man, string date)
     {
+        if (job is { } j) { try { j.Err = live ? "há uma partida em andamento" : string.IsNullOrEmpty(club) ? "nenhum save carregado" : mem == null ? "leia as finanças de novo" : mem.Write(j.Key, j.Was, j.Now); } catch (Exception e) { j.Err = e.Message; } job = null; j.Done.Set(); }
         if (Requested && State != "lendo") { Requested = false; error = ""; step = 0; State = "lendo"; sw.Restart(); }
         if (State != "lendo") return;
         if (live) { End(fm, "erro", "há uma partida em andamento"); return; }
@@ -98,6 +148,8 @@ public static class Finance
         var json = JsonSerializer.Serialize(new { date, club, at = DateTime.Now.ToString("dd/MM HH:mm"), v, lists });
         lock (gate) { cache = json; loaded = man + "|" + club; }
         try { var f = FileFor(club, man); Directory.CreateDirectory(Store.Dir); File.WriteAllText(f + ".tmp", json); File.Move(f + ".tmp", f, true); } catch { }
+        int N(string k) => v.TryGetValue(k, out var x) && x is double d ? (int)Math.Round(d) : int.MinValue;
+        var id = new[] { N("OverallBalance"), N("TransferBudget"), N("WageBudget"), N("CurrentWageSpending") }; if (!id.Contains(int.MinValue)) Locate(id, FileFor(club, man));
         End(fm, "pronto");
     }
 }

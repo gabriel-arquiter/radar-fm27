@@ -108,7 +108,7 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read" || url == "/api/finance/read" || (url.StartsWith("/api/visual/") && url != "/api/visual/list" && !url.StartsWith("/api/visual/base/"))) && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read" || url == "/api/finance/read" || url.StartsWith("/api/finance/write/") || (url.StartsWith("/api/visual/") && url != "/api/visual/list" && !url.StartsWith("/api/visual/base/"))) && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url == "/api/visual/list") res = Json(Visual.List(Graphics));
                 else if (url.StartsWith("/api/visual/base/") && long.TryParse(url.Substring(17), out var kitClub)) res = Json(Visual.Base(Graphics, kitClub));
                 else if (url.StartsWith("/api/visual/")) res = VisualPost(first[0], url, head, stream, extra);
@@ -355,6 +355,8 @@ public class Server
         // finanças: /api/finance = última leitura (do disco, com o FM fechado); /api/finance/read = lê agora, só leitura, a pedido da página
         if (url == "/api/finance") return ("200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Finance.Json(engine.HumanClub, engine.HumanName)));
         if (url == "/api/finance/read") { Finance.Requested = true; return Json(new { ok = true }); }
+        // grava saldo, verba ou teto: /api/finance/write/<balance|transfer|wage>/<valor atual>/<valor novo>, em libras
+        if (url.StartsWith("/api/finance/write/")) { var w = url.Substring(19).Split('/'); return w.Length == 3 && int.TryParse(w[1], out var was) && int.TryParse(w[2], out var now) ? Json(Finance.Write(w[0], was, now, Path.Combine(Path.GetDirectoryName(Graphics.TrimEnd('\\', '/')), "games"))) : Json(new { ok = false, error = "pedido inválido" }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
         if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))
