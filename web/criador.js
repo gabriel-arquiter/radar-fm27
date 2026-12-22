@@ -35,12 +35,63 @@ async function crKitGo() {
 function crSay(m) { S.crMsg = m; render(); }
 async function crList() { S.crFiles = await getJson("/api/visual/list").catch(() => ({ files: [] })); if (S.page === "criador") render(); }
 
+// ---------- A camisa real do clube, do pacote de uniformes instalado: o ponto de partida ----------
+// Troca só a cor do tecido. Escudo, patrocínio, gola e dobras ficam: o tecido é a mancha grande da cor principal e da
+// cor clara, e cada ponto é refeito como mistura das duas cores novas com a mesma sombra que tinha.
+async function crBase() {
+  const uid = crUid(); if (!uid || S._crB === uid) return; S._crB = uid; S.crReal = { state: "procurando", kits: [] };
+  for (let i = 0; i < 60; i++) { const r = await getJson(`/api/visual/base/${uid}`).catch(e => ({ state: String(e.message) === "404" ? "antigo" : "erro", kits: [] })); S.crReal = r; if (r.state !== "procurando") break; await new Promise(z => setTimeout(z, 2000)); }
+  if (S.page === "criador") render();
+}
+const crHsv = (r, g, b) => { const M = Math.max(r, g, b), d = M - Math.min(r, g, b); return [d ? (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0, M ? d / M : 0, M / 255]; };
+function crFabric(im) {
+  const W = im.width, H = im.height, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, W, H), d = D.data, N = W * H, h = new Float32Array(N), s = new Float32Array(N), v = new Float32Array(N), bins = new Float64Array(36);
+  let op = 0; for (let i = 0; i < N; i++) { if (d[i * 4 + 3] < 40) continue; op++; const q = crHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); h[i] = q[0]; s[i] = q[1]; v[i] = q[2]; if (q[1] > .25 && q[2] > .2) bins[Math.floor(q[0] / 10) % 36] += q[1]; }
+  let bi = 0; for (let i = 1; i < 36; i++) if (bins[i] > bins[bi]) bi = i; const hue = bi * 10 + 5, near = i => Math.abs((h[i] - hue + 540) % 360 - 180) < 24, colored = bins[bi] > op * .04;
+  const med = L => { L.sort((a, b) => a - b); return L.length ? L[L.length >> 1] : null; }, S1 = [], V1 = [], V2 = [], C1 = [[], [], []];
+  for (let i = 0; i < N; i += 3) { if (d[i * 4 + 3] < 200) continue; if (colored && near(i) && s[i] > .35 && v[i] > .3) { S1.push(s[i]); V1.push(v[i]); for (let k = 0; k < 3; k++) C1[k].push(d[i * 4 + k]); } else if (s[i] < .12 && v[i] > .55) V2.push(v[i]); }
+  const sA = med(S1) || 1, vA = med(V1) || 1, vB = med(V2) || .9, ok = i => d[i * 4 + 3] > 40 && (colored && near(i) && s[i] > .1 && v[i] > vA * .45 || s[i] < .14 && v[i] > .45);
+  // só as manchas grandes são tecido: letra e desenho pequeno ficam como estão
+  const lab = new Int32Array(N), st = new Int32Array(N), mask = new Uint8Array(N); let L = 0; const kind = i => !ok(i) ? 0 : colored && near(i) && s[i] > sA * .5 ? 1 : 2;
+  for (let i = 0; i < N; i++) { const k = lab[i] ? 0 : kind(i); if (!k) continue; L++; let n = 0, p = 0; st[n++] = i; lab[i] = L; while (p < n) { const a = st[p++], x = a % W; for (const b of [x ? a - 1 : -1, x < W - 1 ? a + 1 : -1, a - W, a + W]) if (b >= 0 && b < N && !lab[b] && kind(b) === k) { lab[b] = L; st[n++] = b; } } if (n > op * .006) for (let j = 0; j < n; j++) mask[st[j]] = 1; }
+  const m2 = mask.slice(); for (let i = W; i < N - W; i++) if (!mask[i] && ok(i) && (mask[i - 1] || mask[i + 1] || mask[i - W] || mask[i + W])) m2[i] = 1;
+  const hex = a => "#" + a.map(x => Math.round(x).toString(16).padStart(2, "0")).join("");
+  return { W, H, D, s, v, near, m: m2, sA, vA, vB, a: colored ? hex(C1.map(med)) : null, b: hex([vB * 255, vB * 255, vB * 255]) };
+}
+const crRgb = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16));
+function crRecolor(F, a, b) {
+  const o = new ImageData(new Uint8ClampedArray(F.D.data), F.W, F.H), d = o.data, A = crRgb(a), B = crRgb(b);
+  for (let i = 0; i < F.m.length; i++) if (F.m[i]) { const t = F.a && F.near(i) ? Math.min(1, F.s[i] / F.sA) : 0, sh = F.v[i] / (t * F.vA + (1 - t) * F.vB); for (let k = 0; k < 3; k++) d[i * 4 + k] = (t * A[k] + (1 - t) * B[k]) * sh; }
+  return o;
+}
+const crMine = () => { crKit(); const D = S.crD[S.status.club || "clube"]; return D["r_" + (S.crK || "home")] || {}; };
+async function crRealDraw() {
+  const c = document.getElementById("crRe"); if (!c) return; const url = c.dataset.src, C = S._crF || (S._crF = {});
+  if (!C[url]) { const im = new Image(); im.src = url; try { await im.decode(); C[url] = crFabric(im); } catch { return; } if (!S.crTone) S.crTone = {}; S.crTone[url] = { a: C[url].a, b: C[url].b }; if (S.page === "criador") render(); return; }
+  const F = C[url], w = crMine(); c.width = F.W; c.height = F.H; c.getContext("2d").putImageData(w.a || w.b ? crRecolor(F, w.a || F.a || F.b, w.b || F.b) : F.D, 0, 0);
+}
+async function crRealGo() {
+  const c = document.getElementById("crRe"), t = S.crK || "home", b = await new Promise(r => c.toBlob(r, "image/png")); S.crBusy = 1; const a = await crPost(`kit/${crUid()}/${t}`, b); S.crBusy = 0;
+  crSay(a.ok ? `Camisa ${CR_KIT[t].toLowerCase()} gravada. No FM: Preferências → Interface → Recarregar aparência (ou feche e abra o jogo).` : `Não gravei: ${a.error}.`); crList();
+}
+const crSeg = () => `<div class="seg" role="group" aria-label="Uniforme">${Object.entries(CR_KIT).map(([x, l]) => `<button data-crb="k" data-a="${x}" class="${x === (S.crK || "home") ? "on" : ""}">${l}</button>`).join("")}</div>`;
+function crReals() {
+  const R = S.crReal || { state: "procurando", kits: [] }, t = S.crK || "home", uid = crUid(), mode = `<div class="ac-bar">${crSeg()}<button class="linklike" data-crb="mode" data-a="zero">Desenhar uma do zero</button></div>`;
+  if (R.state === "procurando") return mode + stateCard("Procurando a camisa real do clube", "Estou olhando o seu pacote de uniformes. Na primeira vez pode levar um minuto.");
+  if (R.state === "antigo") return mode + stateCard("Falta reabrir o FM", "Feche e abra o FM uma vez para o Radar poder ler a camisa real do seu pacote.");
+  if (!(R.kits || []).includes(t)) return mode + stateCard("Não achei essa camisa no seu pacote", "Escolha outra acima ou desenhe uma do zero.");
+  const src = `/img/kit_${t}/${uid}`, T = (S.crTone || {})[src], w = crMine(), ch = !!(w.a || w.b), col = (f, l) => T && T[f] ? `<label class="cr-c"><input type="color" value="${w[f] || T[f]}" data-crr="${f}" aria-label="${l}"><span>${l}</span></label>` : "";
+  return `${mode}<div class="fin-grid b"><div class="card-plain cr-v"><h2 class="card-title">A real</h2><img class="cr-sv" src="${src}" alt="Camisa ${CR_KIT[t].toLowerCase()} real"></div><div class="card-plain cr-v"><h2 class="card-title">A sua versão</h2><canvas id="crRe" class="cr-sv" data-src="${src}" aria-label="Prévia da sua versão"></canvas></div></div>
+    <div class="card-plain ac-gap cr-ed"><div class="cr-cs">${col("a", "Cor principal")}${col("b", "Cor clara")}</div><div><p>Troca só a cor do tecido. Escudo, patrocínios, gola e dobras continuam os da camisa real.</p><div class="chips ac-acts"><button class="btn primary" data-crb="rgo"${ch && !S.crBusy ? "" : " disabled"}>Colocar no FM</button>${ch ? `<button class="btn" data-crb="rback">Voltar à real</button>` : ""}</div><p class="note">${ch ? "Muda a camisa que aparece nas telas do FM. A do jogador em campo, em 3D, continua como está." : "Sem mudança, o FM segue com a camisa real do seu pacote."}</p></div></div>`;
+}
+
 function crKits() {
+  crBase(); if (S.crM !== "zero") return crReals();
   const k = crKit(), t = S.crK || "home", uid = crUid(), col = (f, l) => `<label class="cr-c"><input type="color" value="${k[f]}" data-cr="${f}" aria-label="${l}"><span>${l}</span></label>`;
   return `<div class="cr-g"><div class="card-plain cr-v">${crShirt(k, uid ? `/img/club/${uid}` : "")}<div class="cr-3"><span>${crTexture(k, uid ? `/img/club/${uid}` : "")}<small>textura do jogador em campo</small></span></div></div>
-    <div class="card-plain"><div class="seg" role="group" aria-label="Uniforme">${Object.entries(CR_KIT).map(([x, l]) => `<button data-crb="k" data-a="${x}" class="${x === t ? "on" : ""}">${l}</button>`).join("")}</div><h2 class="card-title cr-h">Desenho</h2><div class="cr-pats">${Object.entries(CR_PAT).map(([p, l]) => `<button data-crb="p" data-a="${p}" class="${k.p === p ? "on" : ""}" aria-pressed="${k.p === p}">${crShirt({ ...k, p, t: "" }).replace(/id="cr(.)"/g, `id="cr$1${p}"`).replace(/#cr([bs])\)/g, `#cr$1${p})`)}<small>${l}</small></button>`).join("")}</div>
+    <div class="card-plain"><div class="ac-bar">${crSeg()}<button class="linklike" data-crb="mode" data-a="real">Voltar para a camisa real</button></div><h2 class="card-title cr-h">Desenho</h2><div class="cr-pats">${Object.entries(CR_PAT).map(([p, l]) => `<button data-crb="p" data-a="${p}" class="${k.p === p ? "on" : ""}" aria-pressed="${k.p === p}">${crShirt({ ...k, p, t: "" }).replace(/id="cr(.)"/g, `id="cr$1${p}"`).replace(/#cr([bs])\)/g, `#cr$1${p})`)}<small>${l}</small></button>`).join("")}</div>
       <h2 class="card-title cr-h">Cores</h2><div class="cr-cs">${col("a", "Camisa")}${col("b", "Detalhe")}${col("c", "Gola e punho")}${col("s", "Calção")}${col("m", "Meia")}${col("n", "Letras")}</div><label class="pill"><span class="k">Patrocínio</span><input type="text" maxlength="16" value="${esc(k.t)}" data-cr="t" placeholder="sem marca"></label>
-      <div class="chips ac-acts"><button class="btn primary" data-crb="go"${S.crBusy ? " disabled" : ""}>Colocar no FM</button></div><p class="note">Grava a camisa das telas e a textura usada em campo, só na pasta do Radar. A textura 3D foi montada pelo desenho dos pacotes que você já tem: confira num amistoso.</p></div></div>`;
+      <div class="chips ac-acts"><button class="btn primary" data-crb="go"${S.crBusy ? " disabled" : ""}>Colocar no FM</button></div><p class="note">É um desenho simples, feito do zero: no FM ele entra no lugar da camisa real até você tirar em "No FM". Grava a camisa das telas e a textura usada em campo, só na pasta do Radar. A textura 3D foi montada pelo desenho dos pacotes que você já tem: confira num amistoso.</p></div></div>`;
 }
 function crFaces() {
   const q = fold(S.crQ || ""), sq = [...(S.squad || []), ...(S.youth || [])].filter(p => p.uid && (!q || fold(p.name).includes(q))), p = [...(S.squad || []), ...(S.youth || [])].find(x => String(x.uid) === String(S.crP));
@@ -74,12 +125,12 @@ function crStadiumTab() {
 const CR_TABS = [["uniforme", "Uniformes", "shirt"], ["rosto", "Rostos", "team"], ["estadio", "Estádio", "home"], ["arquivos", "No FM", "check"]];
 function crFilesTab() { const L = (S.crFiles || {}).files || []; return `<div class="card-plain"><h2 class="card-title">O que o Radar colocou no FM</h2>${L.length ? L.map(f => { const p = f.kind === "face" ? [...(S.squad || []), ...(S.youth || [])].find(x => String(x.uid) === String(f.uid)) : null; return `<div class="ac-c">${p ? face(p) : f.kind === "face" ? vtile("team") : crest(f.uid) || vtile("shirt")}<span class="mp-t"><b>${f.kind === "face" ? esc(p ? p.name : `Rosto ${f.uid}`) : `Uniforme ${CR_KIT[f.type].toLowerCase()}${f.kind === "tex" ? ", textura de campo" : ""}`}</b><small>${esc(f.at || "")}</small></span><button class="btn sm" data-crb="del" data-a="${f.kind}/${f.uid}/${f.type || "x"}">Tirar do FM</button></div>`; }).join("") : `<p class="muted">Nada ainda.</p>`}<p class="note">Tudo fica em graphics/radar-criador. Depois de mudar, recarregue a aparência em Preferências do FM. Se o seu pacote antigo continuar aparecendo, ele tem prioridade sobre o do Radar.</p></div>`; }
 function pageCreator() {
-  const tab = CR_TABS.some(t => t[0] === S.crTab) ? S.crTab : "uniforme"; if (!S.crFiles) { S.crFiles = { files: [] }; crList(); } setTimeout(crDraw, 0);
+  const tab = CR_TABS.some(t => t[0] === S.crTab) ? S.crTab : "uniforme"; if (!S.crFiles) { S.crFiles = { files: [] }; crList(); } setTimeout(() => { crDraw(); crRealDraw(); }, 0);
   return `<section class="hero"><div>${hero("criador", "Desenhe o uniforme, troque a foto de um jogador e projete o estádio.")}</div></section>${groupTabs()}${S.crMsg ? `<div class="notice" role="status">${esc(S.crMsg)}</div>` : ""}<div class="ac-tabs" role="tablist">${CR_TABS.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? "on" : ""}" data-crb="tab" data-a="${k}">${vic(ic)}${l}</button>`).join("")}</div>${{ uniforme: crKits, rosto: crFaces, estadio: crStadiumTab, arquivos: crFilesTab }[tab]()}`;
 }
 function crClick(t) {
   const b = t.closest("[data-crb]"); if (!b) return false; const { crb, a } = b.dataset;
-  if (crb === "tab") { S.crTab = a; S.crMsg = ""; render(); } else if (crb === "k") { S.crK = a; render(); } else if (crb === "p") { crKit().p = a; crKeep(); render(); } else if (crb === "go") crKitGo(); else if (crb === "face") { S.crP = a; S.crImg = null; S.crZ = 100; S.crX = S.crY = 0; render(); }
+  if (crb === "tab") { S.crTab = a; S.crMsg = ""; render(); } else if (crb === "mode") { S.crM = a; render(); } else if (crb === "rgo") crRealGo(); else if (crb === "rback") { delete S.crD[S.status.club || "clube"]["r_" + (S.crK || "home")]; crKeep(); render(); } else if (crb === "k") { S.crK = a; render(); } else if (crb === "p") { crKit().p = a; crKeep(); render(); } else if (crb === "go") crKitGo(); else if (crb === "face") { S.crP = a; S.crImg = null; S.crZ = 100; S.crX = S.crY = 0; render(); }
   else if (crb === "fgo") document.getElementById("crCv").toBlob(async x => { const r = await crPost(`face/${S.crP}/x`, x); crSay(r.ok ? "Rosto gravado. No FM: Preferências → Interface → Recarregar aparência (ou feche e abra o jogo)." : `Não gravei: ${r.error}.`); crList(); }, "image/png");
   else if (crb === "del") { if (confirm("Tirar esta imagem do FM? O arquivo do Radar é apagado e volta a valer o do seu pacote.")) crPost(`del/${a}`).then(r => { S.crMsg = r.ok ? "Tirado do FM." : `Não tirei: ${r.error}.`; crList(); }); }
   else if (crb === "exp") { const u = URL.createObjectURL(new Blob([JSON.stringify({ radar: "estadio", v: 1, ...crStad() }, null, 1)], { type: "application/json" })), l = document.createElement("a"); l.href = u; l.download = `estadio-${fold(crStad().t || S.status.club || "radar").replace(/[^a-z0-9]+/g, "-")}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
@@ -88,7 +139,7 @@ function crClick(t) {
 const crStKeep = () => { try { localStorage.setItem("radar.crStad", JSON.stringify(S.crS)); } catch { } };
 document.addEventListener("change", e => {
   const t = e.target; if (!t.matches) return;
-  if (t.matches("[data-cr]")) { crKit()[t.dataset.cr] = t.value; crKeep(); render(); } else if (t.matches("[data-crs]")) { crStad()[t.dataset.crs] = ["r", "cov", "cn"].includes(t.dataset.crs) ? +t.value : t.value; crStKeep(); render(); } else if (t.matches("[data-crq]")) { S.crQ = t.value; render(); }
+  if (t.matches("[data-crr]")) { crKit(); const D = S.crD[S.status.club || "clube"], k = "r_" + (S.crK || "home"); D[k] = { ...(D[k] || {}), [t.dataset.crr]: t.value }; crKeep(); render(); } else if (t.matches("[data-cr]")) { crKit()[t.dataset.cr] = t.value; crKeep(); render(); } else if (t.matches("[data-crs]")) { crStad()[t.dataset.crs] = ["r", "cov", "cn"].includes(t.dataset.crs) ? +t.value : t.value; crStKeep(); render(); } else if (t.matches("[data-crq]")) { S.crQ = t.value; render(); }
   else if (t.matches("[data-crfile]") && t.files[0]) { const im = new Image(); im.onload = () => { S.crImg = im; render(); }; im.onerror = () => crSay("Não consegui abrir essa imagem."); im.src = URL.createObjectURL(t.files[0]); }
   else if (t.matches("[data-crimp]") && t.files[0]) t.files[0].text().then(x => { const j = JSON.parse(x), s = { ...CR_ST0 }, hex = v => /^#[0-9a-f]{6}$/i.test(v); if (j.radar !== "estadio") throw 0; for (const k of ["a", "b", "c"]) if (hex(j[k])) s[k] = j[k]; if (["ret", "arr", "oval"].includes(j.f)) s.f = j.f; if (["faixas", "xadrez"].includes(j.g)) s.g = j.g; s.r = acClamp(+j.r || 1, 1, 5) | 0; s.cov = acClamp(+j.cov || 0, 0, 2) | 0; s.cn = j.cn ? 1 : 0; s.t = String(j.t || "").slice(0, 18); S.crS = s; crStKeep(); crSay("Estádio importado."); }).catch(() => crSay("Esse arquivo não é um estádio do Radar."));
 });

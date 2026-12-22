@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **22/12/2026** · **v2.41.1** 👕 **O Criador parte da camisa real do clube.** Ele acha as três camisas no seu pacote de uniformes e troca só a cor do tecido: escudo, patrocínios e dobras ficam.
 - **22/12/2026** · **v2.41.0** 🌱 **Quatro telas novas.** **Academia**: Sub-10, Sub-12, Sub-14 e Sub-16 simulados no calendário do save, com treino, campeonato, captação, contratos e fila para a peneira. **Financeiro**: lê caixa, verbas, dívidas, patrocínios e estádio do FM, aponta os riscos e simula acordos. **Recomendados**: 21 jeitos de jogar, com carimbo A, B ou C em cada nome. **Criador**: uniformes, rostos e projeto de estádio. Feche e abra o FM para o Financeiro e o Criador funcionarem.
 - **18/12/2026** · **v2.40.9** 🗓️ **O treino do mês respeita os dias "Não disponível".** Em clube que não treina em tempo inteiro, o descanso fica nos dias que o FM fecha e os dias abertos são de treino, com as áreas táticas mais fracas primeiro. A véspera de jogo continua leve.
 - **17/12/2026** · **v2.40.8** ✍️ **Empréstimos também mostra quem assinar por um ano, com botão para abrir no FM.** Jogadores sem clube e com contrato acabando em até 60 dias, avaliados pelos atributos que o FM mostra. Cada sugestão tem "Abrir no FM", que leva direto à ficha do jogador.

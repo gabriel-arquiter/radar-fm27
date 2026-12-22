@@ -28,6 +28,41 @@ public static class Visual
             .Select(x => new { kind = x.m.Groups[1].Value, uid = x.m.Groups[2].Value, type = x.m.Groups[3].Value, at = File.GetLastWriteTime(x.f).ToString("dd/MM HH:mm") }).ToArray() };
     }
 
+    // ---------- As camisas de verdade, do pacote de uniformes que a pessoa instalou ----------
+    // A busca lê os config.xml da pasta kits uma vez por clube, fora da thread do FM: a primeira pode levar um minuto.
+    static readonly Dictionary<long, Dictionary<string, string>> real = new();
+    static readonly HashSet<long> looking = new();
+    public static object Base(string graphics, long uid)
+    {
+        lock (real)
+        {
+            if (real.TryGetValue(uid, out var k)) return new { state = "pronto", kits = k.Keys.ToArray() };
+            if (graphics != null && looking.Add(uid)) System.Threading.Tasks.Task.Run(() => Find(graphics, uid));
+            return new { state = graphics == null ? "pronto" : "procurando", kits = Array.Empty<string>() };
+        }
+    }
+    public static string RealFile(long uid, string type) { lock (real) return real.TryGetValue(uid, out var k) && k.TryGetValue(type, out var f) ? f : null; }
+    public static void Find(string graphics, long uid)
+    {
+        var got = new Dictionary<string, string>();
+        try
+        {
+            var root = Path.Combine(graphics, "kits"); var rx = new Regex("from=\"([^\"]+)\"\\s+to=\"graphics/pictures/team/" + uid + "/kits/(home|away|third)\"");
+            if (Directory.Exists(root))
+                foreach (var cfg in Directory.EnumerateFiles(root, "config.xml", SearchOption.AllDirectories))
+                {
+                    foreach (Match m in rx.Matches(File.ReadAllText(cfg)))
+                    {
+                        var f = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(cfg), m.Groups[1].Value + ".png"));
+                        if (f.StartsWith(Path.GetFullPath(graphics), StringComparison.OrdinalIgnoreCase) && File.Exists(f)) got.TryAdd(m.Groups[2].Value, f);
+                    }
+                    if (got.Count == 3) break;
+                }
+        }
+        catch { }
+        lock (real) { real[uid] = got; looking.Remove(uid); }
+    }
+
     // devolve "" se deu certo, ou o motivo
     public static string Save(string graphics, string kind, string uid, string type, byte[] png)
     {

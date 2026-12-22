@@ -108,8 +108,9 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read" || url == "/api/finance/read" || (url.StartsWith("/api/visual/") && url != "/api/visual/list")) && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read" || url == "/api/finance/read" || (url.StartsWith("/api/visual/") && url != "/api/visual/list" && !url.StartsWith("/api/visual/base/"))) && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
                 else if (url == "/api/visual/list") res = Json(Visual.List(Graphics));
+                else if (url.StartsWith("/api/visual/base/") && long.TryParse(url.Substring(17), out var kitClub)) res = Json(Visual.Base(Graphics, kitClub));
                 else if (url.StartsWith("/api/visual/")) res = VisualPost(first[0], url, head, stream, extra);
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
@@ -151,7 +152,8 @@ public class Server
 
     string ImageFile(string kind, long id) => Graphics == null ? null
         : kind == "face" ? Path.Combine(Graphics, "facepack", id + ".png")
-        : kind == "club" ? Path.Combine(Graphics, "logos", "Clubs", "Normal", id + "_club.png") : null;
+        : kind == "club" ? Path.Combine(Graphics, "logos", "Clubs", "Normal", id + "_club.png")
+        : kind.StartsWith("kit_") ? Visual.RealFile(id, kind.Substring(4)) : null;
 
     (string, string, byte[]) Overlay(string target, string head)
     {

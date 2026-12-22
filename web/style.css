@@ -1973,3 +1973,5 @@ main { padding-bottom: 84px; }
 .ac-split { align-items: stretch; } .ac-split.stk { align-items: start; } .ac-split.stk > :last-child { position: sticky; top: 84px; } .cr-g { align-items: stretch; } .cr-v { align-content: center; } .cr-st { max-height: 560px; } .cr-g.st > :first-child { display: grid; align-items: center; }
 .rc-c .ac-two { grid-template-columns: .7fr 1.25fr 1fr; } .rc-c .ac-two span { padding: 10px 12px; } .rc-c .ac-two b { font-size: 15px; white-space: nowrap; }
 .fin-grid .tip + .tip, .fin-grid .fn-form + .tip { margin-top: 12px; } .fin-grid .tip + .btn { margin-top: 14px; }
+
+.cr-ed { display: flex; gap: 28px; align-items: center; } .cr-ed p { margin: 0; } .cr-ed .cr-cs { margin: 0; flex: none; } .cr-v > .card-title { justify-self: start; }
