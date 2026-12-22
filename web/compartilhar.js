@@ -34,7 +34,7 @@ async function matchImage(m) {
   text("×", W / 2, y + 106, F(400, 56), "#9aa1ae", "center");
   text(`${m.awayScore ?? "–"}`, W / 2 + 72, y + 120, F(650, 120), "#141823", "center");
   y += 250;
-  const goals = s => ((m.sides[s] || {}).ev || []).filter(e => e.type === 0).map(e => `${e.time || ""} ${shortName(e.name)}`);
+  const goals = s => goalsOf(m.sides[s]).map(e => `${e.time || ""} ${shortName(e.name)}${goalTag(e)}`);
   const gH = goals("home"), gA = goals("away");
   for (let i = 0; i < Math.max(gH.length, gA.length); i++) {
     y += 36;

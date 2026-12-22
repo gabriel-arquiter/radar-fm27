@@ -18,7 +18,7 @@ function rvMemory(name) {
   const sum = k => rows.reduce((s, r) => s + r[k], 0);
   // quem marcou contra você (nome pelo time titular deles)
   const sc = new Map();
-  for (const r of rows) for (const e of (r.them.ev || []).filter(e => e.type === 0)) {
+  for (const r of rows) for (const e of goalsOf(r.them).filter(e => !e.og)) {
     const lu = (r.them.lu || []).find(x => x.uid === e.uid); const k = e.uid ?? (lu && lu.name); if (k == null) continue;
     const c = sc.get(k) || { name: lu ? lu.name : "?", n: 0 }; c.n++; if (lu) c.name = lu.name; sc.set(k, c);
   }

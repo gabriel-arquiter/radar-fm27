@@ -23,9 +23,22 @@ public static class Visual
 
     public static object List(string graphics)
     {
-        if (graphics == null || !Directory.Exists(Dir(graphics))) return new { files = Array.Empty<object>() };
+        var stadiums = Stadiums(); if (graphics == null || !Directory.Exists(Dir(graphics))) return new { files = Array.Empty<object>(), stadiums };
         return new { files = Directory.GetFiles(Dir(graphics), "*.png").Select(f => (f, m: Name.Match(Path.GetFileName(f)))).Where(x => x.m.Success)
-            .Select(x => new { kind = x.m.Groups[1].Value, uid = x.m.Groups[2].Value, type = x.m.Groups[3].Value, at = File.GetLastWriteTime(x.f).ToString("dd/MM HH:mm") }).ToArray() };
+            .Select(x => new { kind = x.m.Groups[1].Value, uid = x.m.Groups[2].Value, type = x.m.Groups[3].Value, at = File.GetLastWriteTime(x.f).ToString("dd/MM HH:mm") }).ToArray(), stadiums };
+    }
+    // pacotes de estádio 3D de outras pessoas que já estão no jogo (só conta, não mexe)
+    static object[] Stadiums()
+    {
+        var L = new List<object>();
+        try
+        {
+            var plugins = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BepInEx", "plugins");
+            void Add(string name, string dir, string pat) { var d = Path.Combine(plugins, dir); if (Directory.Exists(d)) L.Add(new { name, count = Directory.EnumerateFiles(d, pat, SearchOption.AllDirectories).Take(5000).Count() }); }
+            Add("Tao Stadiums", Path.Combine("TaoMods", "TaoStadiumMod", "estadios"), "*.json"); Add("CustomStadium", "CustomStadium", "*.bundle"); Add("StadiumInjection", "StadiumInjection", "*.bundle");
+        }
+        catch { }
+        return L.ToArray();
     }
 
     // ---------- As camisas de verdade, do pacote de uniformes que a pessoa instalou ----------

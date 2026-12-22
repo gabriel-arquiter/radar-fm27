@@ -180,9 +180,14 @@ function evIcons(codes) {
   return (codes || []).map(c => c === 4 ? `<i class="cd-y" title="Cartão amarelo"></i>` : c === 5 ? `<i class="cd-r" title="Cartão vermelho"></i>`
     : c === 6 ? `<i class="ev-in" title="Entrou">▲</i>` : c === 7 ? `<i class="ev-out" title="Saiu">▼</i>` : "").join("");
 }
+// Um item por gol daquele lado. O FM junta os gols do mesmo jogador numa linha só ("5', 42'") e marca pênalti ("pen") e gol contra ("a.g.") à parte.
+function goalsOf(sd) {
+  return ((sd || {}).ev || []).filter(e => e.type >= 0 && e.type <= 2).flatMap(e => String(e.time || "").replace(/a\.g\.|pen/g, "").split(",").map((t, i) => ({ ...e, time: t.trim(), pen: e.type === 2, og: e.type === 1, ...(i ? { name2: null, uid2: null } : {}) })));
+}
+const goalTag = g => g.og ? " (contra)" : g.pen ? " (pên.)" : "";
 function goalsList(m, side) {
-  const ev = (((m.sides || {})[side] || {}).ev || []).filter(e => e.type === 0);
-  return ev.map(e => `<span class="gl"><b>${esc(e.time || "")}</b> ${esc(shortName(e.name))}${e.name2 ? ` <small>(${esc(shortName(e.name2))})</small>` : ""}</span>`).join("");
+  const ev = goalsOf((m.sides || {})[side]);
+  return ev.map(e => `<span class="gl"><b>${esc(e.time || "")}</b> ${esc(shortName(e.name))}${goalTag(e)}${e.name2 ? ` <small>(${esc(shortName(e.name2))})</small>` : ""}</span>`).join("");
 }
 function cardsLine(m, side) {
   const lu = ((m.sides || {})[side] || {}).lu || [];
@@ -238,7 +243,7 @@ function matchInsights(m, mine, opp) {
     const as = subs.reduce((a, r) => a + r.rating, 0) / subs.length, at = starters.reduce((a, r) => a + r.rating, 0) / starters.length;
     I.push([as >= at - .1 ? "ok" : "warn", `Quem entrou: nota ${nf(as, 1)} (titulares ${nf(at, 1)})`, as >= at - .1 ? "As trocas mantiveram o nível." : "Quem entrou rendeu abaixo dos titulares."]);
   }
-  const goals = (M.ev || []).filter(e => e.type === 0 && e.name2);
+  const goals = goalsOf(M).filter(e => e.name2);
   if (goals.length) I.push(["ok", "Participação nos gols", goals.map(e => `${shortName(e.name)} (passe de ${shortName(e.name2)})`).join(", ") + "."]);
   return I;
 }
@@ -262,7 +267,7 @@ function ratingsCard(m, side, split) {
   const sq = new Map((S.squad || []).map(p => [p.uid, p]));
   const praise = lu.filter(r => r.rating >= 7.3).slice(0, 3), crit = lu.filter(r => r.rating < 6.5);
   const row = r => { const p = sq.get(r.uid) || { name: r.name, uid: r.uid }; const c = r.rating >= 7.3 ? "var(--green)" : r.rating >= 6.8 ? "var(--lime)" : r.rating >= 6.5 ? "var(--amber)" : "var(--red)";
-    return `<${p.idx != null ? `button data-open="${p.idx}"` : "div"} class="rt-r">${face(p, "sm")}<span class="rt-n">${esc(r.name)}${evIcons(r.ev)}${((m.sides[side].ev || []).filter(e => e.type === 0 && e.uid === r.uid)).map(() => `<i class="ev-g" title="Gol">●</i>`).join("")}</span>
+    return `<${p.idx != null ? `button data-open="${p.idx}"` : "div"} class="rt-r">${face(p, "sm")}<span class="rt-n">${esc(r.name)}${evIcons(r.ev)}${goalsOf(m.sides[side]).filter(e => !e.og && e.uid === r.uid).map(() => `<i class="ev-g" title="Gol">●</i>`).join("")}</span>
       <span class="lvbar"><i style="width:${Math.max(4, (r.rating - 5) / 4 * 100).toFixed(0)}%;background:${c}"></i></span><b>${r.rating.toFixed(1).replace(".", ",")}</b></${p.idx != null ? "button" : "div"}>`; };
   return `<div class="card-plain${split ? " xgr-card" : ""}"><h2 class="card-title">Notas</h2>
     <div class="rt">${lu.map(row).join("")}${nr.map(r => { const p = (S.squad || []).find(q => q.uid === r.uid) || { name: r.name, uid: r.uid };
@@ -280,7 +285,7 @@ function rtTips(m, praise, crit) {
 function ratingsOf(uid) {
   return (S.matches || []).filter(m => m.sides && m.mine).map(m => {
     const r = ((m.sides[m.mine] || {}).lu || []).find(x => x.uid === uid);
-    return r && r.rating != null ? { day: m.day, opp: m.mine === "home" ? m.away : m.home, comp: m.comp, rating: r.rating, ev: r.ev || [], goals: ((m.sides[m.mine].ev || []).filter(e => e.type === 0 && e.uid === uid)).length } : null;
+    return r && r.rating != null ? { day: m.day, opp: m.mine === "home" ? m.away : m.home, comp: m.comp, rating: r.rating, ev: r.ev || [], goals: goalsOf(m.sides[m.mine]).filter(e => !e.og && e.uid === uid).length } : null;
   }).filter(Boolean).sort((a, b) => (a.day || "") < (b.day || "") ? -1 : 1);
 }
 const rt1 = v => v == null ? "–" : v.toFixed(1).replace(".", ",");
@@ -307,8 +312,8 @@ function seasonView(all) {
     if (r.rating == null) continue;
     const t = per.get(r.uid) || { uid: r.uid, name: r.name, list: [], goals: 0, ass: 0, starts: 0 };
     t.list.push(r.rating); if (!(r.ev || []).includes(6)) t.starts++;
-    t.goals += (m.sides[m.mine].ev || []).filter(e => e.type === 0 && e.uid === r.uid).length;
-    t.ass += (m.sides[m.mine].ev || []).filter(e => e.type === 0 && e.uid2 === r.uid).length;
+    t.goals += goalsOf(m.sides[m.mine]).filter(e => !e.og && e.uid === r.uid).length;
+    t.ass += goalsOf(m.sides[m.mine]).filter(e => e.uid2 === r.uid).length;
     per.set(r.uid, t);
   }
   // xG feito e sofrido por jogo

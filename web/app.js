@@ -66,6 +66,7 @@ const PAGES = {
   academia: { thin: "Radar", bold: "Academia" },
   financeiro: { thin: "Dinheiro do", bold: "clube" },
   criador: { thin: "Radar", bold: "Criador" },
+  jornal: { thin: "Jornal do", bold: "clube" },
   recomendados: { thin: "Quem", bold: "contratar" },
   minutagem: { thin: "Rodízio e", bold: "minutagem" },
   partidas: { thin: "Análise das", bold: "partidas" },
@@ -606,6 +607,7 @@ function render() {
     else if (S.page === "mercado") html = pageMarket();
     else if (S.page === "minutagem") html = pageMinutes();
     else if (S.page === "financas") html = pageMoney();
+    else if (S.page === "jornal") html = pageJournal();
     else if (S.page === "recomendados") html = pageRecs();
     else if (S.page === "academia") html = pageAcademy();
     else if (S.page === "financeiro") html = pageFinance();
@@ -1131,7 +1133,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (acClick(t) || rcClick(t) || fnClick(t) || crClick(t) || tmClick(t) || indClick(t) || olClick(t) || lnClick(t) || mtFixClick(t)) return;
+    if (acClick(t) || jnClick(t) || rcClick(t) || fnClick(t) || crClick(t) || tmClick(t) || indClick(t) || olClick(t) || lnClick(t) || mtFixClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvview]")) { localStorage.setItem(LV_VIEW, t.closest("[data-lvview]").dataset.lvview); render(); return; }

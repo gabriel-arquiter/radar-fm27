@@ -161,7 +161,7 @@ function postMatch(m) {
   // troca só conta para quem começou o jogo (se o titular do plano ficou fora, a troca não se aplica)
   const subsAppl = P.subs.filter(x => startedU.has(x.out) && !startedU.has(x.in));
   const subsDone = subsAppl.filter(x => off.some(r => r.uid === x.out) && cameOn.some(r => r.uid === x.in));
-  const tl = them.lu || [], goals = (them.ev || []).filter(e => e.type === 0);
+  const tl = them.lu || [], goals = goalsOf(them).filter(e => !e.og);
   const thr = P.threats.map(t => {
     const r = tl.find(x => x.uid === t.uid), g = goals.filter(e => e.uid === t.uid).length, a = goals.filter(e => e.uid2 === t.uid).length;
     const v = !r ? ["Não jogou", ""] : g || a ? ["Fez estrago", "bad"] : r.rating != null && r.rating >= 7.2 ? ["Jogou bem", "warn"] : ["Neutralizado", "good"];

@@ -6,7 +6,7 @@
 const NAV_GROUPS = {
   proximo: { label: "Próximo jogo", tabs: [["proximo", "Resumo"], ["adversario", "Adversário"], ["condicao", "Condição"], ["minutagem", "Rodízio"]] },
   elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["base", "Base"], ["academia", "Academia"], ["financeiro", "Financeiro"], ["financas", "Folha e contratos"], ["criador", "Criador"]] },
-  analise: { label: "Análise", tabs: [["partidas", "Partidas"], ["liga", "Liga"], ["datahub", "Data Hub"]] },
+  analise: { label: "Análise", tabs: [["partidas", "Partidas"], ["jornal", "Jornal"], ["liga", "Liga"], ["datahub", "Data Hub"]] },
 };
 const groupOfPage = page => Object.keys(NAV_GROUPS).find(k => NAV_GROUPS[k].tabs.some(t => t[0] === page)) || null;
 function groupTabs(page = S.page) {
