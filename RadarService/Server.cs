@@ -92,7 +92,7 @@ public class Server
             {
                 var stream = client.GetStream();
                 stream.ReadTimeout = 5000;
-                var head = ReadHead(stream);
+                var head = ReadHead(stream, out var extra);
                 if (head == null) return;
                 var first = head.Split("\r\n")[0].Split(' ');
                 if (first.Length < 2) return;
@@ -108,7 +108,9 @@ public class Server
                         : ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("origem não permitida"));
                 }
                 // ação que mexe no jogo: só da própria página (cabeçalho que outro site não consegue mandar sem permissão)
-                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read") && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if ((url.StartsWith("/api/train/apply/") || url == "/api/train/read" || url == "/api/train/stop" || url.StartsWith("/api/train/indiv/") || url.StartsWith("/api/fm/open/") || url.StartsWith("/api/claim/") || url == "/api/tactic/read" || url == "/api/finance/read" || (url.StartsWith("/api/visual/") && url != "/api/visual/list")) && Header(head, "X-Radar") != "1") res = ("403 Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("não permitido"));
+                else if (url == "/api/visual/list") res = Json(Visual.List(Graphics));
+                else if (url.StartsWith("/api/visual/")) res = VisualPost(first[0], url, head, stream, extra);
                 else if (url.StartsWith("/api/kv/")) res = Kv(first[1], head);
                 // aviso da partida na tela do FM: /api/overlay/<tom>/<título>/<texto> (só da própria página)
                 else if (url.StartsWith("/api/overlay/")) res = Overlay(first[1], head);
@@ -165,8 +167,31 @@ public class Server
         return Json(new { ok, state = RadarOverlay.State });
     }
 
-    static string ReadHead(NetworkStream s)
+    // /api/visual/<kit|tex|face>/<uid>/<tipo> com a imagem PNG no corpo; /api/visual/del/<espécie>/<uid>/<tipo>
+    (string, string, byte[]) VisualPost(string method, string url, string head, NetworkStream s, byte[] extra)
     {
+        var bad = ("400 Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("pedido inválido"));
+        var p = url.Split('/');   // "", "api", "visual", ...
+        if (method != "POST") return bad;
+        try
+        {
+            string why;
+            if (p.Length == 7 && p[3] == "del") why = Visual.Delete(Graphics, p[4], p[5], p[6]);
+            else if (p.Length == 6 && int.TryParse(Header(head, "Content-Length"), out var n) && n > 0 && n <= 6 * 1024 * 1024 && extra.Length <= n)
+            {
+                var body = new byte[n]; Array.Copy(extra, body, extra.Length); int at = extra.Length;
+                while (at < n) { int r = s.Read(body, at, n - at); if (r <= 0) break; at += r; }
+                why = at < n ? "a imagem não chegou inteira" : Visual.Save(Graphics, p[3], p[4], p[5], body);
+            }
+            else return bad;
+            return Json(new { ok = why == "", error = why });
+        }
+        catch (Exception e) { return Json(new { ok = false, error = e.Message }); }
+    }
+
+    static string ReadHead(NetworkStream s, out byte[] extra)
+    {
+        extra = Array.Empty<byte>();
         var buf = new byte[8192]; int n = 0;
         while (n < buf.Length)
         {
@@ -174,7 +199,8 @@ public class Server
             if (r <= 0) break;
             n += r;
             var str = Encoding.ASCII.GetString(buf, 0, n);
-            if (str.Contains("\r\n\r\n")) return str;
+            int end = str.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            if (end >= 0) { extra = buf.AsSpan(end + 4, n - end - 4).ToArray(); return str.Substring(0, end + 4); }
         }
         return n > 0 ? Encoding.ASCII.GetString(buf, 0, n) : null;
     }
@@ -324,6 +350,9 @@ public class Server
             for (int k = 0; k < ids.Count; k += 100) { var part = ids.Skip(k).Take(100).ToList(); engine.LoanQueue.Enqueue(part); engine.LoanPending += part.Count; }
             return Json(new { ok = true, queued = ids.Count });
         }
+        // finanças: /api/finance = última leitura (do disco, com o FM fechado); /api/finance/read = lê agora, só leitura, a pedido da página
+        if (url == "/api/finance") return ("200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Finance.Json(engine.HumanClub, engine.HumanName)));
+        if (url == "/api/finance/read") { Finance.Requested = true; return Json(new { ok = true }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
         if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))

@@ -154,6 +154,7 @@ public class Engine
         Live ??= new LiveReader(fm);
         try { Live.Tick(); } catch { }
         OpenPerson.Tick(fm, Live?.Result is { } opl && opl.TryGetValue("live", out var opv) && opv is true);
+        Finance.Tick(fm, Live?.Result is { } fnl && fnl.TryGetValue("live", out var fnv) && fnv is true, HumanClub, HumanName, GameDate);
         IndivTrain.Tick(fm, Live?.Result is { } inl && inl.TryGetValue("live", out var inv) && inv is true);
         { var was = TrainApply.State; TrainApply.Tick(fm, Live?.Result is { } tnl && tnl.TryGetValue("live", out var tnv) && tnv is true); if (was == "aplicando" && TrainApply.State != "aplicando") SquadRequested = true; }
         if (UiScanRequested != null) { var f = UiScanRequested; UiScanRequested = null; UiScanResult = UiScan.Dump(f); }

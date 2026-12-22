@@ -63,6 +63,10 @@ const PAGES = {
   condicao: { thin: "Condição e", bold: "carga" },
   evolucao: { thin: "Evolução do", bold: "elenco" },
   base: { thin: "Base e", bold: "jovens", lead: () => "Sub-20 e quem tem até 23 anos no principal: onde cada um vai estar em 6 e 12 meses e o que fazer com ele agora." },
+  academia: { thin: "Radar", bold: "Academia" },
+  financeiro: { thin: "Dinheiro do", bold: "clube" },
+  criador: { thin: "Radar", bold: "Criador" },
+  recomendados: { thin: "Quem", bold: "contratar" },
   minutagem: { thin: "Rodízio e", bold: "minutagem" },
   partidas: { thin: "Análise das", bold: "partidas" },
   aovivo: { thin: "Jogo", bold: "ao vivo" },
@@ -76,7 +80,7 @@ const PAGES = {
   decisoes: { thin: "Decisões do", bold: "elenco" },
   datahub: { thin: "Data", bold: "Hub" },
 };
-const MB_TABS = [["mercado", "Plano de mercado"], ["emprestimos", "Empréstimos"], ["olheiro", "Olheiro"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
+const MB_TABS = [["mercado", "Plano de mercado"], ["recomendados", "Recomendados"], ["emprestimos", "Empréstimos"], ["olheiro", "Olheiro"], ["moneyball", "Ranking"], ["contratos", "Fim de contrato"], ["jovens", "Jovens"], ["observados", "Observados"]];
 
 // ---------- Utilidades ----------
 const $ = id => document.getElementById(id);
@@ -602,6 +606,10 @@ function render() {
     else if (S.page === "mercado") html = pageMarket();
     else if (S.page === "minutagem") html = pageMinutes();
     else if (S.page === "financas") html = pageMoney();
+    else if (S.page === "recomendados") html = pageRecs();
+    else if (S.page === "academia") html = pageAcademy();
+    else if (S.page === "financeiro") html = pageFinance();
+    else if (S.page === "criador") html = pageCreator();
     else if (S.page === "decisoes") html = pageDecisions();
     else if (S.page === "datahub") html = pageHub();
     else if (S.page === "olheiro") html = pageScout();
@@ -1123,7 +1131,7 @@ function init() {
     const msc = t.closest("[data-mt-scope]"); if (msc) { mtState().scope = msc.dataset.mtScope; render(); return; }
     const shb = t.closest("[data-share]"); if (shb) { const sp = shareSpec(shb.dataset.share); if (sp && sp.custom) sp.custom(); else if (sp) shareImage(sp.spec, sp.name); return; }
     const ph = t.closest("[data-phase]"); if (ph) { switchPhase(ph.dataset.phase); return; }
-    if (tmClick(t) || indClick(t) || olClick(t) || lnClick(t) || mtFixClick(t)) return;
+    if (acClick(t) || rcClick(t) || fnClick(t) || crClick(t) || tmClick(t) || indClick(t) || olClick(t) || lnClick(t) || mtFixClick(t)) return;
     if (t.closest("[data-train-undo]")) { if (confirm(`Voltar ${S.trainUndo.length} sessões para o que estavam antes?${tmAutoOn() ? " O Automático fica desligado." : ""}`)) tmUndo(); return; }
     if (t.closest("[data-tactic-read]")) { readTactic(); return; }
     if (t.closest("[data-lvview]")) { localStorage.setItem(LV_VIEW, t.closest("[data-lvview]").dataset.lvview); render(); return; }

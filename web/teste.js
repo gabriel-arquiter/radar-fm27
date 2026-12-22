@@ -5,16 +5,27 @@
 // Uso: abrir http://127.0.0.1:8765/?selftest=1 — o resultado sai em <pre id="selftest"> (installer/teste_web.py lê).
 
 const ST_PAGES = ["inicio", "proximo", "adversario", "condicao", "minutagem", "aovivo", "painel", "elenco", "decisoes", "evolucao", "base",
-  "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub", "emprestimos"];
-const ST_KEYS = ["matches", "scoreFix", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "loanRows", "loanMoney", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc"];
+  "financas", "treino", "mercado", "olheiro", "liga", "moneyball", "contratos", "jovens", "observados", "partidas", "datahub", "emprestimos", "recomendados", "academia", "financeiro", "criador"];
+const ST_KEYS = ["matches", "scoreFix", "league", "oppRaw", "opp", "status", "hist", "players", "byIdx", "squad", "youth", "youthNote", "tactic", "live", "loadedAt", "trainCal", "loanRows", "loanMoney", "page", "_idx", "_divs", "_vlFair", "_calib", "_mc", "acMem", "acTab", "acCat", "acKid", "_ac", "fin", "fnMem", "fnAt", "fnTab", "crTab"];
 const ST_ASK = ["qual o maior problema do elenco", "quem contratar para a posição mais fraca", "quero um ponta direita rápido que faça gols", "mais barato", "mais jovem", "outro", "como ganhar o próximo jogo", "quem deles é perigoso", "onde atacar", "qual a chance de vitória", "quem escalar", "qual a melhor formação", "quem está cansado", "como foi o último jogo", "como o time está jogando", "quem eu devo renovar", "quem eu devo vender",
   "quais as promessas da base", "quem merece jogar", "como está a folha", "como está o treino", "o que falta fazer", "quem é o artilheiro do time", "quem está em má fase", "qual jogador evoluiu mais", "quem bate pênalti", "como está a tabela", "como está o jogo", "quem eu troco agora", "me dá um resumo", "compara meu time com o deles", "que tom usar na preleção", "como está a sequência de jogos", "quem precisa de minutos", "monta um time só com jovens", "monta o time reserva", "qual a média de idade do time", "quem pode valorizar", "quem estou observando", "quais são meus lembretes", "o que você sabe fazer", "você acertou as previsões", "é, como é que tá o time?", "tá, mas como que a gente está na colocação do campeonato", "como o adversário vai se portar", "quem deles tá machucado", "quem jogou mal no último jogo", "como tá a defesa", "por que o time não faz gol", "como tá o meio campo", "qual foi nossa maior vitória", "quem vai pro gol", "quem fica no banco", "qual é o meu orçamento", "quem tá ganhando muito e não joga", "por que a gente perdeu", "desempenho da equipe"];
 // texto que nunca pode aparecer na tela (sem \b: no textContent os elementos ficam colados, como em "3NaN")
 const ST_BAD = /NaN|undefined|(?<!\p{L})null(?!\p{L})|\[object Object\]|Infinity/u;
 
+// Academia fundada há N dias e um clube com contas, para as telas novas não dependerem do save de quem testa
+function stAcademy(days) { const d = new Date(gameDay()); d.setDate(d.getDate() - days); S.acMem = { inicio: { v: 1, seed: "teste", d0: isoDay(d), club: S.status.club, clubUid: 0, nat: "Brasil", niv: { tre: 2, est: 2, rec: 3 }, verba: 300000, div: Array.from({ length: 11 }, (_, i) => [0, `Clube ${i + 1}`]) } }; S._ac = null; S.acKid = null; }
+function stFinance(i) {
+  const n = i % 2 ? -1 : 1, b = [["Bilheteria", 90000], ["Patrocínio", 60000], ["Salários", 40000]].map(([Name, PropertyValue]) => ({ Name, PropertyValue }));
+  S.fnAt = 1; S.fnMem = { reserva: 1000, c20270101: [1, 2, 3], ["a1"]: { d: "2027-01-10", t: "Banco", cred: "banco", total: 50000, down: 10000, n: 24, rate: 1.5, comp: 1, days: 5 }, a2: { d: "2027-01-10", t: "Banco", cred: "clube", total: 50000, down: 100, n: 48, rate: .1, comp: 0, days: 7 }, p0: 9000 };
+  S.fin = { date: S.status.gameDate, v: { OverallBalance: 200000 * n, TotalIncomeLastMonth: 30000, TotalExpenditureLastMonth: 52000, TotalIncomeThisSeason: 250000, TotalExpenditureThisSeason: 270000, WageBudget: 6000, CurrentWageSpending: 5200, TransferBudget: 20000, TransferDebt: 90000, TotalDebt: 50000, FinancialStatus: "Seguro", "Stadium.Name": "Estádio", "Stadium.Capacity": 15000, AverageAttendance: 4200, MatchTicketPrice: 5, "TrainingFacilityRating.Rating": 9, ContextContractWeeklyWage: 300 },
+    lists: { debts: [{ Title: "Empréstimo bancário", OriginalDebt: 80000, RemainingDebt: 50000, PayablePerMonth: 2000, Interest: 5, EndDate: "1/6/2030" }], sponsors: [{ Name: "Camisa", SponsorshipValuePerSeason: 40000, EndDate: "30/6/2027" }], inSeason: b, outSeason: b } };
+}
 function stScenarios() {
   return [
     ["dados reais", () => { }],
+    ...AC_TABS.map(([k], i) => [`Academia, ${k}`, () => { stAcademy(i % 2 ? 900 : 80); S.acTab = k; S.acCat = i % 2 ? 18 : 12; }]),
+    ...FN_TABS.map(([k], i) => [`Financeiro, ${k}`, () => { stFinance(i); S.fnTab = k; S.crTab = CR_TABS[i % CR_TABS.length][0]; }]),
+    ["Financeiro sem dados", () => { S.fin = { date: "1/1/2028", v: {}, lists: {} }; S.fnMem = {}; S.fnAt = 1; S.fnTab = "resumo"; }],
     ["sem partidas", () => { S.matches = []; }],
     ["placares corrigidos", () => { S.scoreFix = {}; for (const i of [0, 1, 3]) { const m = (S.matchesRaw || [])[i]; if (m) S.scoreFix[m.day] = { h: 0, a: +m.awayScore + 1 }; } S.matches = cleanMatches(S.matchesRaw || []); }],
     ["sem liga", () => { S.league = null; }],
@@ -38,12 +49,13 @@ function stScenarios() {
 }
 
 async function radarSelfTest() {
+  let nSc = 0;
   const keep = {}; for (const k of ST_KEYS) keep[k] = S[k];
   const fails = RADAR_ERR.map(e => ({ cen: "carga", tela: "-", erro: "erro ao carregar a página: " + e })), jsErr = [];
   // nada é gravado durante o teste
   const setItem = Storage.prototype.setItem, fetch0 = window.fetch;
   Storage.prototype.setItem = function () { };
-  window.fetch = (u, o) => /\/set\/|\/api\/(train|tactic\/read|scan|apply|overlay)/.test(String(u)) ? Promise.reject(new Error("bloqueado no teste")) : fetch0(u, o);
+  window.fetch = (u, o) => /\/set\/|\/api\/(train|tactic\/read|scan|apply|overlay|finance\/read|visual)/.test(String(u)) ? Promise.reject(new Error("bloqueado no teste")) : fetch0(u, o);
   const onErr = e => jsErr.push(String(e.message || e.reason || e));
   window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
   const cErr = console.error; console.error = (...a) => { jsErr.push(a.map(x => x && x.message ? x.message : String(x)).join(" ")); };
@@ -52,7 +64,10 @@ async function radarSelfTest() {
     // toda tela com título precisa estar na lista do teste (a de empréstimos ficou de fora e quebrou sem ninguém ver)
     for (const k of Object.keys(PAGES)) if (!ST_PAGES.includes(k)) fails.push({ cen: "controle", tela: k, erro: "a tela não está na lista do teste" });
     await lnLoad(); keep.loanRows = S.loanRows; keep.loanMoney = S.loanMoney;
-    for (const [name, mut] of stScenarios()) {
+    // ?parte=1/3 roda só um terço dos cenários: o teste_web.py abre as partes ao mesmo tempo
+    const pt = /^(\d+)\/(\d+)$/.exec(new URLSearchParams(location.search).get("parte") || "1/1") || [0, 1, 1], SC = stScenarios().filter((_, i) => i % +pt[2] === +pt[1] - 1);
+    nSc = SC.length;
+    for (const [name, mut] of SC) {
       for (const k of ST_KEYS) S[k] = keep[k];
       scoreCache.clear(); if (typeof teamCache !== "undefined") teamCache.clear();
       try { mut(); } catch (e) { fails.push({ cen: name, tela: "-", erro: "preparar o cenário: " + e.message }); continue; }
@@ -91,7 +106,7 @@ async function radarSelfTest() {
     window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr);
     render();
   }
-  return { ok: !fails.length, telas: n, cenarios: stScenarios().length, controles: 2, falhas: fails.slice(0, 40), total: fails.length, versao: S.status.version || "" };
+  return { ok: !fails.length, telas: n, cenarios: nSc, controles: 2, falhas: fails.slice(0, 40), total: fails.length, versao: S.status.version || "" };
 }
 
 // ?selftest=1: espera os dados chegarem e escreve o resultado na página

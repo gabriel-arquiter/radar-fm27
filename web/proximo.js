@@ -5,7 +5,7 @@
 // Grupos de abas: cada item do menu é um momento do jogo
 const NAV_GROUPS = {
   proximo: { label: "Próximo jogo", tabs: [["proximo", "Resumo"], ["adversario", "Adversário"], ["condicao", "Condição"], ["minutagem", "Rodízio"]] },
-  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["base", "Base"], ["financas", "Folha e contratos"]] },
+  elenco: { label: "Time", tabs: [["elenco", "Tática e time ideal"], ["decisoes", "Decisões"], ["evolucao", "Evolução"], ["base", "Base"], ["academia", "Academia"], ["financeiro", "Financeiro"], ["financas", "Folha e contratos"], ["criador", "Criador"]] },
   analise: { label: "Análise", tabs: [["partidas", "Partidas"], ["liga", "Liga"], ["datahub", "Data Hub"]] },
 };
 const groupOfPage = page => Object.keys(NAV_GROUPS).find(k => NAV_GROUPS[k].tabs.some(t => t[0] === page)) || null;
