@@ -34,7 +34,7 @@ public static class Visual
         try
         {
             var plugins = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BepInEx", "plugins");
-            void Add(string name, string dir, string pat) { var d = Path.Combine(plugins, dir); if (Directory.Exists(d)) L.Add(new { name, count = Directory.EnumerateFiles(d, pat, SearchOption.AllDirectories).Take(5000).Count() }); }
+            void Add(string name, string dir, string pat) { var d = Path.Combine(plugins, dir); if (Directory.Exists(d)) L.Add(new { name, count = Directory.EnumerateFiles(d, pat, SearchOption.AllDirectories).Count(f => !f.EndsWith("_assentos.json", StringComparison.OrdinalIgnoreCase)) }); }
             Add("Tao Stadiums", Path.Combine("TaoMods", "TaoStadiumMod", "estadios"), "*.json"); Add("CustomStadium", "CustomStadium", "*.bundle"); Add("StadiumInjection", "StadiumInjection", "*.bundle");
         }
         catch { }
