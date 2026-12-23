@@ -33,6 +33,7 @@ Lê o seu save ao vivo e transforma os dados do jogo em decisões: quem escalar,
 
 ## 📰 Novidades
 
+- **23/12/2026** · **v2.43.4** 🔗 **O Financeiro se liga ao FM sozinho.** Basta abrir a tela: o Radar lê as contas, acha o seu clube e repete a cada dia do save. O clique e a confirmação ficam só para gravar dinheiro no jogo.
 - **23/12/2026** · **v2.43.3** 🔧 **A atualização automática acha a pasta do jogo sozinha.** Se a anotação feita na instalação faltar, o Radar procura o FM aberto e as bibliotecas do Steam, em vez de desistir da atualização.
 - **23/12/2026** · **v2.43.2** 💾 **O Financeiro grava dinheiro no FM.** O que você negocia ou move no Radar pode ir para o jogo: saldo do clube, verba de transferências e teto da folha. Você clica e confirma; o Radar copia o último save, grava e confere. Provado salvando, fechando e reabrindo o FM. Salve o jogo depois para manter. A tela do FM pode mostrar o número antigo por um tempo.
 - **23/12/2026** · **v2.43.1** 💾 **O Financeiro não se perde mais depois de gravar.** A tela do FM demora a mostrar o valor novo; agora o Radar lê o número direto da ficha do clube e avisa quando a tela do jogo está atrasada. A gravação continua desligada até a prova de salvar e reabrir.

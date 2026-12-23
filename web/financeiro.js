@@ -21,20 +21,33 @@ async function fnLoad() {
   if (S._fnLd || !(S.status || {}).club && !S.fin) return; S._fnLd = 1;
   const [r, a] = await Promise.all([getJson("/api/finance").catch(e => ({ err: String(e.message) })), getJson("/api/kv/acordos").catch(() => S.fnMem || {})]); S._fnLd = 0;
   fnFresh(r); S.fnOld = r.err === "404"; S.fnState = r.state || ""; S.fnErr = r.error || ""; S.fin = r.data || null; S.fnPen = r.pen || null; S.fnHist = r.months || []; S.fnMem = a || {}; S.fnAt = 1;
-  if (S.page === "financeiro" || S.page === "academia") render();
+  if (S.page === "financeiro" || S.page === "academia") render(); fnAuto();
 }
-async function fnRead() {
+// liga ao FM sozinho: com o Financeiro aberto, lê as contas quando o dia do save muda ou quando a ficha do clube ainda não foi achada
+const fnOn = W => !!W && (W.on != null ? W.on : W.found != null);
+const fnTyping = () => S.fnDr || S._fnPd || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+async function fnAuto() {
+  const st = S.status || {}, off = () => S.page !== "financeiro" || S._fnAu || S.fnState === "lendo" || !st.club || !st.gameDate || st.live || /selftest/.test(location.search);
+  if (off() || /procurando|completando|estat|lendo a base/i.test(st.phase || "")) return;
+  const q = await getJson("/api/finance").catch(() => null); if (!q || off() || q.state === "lendo") return;
+  const W = q.pen || {}, was = JSON.stringify(S.fnPen), old = !q.data || q.data.date !== st.gameDate, lost = fnOn(W) && !W.found && !W.busy; S.fnPen = q.pen || null;
+  if (!old && !lost) { S.fnTry = null; if (JSON.stringify(S.fnPen) !== was && !fnTyping()) render(); return; }
+  const T = S.fnTry && S.fnTry.d === st.gameDate ? S.fnTry : S.fnTry = { d: st.gameDate, n: 0, t: 0 }; if (T.n >= 3 || Date.now() - T.t < 20000) return;
+  T.n++; T.t = Date.now(); S._fnAu = 1; try { await fnRead(true); } finally { S._fnAu = 0; } if (!fnTyping() && S.page === "financeiro") render();
+}
+setInterval(fnAuto, 8000); document.addEventListener("pointerdown", () => S._fnPd = 1, true); for (const e of ["pointerup", "pointercancel"]) document.addEventListener(e, () => S._fnPd = 0, true);
+async function fnRead(quiet) {
   const r = await fetch("/api/finance/read", { headers: { "X-Radar": "1" } }).then(x => x.json()).catch(() => null);
-  if (!r || !r.ok) { S.fnErr = "o Radar não respondeu. Confira se o FM está aberto com o save carregado"; render(); return; }
-  S.fnState = "lendo"; S.fnErr = ""; render();
+  if (quiet && (!r || !r.ok)) return; if (!r || !r.ok) { S.fnErr = "o Radar não respondeu. Confira se o FM está aberto com o save carregado"; render(); return; }
+  if (!quiet) { S.fnState = "lendo"; S.fnErr = ""; render(); }
   for (let i = 0; i < 20; i++) {
     await new Promise(z => setTimeout(z, 700)); const q = await getJson("/api/finance").catch(() => null); if (!q || q.state === "lendo" || (q.state === "parado" && i < 6)) continue;
-    S.fnState = q.state; S.fnErr = q.error || ""; if (q.data) { fnFresh(q); S.fin = q.data; S.fnPen = q.pen || null; if (q.state === "pronto") { fnSnap(); fnMonths(); } } break;
+    S.fnState = q.state; S.fnErr = quiet && S.fin ? "" : q.error || ""; if (q.data) { fnFresh(q); S.fin = q.data; S.fnPen = q.pen || null; if (q.state === "pronto") { fnSnap(); fnMonths(); } } break;
   }
-  if (S.fnState === "lendo") { S.fnState = "erro"; S.fnErr = "o FM demorou demais para responder"; } render();
+  if (S.fnState === "lendo") { S.fnState = "erro"; S.fnErr = "o FM demorou demais para responder"; } if (!quiet) render();
 }
 // os meses fechados chegam alguns segundos depois, de outra parte do FM
-async function fnMonths() { for (let i = 0; i < 40; i++) { const q = await getJson("/api/finance").catch(() => null); if (q && !(q.pen || {}).busy) { S.fnPen = q.pen || null; S.fnHist = q.months || []; if (S.page === "financeiro" && !S.fnDr) render(); return; } await new Promise(z => setTimeout(z, 1500)); } }
+async function fnMonths() { for (let i = 0; i < 40; i++) { const q = await getJson("/api/finance").catch(() => null); if (q && !(q.pen || {}).busy) { S.fnPen = q.pen || null; S.fnHist = q.months || []; if (S.page === "financeiro" && !fnTyping()) render(); return; } await new Promise(z => setTimeout(z, 1500)); } }
 const FN_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 function fnHist() {   // [{ m: "2029-08", bal, net, inc, out }], do mais antigo ao mais novo
   const H = S.fnHist || [], d = fnDate((S.fin || {}).date) || acToday(), r = moneyCfg().rate; return H.map((h, i) => ({ m: fnMonth(d.slice(0, 8) + "01", i - H.length).slice(0, 7), bal: h[0] * r, net: h[1] * r, inc: h[2] * r, out: h[3] * r }));
@@ -282,12 +295,13 @@ function fnMove() {
       <div class="chips">${fnBtn("move", "Mover", `data-v="${v}"`, "primary", noAc ? "Funde a Academia primeiro" : v <= 0 ? "Não há saldo para mover" : "")}</div>${noAc ? `<p class="note"><a href="#academia">Abra a Academia</a> para mandar dinheiro à base.</p>` : ""}</div></div>${fnQueue(true)}`;
 }
 // o que ainda não está no FM: saldo combinado e tetos pedidos
+const fnTrying = W => W.busy || !!S._fnAu || !W.why && !(S.fnTry && S.fnTry.n >= 3);
 function fnQueue(show) {
   const D = fnData(), q = (S.fnMem || {}).fila || {}, p = Math.round(fnPend()), W = S.fnPen || {}, R = []; if (D.cash == null) return "";
   if (Math.abs(p) >= 1) R.push(["balance", "Saldo do clube", D.cash, D.cash + p]); if (q.transfer != null && Math.abs(q.transfer - D.transfer) >= 1) R.push(["transfer", "Verba de transferências", D.transfer, q.transfer]); if (q.wage != null && Math.abs(q.wage - D.wageW * 52 / 12) >= 1) R.push(["wage", "Teto da folha, por mês", D.wageW * 52 / 12, q.wage]);
   const lag = S.fnLag ? `<p class="note ac-foot">Gravado no FM. A tela do jogo pode mostrar o número antigo até ele atualizar. Salve o jogo para manter.</p>` : "";
   if (!R.length) return lag || (show ? `<p class="note ac-foot">O FM e o Radar estão com os mesmos números.</p>` : "");
-  return `<div class="card-plain ac-gap fn-q"><div class="xi-top"><h2 class="card-title">Para levar ao FM</h2>${W.ok ? "" : W.on ? fnBtn("ler", W.busy ? "Procurando o clube…" : "Ligar ao FM", W.busy ? "disabled" : "", "sm primary") : `<span class="fn-tag warn">gravação desligada</span>`}</div>${R.map(([k, n, a, b]) => `<div class="fn-qr"><span>${n}</span><span class="muted">${fnAmt(a)}</span>${vic("fwd")}<b>${fnAmt(b)}</b><em class="${b < a ? "bad" : "good"}">${fnSgn(b - a)}</em>${W.ok ? fnBtn("grava", "Gravar no FM", `data-a="${k}"`, "sm primary") : ""}</div>`).join("")}<p class="note">${W.ok ? "O Radar copia o save antes, grava, lê de novo e confere. Para manter, salve o jogo depois." : W.on ? `${W.why && !W.busy ? `Não liguei ao FM: ${esc(W.why)}. ` : ""}Clique em Ligar ao FM: o Radar lê as contas e libera o botão de gravar.` : "Estes valores só existem no Radar: a gravação no FM está desligada neste computador."} ${fnBtn("limpa", "Descartar pedidos de verba", "", "sm")}</p></div>`.replace(q.transfer == null && q.wage == null ? / <button class="btn sm" data-fn="limpa"[^]*?<\/button>/ : /$^/, "");
+  return `<div class="card-plain ac-gap fn-q"><div class="xi-top"><h2 class="card-title">Para levar ao FM</h2>${W.ok ? "" : fnOn(W) ? (fnTrying(W) ? `<span class="fn-tag">ligando ao FM…</span>` : fnBtn("ler", "Tentar de novo", "", "sm primary")) : `<span class="fn-tag warn">gravação desligada</span>`}</div>${R.map(([k, n, a, b]) => `<div class="fn-qr"><span>${n}</span><span class="muted">${fnAmt(a)}</span>${vic("fwd")}<b>${fnAmt(b)}</b><em class="${b < a ? "bad" : "good"}">${fnSgn(b - a)}</em>${W.ok ? fnBtn("grava", "Gravar no FM", `data-a="${k}"`, "sm primary") : ""}</div>`).join("")}<p class="note">${W.ok ? "O Radar copia o save antes, grava, lê de novo e confere. Para manter, salve o jogo depois." : fnOn(W) ? (fnTrying(W) ? "O Radar está achando o seu clube no FM. O botão de gravar aparece sozinho em alguns segundos." : `Não liguei ao FM${W.why ? `: ${esc(W.why)}` : ""}. Estes valores continuam guardados aqui.`) : "Estes valores só existem no Radar: a gravação no FM está desligada neste computador."} ${fnBtn("limpa", "Descartar pedidos de verba", "", "sm")}</p></div>`.replace(q.transfer == null && q.wage == null ? / <button class="btn sm" data-fn="limpa"[^]*?<\/button>/ : /$^/, "");
 }
 
 // ---------- Mesa de negociação (abre sobre qualquer aba) ----------
