@@ -24,7 +24,7 @@ public sealed class FinMem
 
     const string Cls = ".?AVCLUB_FINANCE@db@@";
     const int Size = 0x8b8, OBal = 0xc, OTra = 0x7c4, OWag = 0x808, OSpe = 0x814, OHist = 0x40, HistMax = 60;
-    readonly nint h; ulong vt; public ulong Addr { get; private set; } public string Why { get; private set; } = "";
+    readonly nint h; ulong vt; int[] known; public bool Wrote => known != null; public ulong Addr { get; private set; } public string Why { get; private set; } = "";
     public FinMem(int pid, bool write = false) { h = OpenProcess(write ? 0x0438u : 0x0410u, false, pid); }
 
     byte[] Rd(ulong a, int n) { var b = new byte[n]; return ReadProcessMemory(h, a, b, n, out var g) && g == n ? b : null; }
@@ -66,11 +66,13 @@ public sealed class FinMem
     }
     bool Is(byte[] b, int o, int[] v) => BitConverter.ToUInt64(b, o) == vt && I(b, o + OBal) == v[0] && I(b, o + OTra) == v[1] && I(b, o + OWag) == v[2] && I(b, o + OSpe) == v[3];
 
+    // depois de uma gravação, a tela do FM continua um tempo com o número antigo: cada campo pode bater com a tela ou com o que o Radar gravou
+    bool Same(int[] v) { var n = Now(); if (n == null) return false; for (int i = 0; i < 4; i++) if (n[i] != v[i] && (known == null || n[i] != known[i])) return false; if (known != null && n.SequenceEqual(v)) known = null; return true; }
     // v = saldo, verba de transferências, teto semanal da folha, gasto semanal da folha (libras, como o FM guarda)
     public bool Find(string dll, int[] v, int seconds = 100)
     {
         Why = ""; var sw = Stopwatch.StartNew(); if (h == 0) { Why = "sem acesso à memória do FM"; return false; }
-        if (!Mod(dll)) return false; if (Addr != 0) { var b = Rd(Addr, Size); if (b != null && Is(b, 0, v)) return true; Addr = 0; }
+        if (!Mod(dll)) return false; if (Addr != 0) { if (Same(v)) return true; Addr = 0; known = null; }
         if (v[2] == 0 && v[3] == 0 && v[1] == 0) { Why = "o clube não tem verba nem folha para reconhecer a ficha"; return false; }
         var seen = new List<(ulong a, ulong b)>(); var hits = new List<ulong>(); var R = Regions().Where(m => m.Type == 0x20000 && (m.Prot & 0xFF) == 4 && (m.Prot & 0x100) == 0).ToList();
         foreach (var step in new[] { 1ul << 20, 1ul << 17 })
@@ -107,6 +109,6 @@ public sealed class FinMem
         int o = key == "balance" ? OBal : key == "transfer" ? OTra : key == "wage" ? OWag : -1; if (o < 0) return "campo desconhecido"; if (key != "balance" && now < 0 || Math.Abs((long)now) > 2_000_000_000) return "valor fora do limite";
         var n = Now(); if (n == null) return "a ficha do clube mudou de lugar"; int cur = key == "balance" ? n[0] : key == "transfer" ? n[1] : n[2]; if (cur != was) return $"o valor no FM mudou para {cur}"; if (key == "wage" && now < n[3]) return "o teto ficaria abaixo dos salários atuais";
         if (!WriteProcessMemory(h, Addr + (ulong)o, BitConverter.GetBytes(now), 4, out var g) || g != 4) return "o Windows não deixou gravar";
-        n = Now(); return n != null && (key == "balance" ? n[0] : key == "transfer" ? n[1] : n[2]) == now ? "" : "gravei, mas a conferência não bateu";
+        n = Now(); if (n != null) known = n; return n != null && (key == "balance" ? n[0] : key == "transfer" ? n[1] : n[2]) == now ? "" : "gravei, mas a conferência não bateu";
     }
 }

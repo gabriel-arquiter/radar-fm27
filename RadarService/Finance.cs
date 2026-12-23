@@ -37,6 +37,8 @@ public static class Finance
     // a gravação só liga com este arquivo: ele é criado depois do teste numa cópia do save
     static bool Allowed => File.Exists(Path.Combine(Store.Dir, "gravar_financas.txt"));
     static string PenJson() => JsonSerializer.Serialize(new { ok = Allowed && mem != null && mem.Addr != 0, busy = memBusy, found = mem != null && mem.Addr != 0, why = memWhy });
+    // os quatro números direto da ficha, enquanto a tela do FM não mostra o que o Radar gravou
+    static string NowJson() { try { var m = mem; return m != null && m.Wrote && m.Now() is { } n ? JsonSerializer.Serialize(n) : "null"; } catch { return "null"; } }
     // procura fora da linha do jogo, com os números que a tela acabou de mostrar
     static void Locate(int[] v, string file)
     {
@@ -94,7 +96,7 @@ public static class Finance
         {
             var key = man + "|" + club;
             if (loaded != key && !string.IsNullOrEmpty(club)) { loaded = key; cache = "null"; try { var f = FileFor(club, man); if (File.Exists(f)) { var t = File.ReadAllText(f); JsonDocument.Parse(t); cache = t; } hist = File.Exists(f + ".meses") ? File.ReadAllText(f + ".meses") : "[]"; JsonDocument.Parse(hist); } catch { cache = "null"; hist = "[]"; } mem = null; memWhy = ""; }
-            return $"{{\"state\":{JsonSerializer.Serialize(State)},\"error\":{JsonSerializer.Serialize(error)},\"data\":{cache},\"pen\":{PenJson()},\"months\":{hist}}}";
+            return $"{{\"state\":{JsonSerializer.Serialize(State)},\"error\":{JsonSerializer.Serialize(error)},\"data\":{cache},\"pen\":{PenJson()},\"months\":{hist},\"now\":{NowJson()}}}";
         }
     }
 
@@ -103,6 +105,7 @@ public static class Finance
 
     public static void Tick(Fm fm, bool live, string club, string man, string date)
     {
+        if (string.IsNullOrEmpty(club) && !memBusy) mem = null;   // sem save aberto, o endereço antigo não vale mais
         if (job is { } j) { try { j.Err = live ? "há uma partida em andamento" : string.IsNullOrEmpty(club) ? "nenhum save carregado" : mem == null ? "leia as finanças de novo" : mem.Write(j.Key, j.Was, j.Now); } catch (Exception e) { j.Err = e.Message; } job = null; j.Done.Set(); }
         if (Requested && State != "lendo") { Requested = false; error = ""; step = 0; State = "lendo"; sw.Restart(); }
         if (State != "lendo") return;

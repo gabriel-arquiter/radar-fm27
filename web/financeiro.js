@@ -12,10 +12,15 @@ const fnAdd = (iso, d) => acIso(acNum(iso) + d), fnDays = (a, b) => acNum(b) - a
 function fnMonth(iso, m) { const y = +iso.slice(0, 4), k = +iso.slice(5, 7) - 1 + m, d = +iso.slice(8, 10), yy = y + Math.floor(k / 12), mm = ((k % 12) + 12) % 12, last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(); return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`; }
 
 // ---------- Ler e guardar ----------
+// depois de gravar, a tela do FM demora a atualizar: valem os números lidos direto da ficha do clube
+function fnFresh(q) {
+  const v = ((q || {}).data || {}).v, n = (q || {}).now; S.fnLag = null; if (!v || !n) return; const K = ["OverallBalance", "TransferBudget", "WageBudget", "CurrentWageSpending"];
+  S.fnLag = K.some((k, i) => v[k] !== n[i]); K.forEach((k, i) => v[k] = n[i]); S._fnD = null;
+}
 async function fnLoad() {
   if (S._fnLd || !(S.status || {}).club && !S.fin) return; S._fnLd = 1;
   const [r, a] = await Promise.all([getJson("/api/finance").catch(e => ({ err: String(e.message) })), getJson("/api/kv/acordos").catch(() => S.fnMem || {})]); S._fnLd = 0;
-  S.fnOld = r.err === "404"; S.fnState = r.state || ""; S.fnErr = r.error || ""; S.fin = r.data || null; S.fnPen = r.pen || null; S.fnHist = r.months || []; S.fnMem = a || {}; S.fnAt = 1;
+  fnFresh(r); S.fnOld = r.err === "404"; S.fnState = r.state || ""; S.fnErr = r.error || ""; S.fin = r.data || null; S.fnPen = r.pen || null; S.fnHist = r.months || []; S.fnMem = a || {}; S.fnAt = 1;
   if (S.page === "financeiro" || S.page === "academia") render();
 }
 async function fnRead() {
@@ -24,7 +29,7 @@ async function fnRead() {
   S.fnState = "lendo"; S.fnErr = ""; render();
   for (let i = 0; i < 20; i++) {
     await new Promise(z => setTimeout(z, 700)); const q = await getJson("/api/finance").catch(() => null); if (!q || q.state === "lendo" || (q.state === "parado" && i < 6)) continue;
-    S.fnState = q.state; S.fnErr = q.error || ""; if (q.data) { S.fin = q.data; S.fnPen = q.pen || null; if (q.state === "pronto") { fnSnap(); fnMonths(); } } break;
+    S.fnState = q.state; S.fnErr = q.error || ""; if (q.data) { fnFresh(q); S.fin = q.data; S.fnPen = q.pen || null; if (q.state === "pronto") { fnSnap(); fnMonths(); } } break;
   }
   if (S.fnState === "lendo") { S.fnState = "erro"; S.fnErr = "o FM demorou demais para responder"; } render();
 }
@@ -280,7 +285,8 @@ function fnMove() {
 function fnQueue(show) {
   const D = fnData(), q = (S.fnMem || {}).fila || {}, p = Math.round(fnPend()), W = S.fnPen || {}, R = []; if (D.cash == null) return "";
   if (Math.abs(p) >= 1) R.push(["balance", "Saldo do clube", D.cash, D.cash + p]); if (q.transfer != null && Math.abs(q.transfer - D.transfer) >= 1) R.push(["transfer", "Verba de transferências", D.transfer, q.transfer]); if (q.wage != null && Math.abs(q.wage - D.wageW * 52 / 12) >= 1) R.push(["wage", "Teto da folha, por mês", D.wageW * 52 / 12, q.wage]);
-  if (!R.length) return show ? `<p class="note ac-foot">O FM e o Radar estão com os mesmos números.</p>` : "";
+  const lag = S.fnLag ? `<p class="note ac-foot">Gravado no FM. A tela do jogo pode mostrar o número antigo até ele atualizar. Salve o jogo para manter.</p>` : "";
+  if (!R.length) return lag || (show ? `<p class="note ac-foot">O FM e o Radar estão com os mesmos números.</p>` : "");
   return `<div class="card-plain ac-gap fn-q"><div class="xi-top"><h2 class="card-title">Para levar ao FM</h2>${W.ok ? "" : `<span class="fn-tag warn">gravação desligada</span>`}</div>${R.map(([k, n, a, b]) => `<div class="fn-qr"><span>${n}</span><span class="muted">${fnAmt(a)}</span>${vic("fwd")}<b>${fnAmt(b)}</b><em class="${b < a ? "bad" : "good"}">${fnSgn(b - a)}</em>${W.ok ? fnBtn("grava", "Gravar no FM", `data-a="${k}"`, "sm primary") : ""}</div>`).join("")}<p class="note">${W.ok ? "O Radar copia o save antes, grava, lê de novo e confere. Para manter, salve o jogo depois." : "Estes valores só existem no Radar. A gravação no jogo ainda precisa passar pelo teste numa cópia do save."} ${fnBtn("limpa", "Descartar pedidos de verba", "", "sm")}</p></div>`.replace(q.transfer == null && q.wage == null ? / <button class="btn sm" data-fn="limpa"[^]*?<\/button>/ : /$^/, "");
 }
 
@@ -404,7 +410,7 @@ async function fnWrite(k) {
   if (!confirm(`Gravar no FM: ${{ balance: "saldo do clube", transfer: "verba de transferências", wage: "teto da folha" }[k]} de ${fnAmt(finCur(was))} para ${fnAmt(finCur(now))}${k === "wage" ? " por semana" : ""}? O Radar copia o save antes.`)) return;
   S.fnBusy = 1; const x = await fetch(`/api/finance/write/${k}/${was}/${now}`, { headers: { "X-Radar": "1" } }).then(z => z.json()).catch(() => null); S.fnBusy = 0;
   if (!x || !x.ok) { S.fnMsg = `Não gravei: ${(x && x.error) || "o Radar não respondeu"}.`; S.fnMsgBad = 1; render(); return; }
-  V[{ balance: "OverallBalance", transfer: "TransferBudget", wage: "WageBudget" }[k]] = x.now; S._fnD = null;
+  S.fnLag = true; V[{ balance: "OverallBalance", transfer: "TransferBudget", wage: "WageBudget" }[k]] = x.now; S._fnD = null;
   if (k === "balance") await fnSave("lancado", [...((S.fnMem || {}).lancado || []), [fnToday(), Math.round(pend)]].slice(-40), "Saldo gravado e conferido no FM. Salve o jogo para manter."); else { delete q[k]; await fnSave("fila", Object.keys(q).length ? q : null, "Gravado e conferido no FM. Salve o jogo para manter."); }
 }
 function fnClick(t) {
