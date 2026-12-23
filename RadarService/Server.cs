@@ -58,6 +58,15 @@ public class Server
         return cands.FirstOrDefault(c => c != "" && (Directory.Exists(Path.Combine(c, "facepack")) || Directory.Exists(Path.Combine(c, "logos"))));
     }
 
+    // pastas onde o FM guarda os saves: ao lado dos gráficos, em Documentos e nas pastas de dados movidas para outro disco
+    IEnumerable<string> GamesDirs()
+    {
+        var L = new List<string>(); if (!string.IsNullOrEmpty(Graphics)) L.Add(Path.Combine(Path.GetDirectoryName(Graphics.TrimEnd('\\', '/')), "games"));
+        foreach (var n in new[] { "Football Manager 27", "Football Manager 2027" }) L.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sports Interactive", n, "games"));
+        foreach (var d in DriveInfo.GetDrives()) try { if (d.IsReady && d.DriveType == DriveType.Fixed) L.AddRange(Directory.GetDirectories(d.RootDirectory.FullName, "Football Manager 27*").Select(x => Path.Combine(x, "games"))); } catch { }
+        return L.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
     public void Start()
     {
         listener = new TcpListener(IPAddress.Loopback, Port);
@@ -356,7 +365,7 @@ public class Server
         if (url == "/api/finance") return ("200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Finance.Json(engine.HumanClub, engine.HumanName)));
         if (url == "/api/finance/read") { Finance.Requested = true; return Json(new { ok = true }); }
         // grava saldo, verba ou teto: /api/finance/write/<balance|transfer|wage>/<valor atual>/<valor novo>, em libras
-        if (url.StartsWith("/api/finance/write/")) { var w = url.Substring(19).Split('/'); return w.Length == 3 && int.TryParse(w[1], out var was) && int.TryParse(w[2], out var now) ? Json(Finance.Write(w[0], was, now, Path.Combine(Path.GetDirectoryName(Graphics.TrimEnd('\\', '/')), "games"))) : Json(new { ok = false, error = "pedido inválido" }); }
+        if (url.StartsWith("/api/finance/write/")) { var w = url.Substring(19).Split('/'); return w.Length == 3 && int.TryParse(w[1], out var was) && int.TryParse(w[2], out var now) ? Json(Finance.Write(w[0], was, now, GamesDirs())) : Json(new { ok = false, error = "pedido inválido" }); }
         if (url == "/api/tactic") return Json(TacticRead.Get(engine.HumanClub, engine.HumanName));
         if (url == "/api/tactic/read") { if (TacticRead.State != "lendo") TacticRead.Requested = true; return Json(new { ok = true }); }
         if (url.StartsWith("/api/train/apply/"))

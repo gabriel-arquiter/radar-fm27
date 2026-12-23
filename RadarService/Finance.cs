@@ -34,9 +34,9 @@ public static class Finance
     // ---------- ficha financeira na memória: histórico de meses e gravação ----------
     static FinMem mem; static readonly object memGate = new(); static string memWhy = "", hist = "[]"; static volatile bool memBusy;
     static string GameDll => Path.Combine(Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), "fm_Data", "Plugins", "x86_64", "game_plugin.dll");
-    // a gravação só liga com este arquivo: ele é criado depois do teste numa cópia do save
-    static bool Allowed => File.Exists(Path.Combine(Store.Dir, "gravar_financas.txt"));
-    static string PenJson() => JsonSerializer.Serialize(new { ok = Allowed && mem != null && mem.Addr != 0, busy = memBusy, found = mem != null && mem.Addr != 0, why = memWhy });
+    // ligada para todos desde a 2.43.2 (provada em 23/12/2026: o valor voltou do save). Para desligar num PC, crie este arquivo
+    static bool Allowed => !File.Exists(Path.Combine(Store.Dir, "nao_gravar_financas.txt"));
+    static string PenJson() => JsonSerializer.Serialize(new { on = Allowed, ok = Allowed && mem != null && mem.Addr != 0, busy = memBusy, found = mem != null && mem.Addr != 0, why = memWhy });
     // os quatro números direto da ficha, enquanto a tela do FM não mostra o que o Radar gravou
     static string NowJson() { try { var m = mem; return m != null && m.Wrote && m.Now() is { } n ? JsonSerializer.Serialize(n) : "null"; } catch { return "null"; } }
     // procura fora da linha do jogo, com os números que a tela acabou de mostrar
@@ -61,9 +61,9 @@ public static class Finance
     // pedido de gravação: copia o save, espera a vez na linha do jogo, grava, confere
     sealed class Job { public string Key; public int Was, Now; public string Err; public readonly System.Threading.ManualResetEventSlim Done = new(); }
     static volatile Job job;
-    public static object Write(string key, int was, int now, string games)
+    public static object Write(string key, int was, int now, IEnumerable<string> games)
     {
-        if (!Allowed) return new { ok = false, error = "a gravação ainda está desligada" };
+        if (!Allowed) return new { ok = false, error = "a gravação está desligada neste computador" };
         if (mem == null || mem.Addr == 0) return new { ok = false, error = memBusy ? "ainda estou procurando a ficha do clube. Tente em alguns segundos" : "leia as finanças de novo antes de gravar" };
         if (State == "lendo" || job != null) return new { ok = false, error = "o Radar está ocupado. Tente de novo" };
         string copy; try { copy = Backup(games); } catch (Exception e) { return new { ok = false, error = "não consegui copiar o save antes: " + e.Message }; }
@@ -73,9 +73,9 @@ public static class Finance
         return j.Err == "" ? new { ok = true, was, now, copy } : new { ok = false, error = j.Err };
     }
     // guarda uma cópia do save mais recente; se ele não mudou desde a última cópia, não repete
-    static string Backup(string games)
+    static string Backup(IEnumerable<string> games)
     {
-        var f = new DirectoryInfo(games).GetFiles("*.fm").OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault() ?? throw new Exception("nenhum save na pasta do FM");
+        var f = games.Where(Directory.Exists).SelectMany(g => new DirectoryInfo(g).GetFiles("*.fm", SearchOption.AllDirectories)).OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault() ?? throw new Exception("não encontrei nenhum save. Salve o jogo uma vez e tente de novo");
         var dir = Path.Combine(Store.Dir, "copias"); Directory.CreateDirectory(dir); var to = Path.Combine(dir, f.Name);
         var old = new FileInfo(to); if (old.Exists && old.Length == f.Length && old.LastWriteTimeUtc == f.LastWriteTimeUtc) return f.Name;
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))).AvailableFreeSpace < f.Length * 2) throw new Exception("falta espaço no disco");
