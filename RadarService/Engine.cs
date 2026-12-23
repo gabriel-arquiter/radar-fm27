@@ -994,7 +994,7 @@ public class Engine
             SquadRev++; FindRequested = true;
             LeagueRequested = true;
             History.Record(HumanClub, HumanName, GameDay, list);
-            if (Phase == "aguardando um save carregado" || Phase == "aguardando") Phase = "elenco lido";
+            if (Phase == "aguardando um save carregado" || Phase == "aguardando") Phase = Rows.IsEmpty ? "elenco lido" : "pronto";   // a base salva pode ter carregado antes
             OppRequested = true;
             YouthRequested = true;
             return;

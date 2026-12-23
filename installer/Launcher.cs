@@ -222,7 +222,7 @@ static class Launcher
     static void Apply(string zip)
     {
         if (!Signed(zip)) throw new InvalidOperationException("assinatura do pacote inválida");
-        string game = RegGet("Jogo"), app = RegGet("App") ?? AppDomain.CurrentDomain.BaseDirectory;
+        string game = GameDir(), app = AppDir();
         if (game == null) throw new InvalidOperationException("pasta do jogo desconhecida");
         string plugin = Path.Combine(game, @"BepInEx\plugins\RadarFM27");
         string version = null;
@@ -265,7 +265,7 @@ static class Launcher
     // a pasta do jogo e a do app aceitam escrita sem administrador?
     static bool CanWrite()
     {
-        string game = RegGet("Jogo"), app = RegGet("App");
+        string game = GameDir(), app = AppDir();
         foreach (string d in new[] { game == null ? null : Path.Combine(game, @"BepInEx\plugins\RadarFM27"), app })
         {
             if (d == null) continue;
@@ -284,7 +284,7 @@ static class Launcher
     // apaga os .old de atualizações anteriores (já não estão em uso)
     static void CleanOld()
     {
-        string game = RegGet("Jogo"), app = RegGet("App");
+        string game = GameDir(), app = AppDir();
         foreach (string d in new[] { game == null ? null : Path.Combine(game, @"BepInEx\plugins\RadarFM27"), app })
         {
             if (d == null || !Directory.Exists(d)) continue;
@@ -312,6 +312,43 @@ static class Launcher
         return false;
     }
     static int ParseInt(string s) { int v; return int.TryParse(s, out v) ? v : 0; }
+
+    // pasta do app: a anotada na instalação, a padrão, ou a deste programa
+    static string AppDir()
+    {
+        string a = RegGet("App"); if (a != null && Directory.Exists(a)) return a;
+        a = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Radar FM27");
+        return File.Exists(Path.Combine(a, "Radar FM27.exe")) ? a : AppDomain.CurrentDomain.BaseDirectory;
+    }
+
+    // pasta do jogo: a anotada na instalação; se faltar, a do FM aberto ou a das bibliotecas do Steam onde o Radar já está
+    static string gameDir;
+    static string GameDir()
+    {
+        if (gameDir != null) return gameDir;
+        List<string> c = new List<string>(); string r = RegGet("Jogo"); if (r != null) c.Add(r);
+        foreach (Process p in Process.GetProcessesByName("fm")) { try { c.Add(Path.GetDirectoryName(p.MainModule.FileName)); } catch { } }
+        List<string> libs = new List<string>();
+        try
+        {
+            string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+            if (!string.IsNullOrEmpty(steam))
+            {
+                libs.Add(steam.Replace('/', '\\')); string vdf = Path.Combine(libs[0], @"steamapps\libraryfolders.vdf");
+                if (File.Exists(vdf)) foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"")) libs.Add(m.Groups[1].Value.Replace("\\\\", "\\"));
+            }
+        }
+        catch { }
+        foreach (DriveInfo d in DriveInfo.GetDrives()) { try { if (d.IsReady && d.DriveType == DriveType.Fixed) libs.Add(Path.Combine(d.RootDirectory.FullName, "SteamLibrary")); } catch { } }
+        foreach (string l in libs) foreach (string n in new[] { "Football Manager 27", "Football Manager 2027" }) c.Add(Path.Combine(l, @"steamapps\common", n));
+        foreach (string d in c)
+        {
+            try { if (!File.Exists(Path.Combine(d, "GameAssembly.dll")) || !Directory.Exists(Path.Combine(d, @"BepInEx\plugins\RadarFM27"))) continue; } catch { continue; }
+            if (d != r) { try { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey)) { k.SetValue("Jogo", d); k.SetValue("App", AppDir()); } Log("pasta do jogo encontrada: " + d); } catch { } }
+            return gameDir = d;
+        }
+        return null;
+    }
 
     static string RegGet(string name)
     {
